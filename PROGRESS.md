@@ -32,5 +32,6 @@
 
 ### Pending verification / not configured
 - Real SMSGate, Resend and Google OAuth traffic is **not** configured in production yet (no provider secrets), so real SMS delivery, real verification emails and real Google sign-in have not been end-to-end tested. Setup steps: `services/cloudflare-worker/README.md`.
-- v1.1.0 APK: compiled and signed by GitHub Actions; install/run on a physical device or emulator is still not possible in this environment.
+- **v1.1.0 APK built and downloaded from GitHub Release** (Actions run `52278720927`, success): `MeeraFoodi-v1.1.0.apk`, 4,707,281 bytes (≈4.7 MB), 110 entries (56 bundled image files, `auth.js`, `media.js`, `img/map/dhaka.jpg`, `img/CREDITS.md`), same signing certificate SHA-256 `0ca42af1…a6456a9d` as v1.0.0; binary manifest contains `meerafoodi`, `oauth`, `android.permission.INTERNET`, `1.1.0`, `MainActivity`, `VIEW`/`BROWSABLE`; `classes.dex` contains `appassets.androidplatform.net`, `__meeraOAuth`, `openExternal`, `getVersion`.
+- Installing and running the v1.1.0 APK on a physical Android device / emulator is still not possible in this environment (no Android runtime here).
 - Rider/parcel positions on the map come from the on-device timeline (no live GPS dispatch backend yet).
