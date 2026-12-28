@@ -95,4 +95,6 @@ node --test services/cloudflare-worker/test/worker.test.mjs
 - `APP_SCHEME` — deep-link scheme used in the Google callback (default `meerafoodi`).
 
 ## Current production status (honest)
-At the time of writing, none of the provider secrets above are configured in production, so `/v1/config` returns `{sms:false, email:false, google:false}`. The Worker, KV store, custom domain, routing and rate limits are live and tested; real SMS/email/Google delivery has **not** been end-to-end verified yet and requires the steps above.
+As of the latest deploy, **Resend email verification is configured and live**: `/v1/config` returns `{"sms":false,"email":true,"google":false}` with sender `Meera Foodi <no-reply@meerafoodi.xyz>`, CORS preflight for `https://appassets.androidplatform.net` returns 204, `POST /v1/email/send` returned `ok:true` for Resend's test recipient `delivered@resend.dev`, a wrong code returns `code_invalid` with attempts left, and an invalid address returns `invalid_email`. Delivery to a real Gmail inbox should be confirmed from the app with the user's own address.
+
+SMSGate (`SMSGATE_*`) and Google Sign-In (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`) are **not configured yet**; the app shows the honest "not enabled yet" message for those. The Worker, KV store, custom domain, routing and rate limits are live and tested.

@@ -52,7 +52,7 @@ cp services/cloudflare-worker/.env.example services/cloudflare-worker/.env   # f
 node scripts/deploy-worker.mjs                                 # deploy to api.meerafoodi.xyz
 ```
 
-**Honest status:** the Worker is deployed and reachable, but no SMSGate / Resend / Google OAuth secrets are configured yet, so `/v1/config` returns `{sms:false,email:false,google:false}` and the app tells the user that the specific service is not enabled yet. The in-app login/registration (phone + password, optional email) works fully offline on-device; bKash/Nagad/Card payments remain disabled (“শীঘ্রই আসছে”).
+**Honest status:** the Worker is deployed and reachable. **Resend email verification is enabled** (`email:true`, sender `Meera Foodi <no-reply@meerafoodi.xyz>`; test send to `delivered@resend.dev` accepted, wrong code rejected as `code_invalid`). SMSGate and Google OAuth secrets are not configured yet, so `/v1/config` returns `{sms:false,email:true,google:false}` and the app tells the user that those specific services are not enabled yet. The in-app login/registration (phone + password, optional email) works fully offline on-device; bKash/Nagad/Card payments remain disabled (“শীঘ্রই আসছে”).
 
 ## Status
 

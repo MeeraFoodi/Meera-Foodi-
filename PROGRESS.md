@@ -35,3 +35,9 @@
 - **v1.1.0 APK built and downloaded from GitHub Release** (Actions run `52278720927`, success): `MeeraFoodi-v1.1.0.apk`, 4,707,281 bytes (≈4.7 MB), 110 entries (56 bundled image files, `auth.js`, `media.js`, `img/map/dhaka.jpg`, `img/CREDITS.md`), same signing certificate SHA-256 `0ca42af1…a6456a9d` as v1.0.0; binary manifest contains `meerafoodi`, `oauth`, `android.permission.INTERNET`, `1.1.0`, `MainActivity`, `VIEW`/`BROWSABLE`; `classes.dex` contains `appassets.androidplatform.net`, `__meeraOAuth`, `openExternal`, `getVersion`.
 - Installing and running the v1.1.0 APK on a physical Android device / emulator is still not possible in this environment (no Android runtime here).
 - Rider/parcel positions on the map come from the on-device timeline (no live GPS dispatch backend yet).
+
+### Email verification enabled (Resend)
+- Resend domain `meerafoodi.xyz` set up by the owner (public DNS shows SPF on `send.meerafoodi.xyz`, DKIM on `resend._domainkey.meerafoodi.xyz`, DMARC) and API key placed only in gitignored `services/cloudflare-worker/.env`.
+- Worker redeployed with `node scripts/deploy-worker.mjs`: `/v1/config` on `api.meerafoodi.xyz` (both edge IPs tested with `--resolve`) and on `workers.dev` returns `email:true`, sender `Meera Foodi <no-reply@meerafoodi.xyz>`; `sms:false`, `google:false` remain honest.
+- Verified with real requests from origin `https://appassets.androidplatform.net`: CORS preflight `204` with matching allow-origin; `POST /v1/email/send` for Resend's test recipient `delivered@resend.dev` → `{"ok":true,"channel":"email","expiresIn":600,"resendIn":60}`; invalid address → `invalid_email`; wrong code → `code_invalid` (`attemptsLeft:4`).
+- Not yet observed: the actual inbox arrival of the code email in a real Gmail account (needs the owner to tap "Verify email" in the app / signup flow with their own address).
