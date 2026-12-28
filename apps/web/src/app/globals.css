@@ -686,7 +686,10 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
 .footer a:not(.logo) { display: block; padding: 4px 0; color: var(--ink-2); font-size: 14px; }
 .footer a:hover { color: var(--red); }
 .footer-brand p { color: var(--muted); font-size: 14px; max-width: 320px; margin-top: 10px; }
-.footer-bottom { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.footer-legal { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13.5px; }
+.footer .footer-legal a { display: inline; padding: 4px 0; color: var(--muted); font-weight: 600; }
+.footer .footer-legal a:hover { color: var(--red); }
+.footer-bottom { margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 .pay-badges { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* dispatch radar */

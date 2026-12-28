@@ -172,6 +172,15 @@ export function Footer() {
             <a href="tel:+8801700000000">+880 1700-000000</a>
           </div>
         </div>
+        <div className="footer-legal">
+          <Link href="/about/">{t("About", "পরিচিতি")}</Link>
+          <Link href="/contact/">{t("Contact", "যোগাযোগ")}</Link>
+          <Link href="/privacy/">{t("Privacy policy", "প্রাইভেসি পলিসি")}</Link>
+          <Link href="/terms/">{t("Terms of service", "ব্যবহারের শর্তাবলী")}</Link>
+          <Link href="/refund/">{t("Refund & cancellation", "রিফান্ড ও বাতিল")}</Link>
+          <Link href="/account-delete/">{t("Delete account", "অ্যাকাউন্ট মুছে ফেলা")}</Link>
+          <Link href="/download/">{t("Download app", "অ্যাপ ডাউনলোড")}</Link>
+        </div>
         <div className="footer-bottom">
           <span>
             © {new Date().getFullYear()} Meera Foodi · {t("Made for Bangladesh", "বাংলাদেশের জন্য তৈরি")} · meerafoodi.xyz

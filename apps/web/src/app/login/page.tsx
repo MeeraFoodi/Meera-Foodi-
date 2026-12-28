@@ -225,7 +225,11 @@ function LoginPageInner() {
                 {busy === "verify" ? t("Verifying…", "যাচাই হচ্ছে…") : t("Verify & continue", "যাচাই করে এগিয়ে যান")}
               </button>
               <p className="hint center">
-                {t("Your account is verified with a real one-time code before you continue.", "এগিয়ে যাওয়ার আগে সত্যিকারের একবারের কোড দিয়ে আপনার অ্যাকাউন্ট যাচাই করা হয়।")}
+                {t("Your account is verified with a real one-time code before you continue. By continuing you agree to our ", "এগিয়ে যাওয়ার আগে সত্যিকারের একবারের কোড দিয়ে আপনার অ্যাকাউন্ট যাচাই করা হয়। এগিয়ে গেলে আপনি আমাদের ")}
+                <Link href="/terms/" className="link">{t("Terms of Service", "ব্যবহারের শর্তাবলী")}</Link>
+                {t(" and ", " ও ")}
+                <Link href="/privacy/" className="link">{t("Privacy Policy", "প্রাইভেসি পলিসি")}</Link>
+                {t(" and consent to them.", "-তে সম্মত হচ্ছেন।")}
               </p>
             </form>
           </div>
