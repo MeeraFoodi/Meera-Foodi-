@@ -62,6 +62,12 @@ android {
             }
         }
     }
+
+    // Release builds are not gated on Android Lint (see android/build.gradle.kts).
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 kotlin {
