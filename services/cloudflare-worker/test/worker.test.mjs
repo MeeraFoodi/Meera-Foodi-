@@ -333,8 +333,9 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
   // ORS when configured: POST body [lng,lat], polyline geometry, Authorization header
   const rec2 = [];
   const line = encodePolyline([[23.7461, 90.3742], [23.77, 90.39], [23.7925, 90.4078]]);
-  const ffOrs = fakeFetch(rec2, [["api.openrouteservice.org", (u, init) => {
-    assert.ok(u.startsWith("https://api.openrouteservice.org/v2/directions/driving-car?api_key=ors-test"));
+  const ffOrs = fakeFetch(rec2, [["api.heigit.org", (u, init) => {
+    assert.equal(u, "https://api.heigit.org/openrouteservice/v2/directions/driving-car");
+    assert.ok(!u.includes("ors-test"), "API key must not be placed in the URL");
     assert.equal(init.headers.Authorization, "ors-test");
     const body = JSON.parse(init.body);
     assert.deepEqual(body.coordinates, [[90.3742, 23.7461], [90.4078, 23.7925]]);
@@ -354,7 +355,7 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
   // ORS failure falls back to OSRM, and total failure returns 502 route_failed
   const rec3 = [];
   const ffFallback = fakeFetch(rec3, [
-    ["api.openrouteservice.org", () => new Response("quota", { status: 429 })],
+    ["api.heigit.org", () => new Response("quota", { status: 429 })],
     ["router.project-osrm.org", () => new Response(JSON.stringify(osrmBody), { status: 200, headers: { "Content-Type": "application/json" } })]
   ]);
   res = await call({ KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" }, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffFallback);
@@ -363,7 +364,7 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
   assert.equal(data.provider, "osrm");
   assert.equal(rec3.length, 2);
 
-  const ffDown = fakeFetch([], [["api.openrouteservice.org", () => new Response("down", { status: 500 })], ["router.project-osrm.org", () => new Response("down", { status: 500 })]]);
+  const ffDown = fakeFetch([], [["api.heigit.org", () => new Response("down", { status: 500 })], ["router.project-osrm.org", () => new Response("down", { status: 500 })]]);
   res = await call({ KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "x" }, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffDown);
   assert.equal(res.status, 502);
   assert.equal((await res.json()).error, "route_failed");

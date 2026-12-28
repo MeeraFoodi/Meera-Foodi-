@@ -200,7 +200,9 @@ async function osrmRoute(fetchImpl, profile, from, to) {
   return { provider: "osrm", distanceM: Math.round(r.distance), durationS: Math.round(r.duration), geometry };
 }
 async function orsRoute(fetchImpl, env, profile, from, to) {
-  const url = "https://api.openrouteservice.org/v2/directions/" + profile + "?api_key=" + encodeURIComponent(env.ORS_API_KEY);
+  /* api.openrouteservice.org is deprecated in favour of api.heigit.org/openrouteservice/v2 (shutdown Nov 2026).
+   * The key goes in the Authorization header only, so it never appears in URLs or logs. */
+  const url = "https://api.heigit.org/openrouteservice/v2/directions/" + profile;
   const res = await fetchImpl(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: env.ORS_API_KEY },
