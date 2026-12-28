@@ -4,11 +4,13 @@ import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { LegalPage } from "@/components/LegalPage";
 
-const APK_VERSION = "1.4.0";
-const APK_NAME = "MeeraFoodi-v1.4.0.apk";
+const APK_VERSION = "2.0.0";
+const APK_NAME = "MeeraFoodi-v2.0.0.apk";
 const APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v${APK_VERSION}/${APK_NAME}`;
 const RELEASE_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases/latest";
-const APK_SHA256 = "0987f77a3a905898adaf4707c0f077171135db88c9c16282a72c7f87a9b6bc4f";
+// Filled from the GitHub Actions release artifact (see workflow flutter-android.yml).
+const APK_SHA256 = "36b4210931e3a785791ae23dc724af319fc91bb3276a9b621d69f56cf437f775";
+const APK_SIZE_MB = "55.5";
 
 export default function DownloadPage() {
   const { state } = useApp();
@@ -21,25 +23,34 @@ export default function DownloadPage() {
       eyebrowBn="Android অ্যাপ"
       titleEn="Download the Meera Foodi app"
       titleBn="মীরা ফুডি অ্যাপ ডাউনলোড করুন"
-      introEn="The customer app for Android — food, grocery, shopping, rides, parcels and custom requests in Bangla and English, light and dark."
-      introBn="Android-এর জন্য কাস্টমার অ্যাপ — খাবার, গ্রোসারি, কেনাকাটা, রাইড, পার্সেল ও কাস্টম রিকোয়েস্ট, বাংলা ও ইংরেজিতে, লাইট ও ডার্ক থিমে।"
+      introEn="Version 2.0.0 is a brand-new native Flutter customer app — Food, Grocery, Ride, Shops and Parcel in one place, in Bangla and English, light and dark."
+      introBn="সংস্করণ ২.০.০ সম্পূর্ণ নতুন নেটিভ Flutter কাস্টমার অ্যাপ — খাবার, গ্রোসারি, রাইড, শপ ও পার্সেল একসাথে, বাংলা ও ইংরেজিতে, লাইট ও ডার্ক থিমে।"
       sections={[
         {
           hEn: "How to install",
           hBn: "কীভাবে ইনস্টল করবেন",
           items: [
             { en: "Tap “Download APK” below on your Android phone. If Android asks, allow your browser or file manager to install unknown apps (Settings → Apps → Special access → Install unknown apps), then open the downloaded file and tap Install.", bn: "নিচের “APK ডাউনলোড করুন” বোতামে চাপ দিন। Android জিজ্ঞেস করলে ব্রাউজার বা ফাইল ম্যানেজারকে অজানা অ্যাপ ইনস্টল করার অনুমতি দিন (Settings → Apps → Special access → Install unknown apps), তারপর ডাউনলোড হওয়া ফাইল খুলে Install চাপুন।" },
-            { en: "The app is not on Google Play (by design for now). It is signed with the same Meera Foodi release key for every version, so newer versions install over older ones without losing your data.", bn: "অ্যাপটি Google Play-তে নেই (এখন ইচ্ছাকৃতভাবেই)। প্রতিটি সংস্করণ একই মীরা ফুডি রিলিজ কি দিয়ে সই করা, তাই নতুন সংস্করণ পুরোনো সংস্করণের ওপরেই বসে আর আপনার ডেটা থেকে যায়।" },
-            { en: "Minimum Android 6.0 (API 23). Size about 4.8 MB. First launch shows onboarding, then customer login / registration with SMS or email OTP.", bn: "সর্বনিম্ন Android 6.0 (API 23)। আকার প্রায় ৪.৮ MB। প্রথমবার খুললে অনবোর্ডিং, তারপর SMS বা ইমেইল OTP দিয়ে কাস্টমার লগইন / রেজিস্ট্রেশন।" },
+            { en: "Meera Foodi 2.0.0 keeps the same app id and signing certificate as 1.4.0, so it installs over an older version in place. Old local accounts, cart and orders from 1.x are not transferred — sign in again. If Android still says “App not installed”, uninstall the old Meera Foodi first, then install 2.0.0.", bn: "মীরা ফুডি ২.০.০-এর অ্যাপ আইডি ও সাইনিং সার্টিফিকেট ১.৪.০-এর মতোই, তাই পুরোনো সংস্করণের উপর সরাসরি ইনস্টল হওয়ার কথা। ১.x-এর পুরোনো লোকাল অ্যাকাউন্ট, কার্ট বা অর্ডার আসে না — আবার লগইন করুন। তবুও Android “App not installed” দেখালে আগে পুরোনো মীরা ফুডি আনইনস্টল করুন, তারপর ২.০.০ ইনস্টল করুন।" },
+            { en: `Minimum Android 6.0 (API 23). Size about ${APK_SIZE_MB} MB. First launch shows the animated logo splash, three onboarding slides and area setup, then you can log in with phone or email OTP, use Google sign-in, or continue as a guest.`, bn: `সর্বনিম্ন Android 6.0 (API 23)। আকার প্রায় ${APK_SIZE_MB} MB। প্রথমবার খুললে অ্যানিমেটেড লোগো স্প্ল্যাশ, তিনটি অনবোর্ডিং স্লাইড ও এলাকা সেটআপ দেখাবে; এরপর ফোন বা ইমেইল OTP দিয়ে লগইন, Google সাইন-ইন, অথবা গেস্ট হিসেবে ব্রাউজ করতে পারবেন।` },
           ],
         },
         {
-          hEn: "What works online and offline",
-          hBn: "অনলাইনে ও অফলাইনে যা কাজ করে",
+          hEn: "What works today",
+          hBn: "এখন যা কাজ করে",
           items: [
-            { en: "Offline: browsing stores and products, cart, orders, rides, parcels, wallet, addresses and settings are stored on your phone and work without internet.", bn: "অফলাইনে: দোকান ও পণ্য দেখা, কার্ট, অর্ডার, রাইড, পার্সেল, ওয়ালেট, ঠিকানা ও সেটিংস ফোনে সেভ থাকে এবং ইন্টারনেট ছাড়াও চলে।" },
-            { en: "Online: SMS/email OTP registration and login, Google sign-in, live maps with OpenStreetMap tiles, road routes and rider GPS tracking need internet.", bn: "অনলাইনে: SMS/ইমেইল OTP রেজিস্ট্রেশন ও লগইন, Google সাইন-ইন, OpenStreetMap টাইলসহ লাইভ ম্যাপ, রাস্তার রুট ও রাইডার GPS ট্র্যাকিংয়ের জন্য ইন্টারনেট দরকার।" },
-            { en: "Check the APK's SHA-256 after downloading if you want to verify it: " + APK_SHA256 + ". Old versions remain on the GitHub Releases page.", bn: "চাইলে ডাউনলোডের পর APK-র SHA-256 যাচাই করতে পারেন: " + APK_SHA256 + "। পুরোনো সংস্করণ GitHub Releases পেজে আছে।" },
+            { en: "Browse the redesigned home (Food, Grocery, Ride, Shops, Parcel), module pages, offers, search, store and product pages. Add items to the cart and see the bill; save favourites; switch Bangla/English and light/dark theme.", bn: "নতুন ডিজাইনের হোম (খাবার, গ্রোসারি, রাইড, শপ, পার্সেল), মডিউল পেজ, অফার, সার্চ, দোকান ও পণ্যের পেজ দেখুন। কার্টে পণ্য যোগ করে বিল দেখুন; ফ্যাভারিট সেভ করুন; বাংলা/ইংরেজি ও লাইট/ডার্ক থিম বদলান।" },
+            { en: "Log in with phone OTP, email OTP or Google, or browse as a guest. Customer accounts only on mobile — merchant and rider applications open from Profile → Settings.", bn: "ফোন OTP, ইমেইল OTP বা Google দিয়ে লগইন করুন, অথবা গেস্ট হিসেবে ব্রাউজ করুন। মোবাইলে শুধু কাস্টমার অ্যাকাউন্ট — মার্চেন্ট ও রাইডার আবেদন Profile → Settings থেকে খোলে।" },
+            { en: "Ride and Parcel show the real road distance from the Meera route API and a fare estimate before booking.", bn: "রাইড ও পার্সেলে আসল রাস্তার দূরত্ব Meera রুট API থেকে আসে এবং বুকিংয়ের আগেই ভাড়ার আনুমানিক হিসাব দেখা যায়।" },
+            { en: "Honest coming-soon items: online checkout and order placement/tracking, ride and parcel booking, tracking and history, wallet top-up, messages/notifications and support tickets are shown inside the app as “শীঘ্রই আসছে” (coming soon) until the backend for them is live.", bn: "সৎভাবে “শীঘ্রই আসছে” দেখানো হচ্ছে: অনলাইন চেকআউট ও অর্ডার প্লেসমেন্ট/ট্র্যাকিং, রাইড ও পার্সেল বুকিং, ট্র্যাকিং ও হিস্ট্রি, ওয়ালেট টপ-আপ, মেসেজ/নোটিফিকেশন ও সাপোর্ট টিকিট — এগুলোর ব্যাকএন্ড চালু না হওয়া পর্যন্ত অ্যাপে “শীঘ্রই আসছে” লেখা থাকে।" },
+          ],
+        },
+        {
+          hEn: "Online, offline and verification",
+          hBn: "অনলাইন, অফলাইন ও যাচাই",
+          items: [
+            { en: "Offline: the bundled catalogue screens, cart, favourites and settings work without internet. Online: login/OTP, Google sign-in, route and fare estimates, and the merchant/rider portals need internet.", bn: "অফলাইনে: অ্যাপে বিল্ট-ইন ক্যাটালগ স্ক্রিন, কার্ট, ফ্যাভারিট ও সেটিংস ইন্টারনেট ছাড়াই চলে। অনলাইনে: লগইন/OTP, Google সাইন-ইন, রুট ও ভাড়ার হিসাব এবং মার্চেন্ট/রাইডার পোর্টালের জন্য ইন্টারনেট দরকার।" },
+            { en: "Check the APK's SHA-256 after downloading if you want to verify it: " + APK_SHA256 + ". Older releases stay on the GitHub Releases page.", bn: "চাইলে ডাউনলোডের পর APK-র SHA-256 যাচাই করতে পারেন: " + APK_SHA256 + "। পুরোনো রিলিজ GitHub Releases পেজে থাকে।" },
           ],
         },
       ]}
@@ -48,14 +59,14 @@ export default function DownloadPage() {
         <div className="eyebrow">{t("Latest release", "সর্বশেষ রিলিজ")}</div>
         <h2 style={{ fontSize: "clamp(22px, 3vw, 28px)" }}>Meera Foodi v{APK_VERSION}</h2>
         <p className="small muted mt-1" style={{ marginBottom: 16 }}>
-          {APK_NAME} · {t("Android 6.0+ · about 4.8 MB", "Android 6.0+ · প্রায় ৪.৮ MB")}
+          {APK_NAME} · {t(`Android 6.0+ · about ${APK_SIZE_MB} MB`, `Android 6.0+ · প্রায় ${APK_SIZE_MB} MB`)}
         </p>
         <div className="row-wrap" style={{ justifyContent: "center" }}>
           <a href={APK_URL} className="btn btn-primary btn-lg" rel="noreferrer">⬇️ {t("Download APK", "APK ডাউনলোড করুন")}</a>
           <a href={RELEASE_URL} className="btn" target="_blank" rel="noreferrer">{t("All releases on GitHub", "GitHub-এ সব রিলিজ")}</a>
         </div>
         <p className="hint mt-2">
-          {t("After installing, open Profile → Settings to verify your phone/email, apply as a merchant or rider, or delete your account.", "ইনস্টলের পর Profile → Settings খুলে ফোন/ইমেইল যাচাই করুন, মার্চেন্ট বা রাইডার হিসেবে আবেদন করুন, অথবা অ্যাকাউন্ট মুছে ফেলুন।")}
+          {t("After installing, open Profile → Settings to manage your area, language, theme, merchant or rider portal, or delete your account.", "ইনস্টলের পর Profile → Settings খুলে এলাকা, ভাষা, থিম, মার্চেন্ট বা রাইডার পোর্টাল ম্যানেজ করুন, অথবা অ্যাকাউন্ট মুছে ফেলুন।")}
         </p>
       </section>
     </LegalPage>

@@ -710,12 +710,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       const storeId = `store-${app.type}-${s.stores.length + 1}`;
       const palette: Record<string, [string, string]> = {
-        food: ["#D62839", "#F4A300"],
-        grocery: ["#083D2E", "#1E8A68"],
-        shop: ["#4C1D95", "#A78BFA"],
+        food: ["#E8590C", "#C8440B"],
+        grocery: ["#1E9A4E", "#15803D"],
+        shop: ["#7C3AED", "#6D28D9"],
         pharmacy: ["#0369A1", "#38BDF8"],
-        ride: ["#F4A300", "#D62839"],
-        parcel: ["#0E7490", "#38BDF8"],
+        ride: ["#2F63E8", "#1D4ED8"],
+        parcel: ["#D97706", "#B45309"],
         custom: ["#B45309", "#F4A300"],
       };
       const [c1, c2] = palette[app.type] ?? palette.food;

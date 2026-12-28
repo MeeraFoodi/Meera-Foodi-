@@ -3,13 +3,99 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, ChevronRight, Search, ShieldCheck, Sparkles, Star, Timer, Wallet } from "lucide-react";
+import {
+  ArrowRight,
+  Bike,
+  ChevronRight,
+  MapPin,
+  Package,
+  Search,
+  ShieldCheck,
+  ShoppingBasket,
+  Sparkles,
+  Store,
+  Timer,
+  UtensilsCrossed,
+  Wallet,
+} from "lucide-react";
 import { useApp } from "@/lib/store";
-import { serviceCatalog } from "@/lib/seed";
 import { pick } from "@/lib/hooks";
 import { StoreCard } from "@/components/cards";
 import { SectionHead } from "@/components/ui";
-import { PHOTO_BANNERS, serviceImage } from "@/lib/media";
+import { PHOTO_BANNERS } from "@/lib/media";
+
+const modules = [
+  {
+    key: "food",
+    href: "/stores/?service=food",
+    cls: "food",
+    Icon: UtensilsCrossed,
+    en: "Food",
+    bn: "খাবার",
+    subEn: "Kacchi, biryani, burgers & more",
+    subBn: "কাচ্চি, বিরিয়ানি, বার্গার আরও অনেক",
+    ctaEn: "Order food",
+    ctaBn: "খাবার অর্ডার",
+  },
+  {
+    key: "grocery",
+    href: "/stores/?service=grocery",
+    cls: "grocery",
+    Icon: ShoppingBasket,
+    en: "Grocery",
+    bn: "গ্রোসারি",
+    subEn: "Bazar, rice, oil & daily essentials",
+    subBn: "বাজার, চাল, তেল ও নিত্যপ্রয়োজনীয়",
+    ctaEn: "Shop grocery",
+    ctaBn: "গ্রোসারি নিন",
+  },
+  {
+    key: "ride",
+    href: "/ride/",
+    cls: "ride",
+    Icon: Bike,
+    en: "Ride",
+    bn: "রাইড",
+    subEn: "Bike, CNG or car",
+    subBn: "বাইক, সিএনজি বা কার",
+    ctaEn: "Book a ride",
+    ctaBn: "রাইড বুক করুন",
+  },
+  {
+    key: "shop",
+    href: "/stores/?service=shop",
+    cls: "shops",
+    Icon: Store,
+    en: "Shops",
+    bn: "শপ",
+    subEn: "Gadgets & fashion",
+    subBn: "গ্যাজেট ও ফ্যাশন",
+    ctaEn: "Start shopping",
+    ctaBn: "শপিং করুন",
+  },
+  {
+    key: "parcel",
+    href: "/parcel/",
+    cls: "parcel",
+    Icon: Package,
+    en: "Parcel",
+    bn: "পার্সেল",
+    subEn: "Documents, food, gifts — sent fast",
+    subBn: "ডকুমেন্ট, খাবার, গিফট — দ্রুত পৌঁছাবে",
+    ctaEn: "Send a parcel",
+    ctaBn: "পার্সেল পাঠান",
+  },
+];
+
+const categories: { emoji: string; en: string; bn: string; href: string }[] = [
+  { emoji: "🍛", en: "Kacchi", bn: "কাচ্চি", href: "/search/?q=Kacchi" },
+  { emoji: "🍗", en: "Biryani", bn: "বিরিয়ানি", href: "/search/?q=Biryani" },
+  { emoji: "🍔", en: "Burger", bn: "বার্গার", href: "/search/?q=Burger" },
+  { emoji: "🛒", en: "Grocery", bn: "গ্রোসারি", href: "/stores/?service=grocery" },
+  { emoji: "📱", en: "Gadgets", bn: "গ্যাজেট", href: "/stores/?service=shop" },
+  { emoji: "👕", en: "Fashion", bn: "ফ্যাশন", href: "/search/?q=Panjabi" },
+  { emoji: "🎁", en: "Offers", bn: "অফার", href: "/offers/" },
+];
 
 const verticals = [
   {
@@ -17,12 +103,13 @@ const verticals = [
     service: "ride",
     img: "/img/banners/ride.jpg",
     emoji: "🏍️",
-    color: "#F4A300",
-    soft: "#FFF3D6",
+    color: "#1D4ED8",
+    soft: "#CFE2F1",
+    btn: "btn-blue",
     en: "Ride",
     bn: "রাইড",
-    descEn: "Bike, CNG or car — see the fare before you book and pay cash or from wallet.",
-    descBn: "বাইক, সিএনজি বা কার — বুক করার আগেই ভাড়া দেখুন, ক্যাশ বা ওয়ালেটে দিন।",
+    descEn: "Bike, CNG or car — see the distance and fare estimate before you book.",
+    descBn: "বাইক, সিএনজি বা কার — বুক করার আগেই দূরত্ব ও ভাড়ার হিসাব দেখুন।",
     ctaEn: "Book a ride",
     ctaBn: "রাইড বুক করুন",
   },
@@ -31,12 +118,13 @@ const verticals = [
     service: "parcel",
     img: "/img/banners/parcel.jpg",
     emoji: "📦",
-    color: "#0E7490",
-    soft: "#E0F5FA",
+    color: "#B45309",
+    soft: "#FBE7C6",
+    btn: "btn-parcel",
     en: "Parcel",
     bn: "পার্সেল",
-    descEn: "Send documents, food or gifts across Dhaka with live status updates.",
-    descBn: "ঢাকার ভেতর ডকুমেন্ট, খাবার বা গিফট পাঠান — প্রতিটি ধাপের আপডেট পাবেন।",
+    descEn: "Send documents, food or gifts across Dhaka and see the fare up front.",
+    descBn: "ঢাকার ভেতর ডকুমেন্ট, খাবার বা গিফট পাঠান — আগেই ভাড়া জেনে নিন।",
     ctaEn: "Send a parcel",
     ctaBn: "পার্সেল পাঠান",
   },
@@ -45,8 +133,9 @@ const verticals = [
     service: "custom",
     img: "/img/banners/offer.jpg",
     emoji: "✍️",
-    color: "#B45309",
-    soft: "#FEF1DC",
+    color: "#C8440B",
+    soft: "#FFE7D6",
+    btn: "btn-primary",
     en: "Custom request",
     bn: "কাস্টম অর্ডার",
     descEn: "Need something special? Describe it, set a budget and get a quote.",
@@ -57,7 +146,7 @@ const verticals = [
 ];
 
 const steps = [
-  { n: 1, en: "Choose a service", bn: "সেবা বেছে নিন", dEn: "Food, grocery, shopping, ride, parcel or a custom request.", dBn: "খাবার, গ্রোসারি, কেনাকাটা, রাইড, পার্সেল বা কাস্টম অর্ডার।" },
+  { n: 1, en: "Choose a service", bn: "সেবা বেছে নিন", dEn: "Food, grocery, ride, shops, parcel or a custom request.", dBn: "খাবার, গ্রোসারি, রাইড, শপ, পার্সেল বা কাস্টম অর্ডার।" },
   { n: 2, en: "Order in a few taps", bn: "কয়েক ট্যাপে অর্ডার", dEn: "Add to cart, pick an address, apply a coupon and confirm.", dBn: "কার্টে যোগ করুন, ঠিকানা বাছুন, কুপন দিন — কনফার্ম!" },
   { n: 3, en: "Track every step", bn: "প্রতিটি ধাপ দেখুন", dEn: "Store confirmation, rider pickup and delivery status in real time.", dBn: "দোকানের কনফার্ম, রাইডার পিকআপ আর ডেলিভারি — সব আপডেট।" },
   { n: 4, en: "Pay your way", bn: "সুবিধামতো পেমেন্ট", dEn: "Cash on delivery or Meera Wallet today; mobile banking is coming.", dBn: "এখন ক্যাশ অন ডেলিভারি বা মীরা ওয়ালেট; মোবাইল ব্যাংকিং শিগগিরই।" },
@@ -70,8 +159,9 @@ export default function HomePage() {
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [q, setQ] = useState("");
 
-  const enabled = (key: string) => state.settings.enabledServices[key as keyof typeof state.settings.enabledServices] !== false;
-  const services = serviceCatalog.filter((s) => enabled(s.key));
+  const enabled = (key: string) =>
+    (state.settings.enabledServices as Record<string, boolean | undefined>)[key] !== false;
+  const visibleModules = modules.filter((m) => enabled(m.key));
   const featured = state.stores.filter((s) => enabled(s.service) && s.id !== "pharma-life").slice(0, 6);
   const activeOrders = hydrated ? state.orders.filter((o) => !["delivered", "cancelled"].includes(o.status)).length : 0;
 
@@ -82,128 +172,85 @@ export default function HomePage() {
 
   return (
     <div>
-      {/* ---------- HERO ---------- */}
-      <section className="hero">
-        <div className="container hero-grid">
-          <div className="hero-copy rise">
-            <span className="hero-pill">
-              <i aria-hidden />
-              {t("Now serving Dhanmondi, Mohammadpur, Gulshan & nearby", "এখন ধানমন্ডি, মোহাম্মদপুর, গুলশান ও আশপাশে সেবা করছি")}
+      {/* ---------- HERO BAND (burnt orange) ---------- */}
+      <section className="rm-hero">
+        <div className="container">
+          <div className="rm-hero-top rise">
+            <span className="rm-loc">
+              <MapPin size={15} aria-hidden />
+              {t("Dhanmondi, Mohammadpur, Gulshan & nearby", "ধানমন্ডি, মোহাম্মদপুর, গুলশান ও আশপাশে")}
             </span>
-            <h1>
-              {locale === "bn" ? (
-                <>
-                  সব কিছু <em>এক অ্যাপেই</em>।
-                  <br />
-                  <span className="hl">মীরা ফুডি</span> সাথে সবসময়।
-                </>
-              ) : (
-                <>
-                  Everything you need, <em>one app</em>.
-                  <br />
-                  <span className="hl">Meera Foodi</span> has you covered.
-                </>
-              )}
-            </h1>
-            <p className="hero-sub">
-              {t(
-                "Hot food, fresh bazar, gadgets, parcels and rides — order in Bangla, pay cash on delivery or from your wallet.",
-                "গরম খাবার, তাজা বাজার, গ্যাজেট, পার্সেল আর রাইড — বাংলায় অর্ডার করুন, ক্যাশ অন ডেলিভারি বা ওয়ালেটে পেমেন্ট করুন।",
-              )}
-            </p>
-            <form className="hero-search" onSubmit={submit} role="search">
-              <Search size={20} className="muted" aria-hidden />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder={t("Search kacchi, biryani, rice, earbuds…", "কাচ্চি, বিরিয়ানি, চাল, ইয়ারবাডস খুঁজুন…")}
-                aria-label={t("Search shops and products", "দোকান ও পণ্য খুঁজুন")}
-              />
-              <button type="submit" className="btn btn-primary">
-                <Search size={17} aria-hidden />
-                <span>{t("Search", "খুঁজুন")}</span>
-              </button>
-            </form>
-            <div className="hero-stats">
-              <div className="hero-stat">
-                <b>{featured.length}+</b>
-                <span>{t("Shops & kitchens", "দোকান ও কিচেন")}</span>
-              </div>
-              <div className="hero-stat">
-                <b>{t("25–40 min", "২৫–৪০ মিনিট")}</b>
-                <span>{t("Typical delivery", "সাধারণ ডেলিভারি সময়")}</span>
-              </div>
-              <div className="hero-stat">
-                <b>{t("COD + Wallet", "ক্যাশ + ওয়ালেট")}</b>
-                <span>{t("Ways to pay", "পেমেন্টের উপায়")}</span>
-              </div>
-            </div>
+            <span className="rm-loc">
+              <Timer size={15} aria-hidden />
+              {t("Delivery in 25–40 min", "ডেলিভারি ২৫–৪০ মিনিটে")}
+            </span>
           </div>
-
-          <div className="hero-visual rise" aria-hidden="true">
-            <div className="hero-card hero-card-photo">
-              <img className="hero-photo" src="/img/banners/food.jpg" alt="" />
-              <div className="hero-photo-shade" />
-              <div className="hero-card-top">
-                <img src="/brand/logo-full.png" alt="Meera Foodi" />
-                <div className="hero-eta">
-                  {t("Arriving in", "পৌঁছাবে")}
-                  <b>{t("28 min", "২৮ মিনিটে")}</b>
-                </div>
-              </div>
-              <div className="hero-ticket hero-ticket-photo">
-                <div className="hero-ticket-row">
-                  <img className="hero-thumb" src="/img/products/kacchi.jpg" alt="" />
-                  <div>
-                    <b>{t("Kacchi Biryani + Borhani", "কাচ্চি বিরিয়ানি + বোরহানি")}</b>
-                    <span>{t("Meera Kitchen · Dhanmondi", "মীরা কিচেন · ধানমন্ডি")}</span>
-                  </div>
-                  <span className="hero-ticket-done">৳440</span>
-                </div>
-                <div className="hero-ticket-row">
-                  <span className="em">🏍️</span>
-                  <div>
-                    <b>{t("Rider picked up your order", "রাইডার আপনার অর্ডার নিয়েছেন")}</b>
-                    <span>{t("Rafiq · 2.4 km away", "রফিক · ২.৪ কিমি দূরে")}</span>
-                  </div>
-                  <span className="hero-ticket-done">● {t("On the way", "পথে")}</span>
-                </div>
-              </div>
-            </div>
-            <div className="hero-float">
-              <span className="dot">👛</span>
-              <div>
-                {t("Wallet balance", "ওয়ালেট ব্যালেন্স")}
-                <div style={{ fontSize: 15, fontFamily: "var(--font-display)" }}>৳{state.walletBalance.toLocaleString("en-US")}</div>
-              </div>
-            </div>
-          </div>
+          <h1 className="rm-hero-title rise">
+            {locale === "bn" ? (
+              <>
+                সব কিছু <em>এক অ্যাপেই</em>।
+                <br />
+                মীরা ফুডি সাথে সবসময়।
+              </>
+            ) : (
+              <>
+                Everything you need, <em>one app</em>.
+                <br />
+                Meera Foodi has you covered.
+              </>
+            )}
+          </h1>
+          <p className="rm-hero-sub rise">
+            {t(
+              "Hot food, fresh bazar, gadgets, parcels and rides — order in Bangla, pay cash on delivery or from your wallet.",
+              "গরম খাবার, তাজা বাজার, গ্যাজেট, পার্সেল আর রাইড — বাংলায় অর্ডার করুন, ক্যাশ অন ডেলিভারি বা ওয়ালেটে পেমেন্ট করুন।",
+            )}
+          </p>
+          <form className="rm-search rise" onSubmit={submit} role="search">
+            <Search size={20} className="muted" aria-hidden />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t("Search kacchi, biryani, rice, earbuds…", "কাচ্চি, বিরিয়ানি, চাল, ইয়ারবাডস খুঁজুন…")}
+              aria-label={t("Search shops and products", "দোকান ও পণ্য খুঁজুন")}
+            />
+            <button type="submit" className="btn btn-primary">
+              <Search size={17} aria-hidden />
+              <span>{t("Search", "খুঁজুন")}</span>
+            </button>
+          </form>
         </div>
       </section>
 
-      <div className="container stack-lg" style={{ paddingTop: 10 }}>
-        {/* ---------- SERVICES ---------- */}
+      <div className="container stack-lg" style={{ paddingBottom: 10 }}>
+        {/* ---------- MODULE BENTO ---------- */}
         <section aria-label={t("Services", "সেবাসমূহ")}>
-          <div className="service-grid">
-            {services.map((s) => (
-              <Link
-                key={s.key}
-                href={s.key === "ride" ? "/ride/" : s.key === "parcel" ? "/parcel/" : s.key === "custom" ? "/custom/" : `/stores/?service=${s.key}`}
-                className="service-tile service-tile-photo"
-              >
-                <img className="cover-img" src={serviceImage(s.key)} alt="" loading="lazy" />
-                <span className="tile-shade" aria-hidden />
-                <span className="icon-box tile-chip" style={{ background: "rgba(255,255,255,0.92)" }} aria-hidden>{s.emoji}</span>
-                <b>{t(s.en, s.bn)}</b>
-                <span className="tile-desc">{t(s.descEn, s.descBn)}</span>
-              </Link>
-            ))}
+          <div className="rm-modules">
+            {visibleModules.map((m) => {
+              const Icon = m.Icon;
+              return (
+                <Link key={m.key} href={m.href} className={`rm-mod ${m.cls} rise`} aria-label={t(m.en, m.bn)}>
+                  <span className="rm-mod-top">
+                    <span className="rm-mod-ic" aria-hidden>
+                      <Icon />
+                    </span>
+                    <b>{t(m.en, m.bn)}</b>
+                  </span>
+                  <span>
+                    <span className="rm-mod-sub">{t(m.subEn, m.subBn)}</span>
+                    <span className="rm-mod-go">
+                      {t(m.ctaEn, m.ctaBn)} <ArrowRight size={13} aria-hidden />
+                    </span>
+                  </span>
+                </Link>
+              );
+            })}
           </div>
         </section>
 
         {/* ---------- ACTIVE ORDER NOTICE ---------- */}
         {activeOrders > 0 ? (
-          <Link href="/orders/" className="card card-pad-sm row-between" style={{ borderColor: "var(--red)", background: "color-mix(in srgb, var(--red) 5%, var(--surface))" }}>
+          <Link href="/orders/" className="card card-pad-sm row-between" style={{ borderColor: "var(--red)", background: "color-mix(in srgb, var(--red) 6%, var(--surface))" }}>
             <div className="row">
               <span style={{ fontSize: 26 }} aria-hidden>🛵</span>
               <div>
@@ -214,6 +261,18 @@ export default function HomePage() {
             <ArrowRight size={18} aria-hidden />
           </Link>
         ) : null}
+
+        {/* ---------- CATEGORIES ---------- */}
+        <section aria-label={t("Browse by category", "ক্যাটাগরি অনুযায়ী দেখুন")}>
+          <div className="rm-cats">
+            {categories.map((c) => (
+              <Link key={c.en} href={c.href} className="rm-cat">
+                <i aria-hidden>{c.emoji}</i>
+                {t(c.en, c.bn)}
+              </Link>
+            ))}
+          </div>
+        </section>
 
         {/* ---------- OFFERS ---------- */}
         <section>
@@ -272,7 +331,9 @@ export default function HomePage() {
                 <span className="vertical-copy">
                   <h3>{t(v.en, v.bn)}</h3>
                   <p>{t(v.descEn, v.descBn)}</p>
-                  <span className="vertical-cta">{t(v.ctaEn, v.ctaBn)} <ArrowRight size={15} /></span>
+                  <span className={`btn btn-sm ${v.btn}`} style={{ alignSelf: "flex-start", pointerEvents: "none" }}>
+                    {t(v.ctaEn, v.ctaBn)} <ArrowRight size={14} />
+                  </span>
                 </span>
               </Link>
             ))}
@@ -310,7 +371,7 @@ export default function HomePage() {
 
         <section className="partner-band">
           <div className="row">
-            <span className="list-icon" style={{ width: 52, height: 52, fontSize: 24, background: "#FFF1D6" }} aria-hidden><Sparkles size={24} /></span>
+            <span className="list-icon" style={{ width: 52, height: 52, background: "var(--red-soft)", color: "var(--red)" }} aria-hidden><Sparkles size={24} /></span>
             <div>
               <b>{t("Have a shop or want to ride with us?", "দোকান আছে বা রাইডার হতে চান?")}</b>
               <span>{t("Apply online, get verified, and manage everything from your own portal.", "অনলাইনে আবেদন করুন, যাচাই শেষে নিজের পোর্টাল থেকেই সব চালান।")}</span>
@@ -318,26 +379,23 @@ export default function HomePage() {
           </div>
           <div className="row-wrap">
             <Link href="/merchant/" className="btn btn-green">{t("Become a merchant", "মার্চেন্ট হোন")}</Link>
-            <Link href="/rider/" className="btn">{t("Become a rider", "রাইডার হোন")}</Link>
+            <Link href="/rider/" className="btn btn-blue">{t("Become a rider", "রাইডার হোন")}</Link>
           </div>
         </section>
 
-        <section className="card card-dark" style={{ display: "flex", gap: 18, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+        <section className="card card-pad-lg" style={{ display: "flex", gap: 18, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
-            <div className="row" style={{ gap: 6, marginBottom: 8 }}>
-              {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={16} fill="#F4A300" stroke="#F4A300" aria-hidden />)}
-            </div>
-            <h2 style={{ fontSize: 22 }}>{t("Loved by hungry Dhaka", "ঢাকার ক্ষুধার্ত মানুষের পছন্দ")}</h2>
-            <p className="small" style={{ marginTop: 6, maxWidth: 560 }}>
+            <div className="eyebrow">{t("Meera Foodi app", "মীরা ফুডি অ্যাপ")}</div>
+            <h2 style={{ fontSize: 22 }}>{t("Get the new v2.0.0 app for Android", "নতুন v2.0.0 অ্যাপ নিন Android-এর জন্য")}</h2>
+            <p className="small muted" style={{ marginTop: 6, maxWidth: 560 }}>
               {t(
-                "“Biryani arrived warm in 26 minutes and the rider kept me updated the whole way. Wallet checkout was one tap.”",
-                "“২৬ মিনিটেই গরম বিরিয়ানি পেলাম, রাইডার পুরো পথ আপডেট দিয়েছেন। ওয়ালেটে এক ট্যাপেই পেমেন্ট।”",
+                "Food, grocery, ride, shops and parcel — the redesigned customer app is a free APK download.",
+                "খাবার, গ্রোসারি, রাইড, শপ ও পার্সেল — নতুন ডিজাইনের কাস্টমার অ্যাপ বিনামূল্যে APK হিসেবে ডাউনলোড করুন।",
               )}
             </p>
-            <p className="tiny" style={{ marginTop: 8, color: "rgba(255,255,255,0.6)" }}>— {t("Customer review", "ক্রেতার রিভিউ")}</p>
           </div>
-          <Link href="/stores/?service=food" className="btn btn-amber btn-lg">
-            {t("Order food now", "এখনই খাবার অর্ডার করুন")} <ArrowRight size={18} />
+          <Link href="/download/" className="btn btn-primary btn-lg">
+            {t("Download the app", "অ্যাপ ডাউনলোড করুন")} <ArrowRight size={18} />
           </Link>
         </section>
       </div>

@@ -289,11 +289,11 @@ export function createInitialState(): AppState {
 }
 
 export const serviceCatalog = [
-  { key: "food", emoji: "🍽️", bn: "খাবার", en: "Food", descBn: "রেস্টুরেন্ট থেকে গরম খাবার", descEn: "Hot meals from restaurants", color: "#D62839", soft: "#FDE8EA" },
-  { key: "grocery", emoji: "🛒", bn: "গ্রোসারি", en: "Grocery", descBn: "বাজার ও নিত্যপ্রয়োজনীয়", descEn: "Bazaar & daily essentials", color: "#083D2E", soft: "#E4F3ED" },
-  { key: "shop", emoji: "🛍️", bn: "কেনাকাটা", en: "Shop", descBn: "গ্যাজেট থেকে ফ্যাশন", descEn: "Gadgets to fashion", color: "#6D28D9", soft: "#F0E9FF" },
-  { key: "ride", emoji: "🏍️", bn: "রাইড", en: "Ride", descBn: "বাইক, সিএনজি, কার", descEn: "Bike, CNG, car", color: "#F4A300", soft: "#FFF3D6" },
-  { key: "parcel", emoji: "📦", bn: "পার্সেল", en: "Parcel", descBn: "দ্রুত ডেলিভারি", descEn: "Fast local delivery", color: "#0E7490", soft: "#E0F5FA" },
+  { key: "food", emoji: "🍽️", bn: "খাবার", en: "Food", descBn: "রেস্টুরেন্ট থেকে গরম খাবার", descEn: "Hot meals from restaurants", color: "#C8440B", soft: "#FFE7D6" },
+  { key: "grocery", emoji: "🛒", bn: "গ্রোসারি", en: "Grocery", descBn: "বাজার ও নিত্যপ্রয়োজনীয়", descEn: "Bazaar & daily essentials", color: "#15803D", soft: "#D7EAD0" },
+  { key: "shop", emoji: "🛍️", bn: "কেনাকাটা", en: "Shop", descBn: "গ্যাজেট থেকে ফ্যাশন", descEn: "Gadgets to fashion", color: "#6D28D9", soft: "#E7DDFB" },
+  { key: "ride", emoji: "🏍️", bn: "রাইড", en: "Ride", descBn: "বাইক, সিএনজি, কার", descEn: "Bike, CNG, car", color: "#1D4ED8", soft: "#CFE2F1" },
+  { key: "parcel", emoji: "📦", bn: "পার্সেল", en: "Parcel", descBn: "দ্রুত ডেলিভারি", descEn: "Fast local delivery", color: "#B45309", soft: "#FBE7C6" },
   { key: "custom", emoji: "✍️", bn: "কাস্টম অর্ডার", en: "Custom", descBn: "যা লাগবে লিখে দিন", descEn: "Tell us what you need", color: "#B45309", soft: "#FEF1DC" },
   { key: "pharmacy", emoji: "💊", bn: "ফার্মেসি", en: "Pharmacy", descBn: "ঔষধ ও স্বাস্থ্যসেবা", descEn: "Medicine & health", color: "#0369A1", soft: "#E0F2FE" },
 ] as const;

@@ -69,7 +69,7 @@ function ParcelPageInner() {
     if (!parcel) {
       return (
         <div className="page"><div className="container container-narrow"><div className="card">
-          <EmptyState emoji="📦" title={t("Parcel not found", "পার্সেল পাওয়া যায়নি")} text={t("Send a new parcel to get started.", "নতুন পার্সেল পাঠান।")} action={<Link href="/parcel/" className="btn btn-primary">{t("Send a parcel", "পার্সেল পাঠান")}</Link>} />
+          <EmptyState emoji="📦" title={t("Parcel not found", "পার্সেল পাওয়া যায়নি")} text={t("Send a new parcel to get started.", "নতুন পার্সেল পাঠান।")} action={<Link href="/parcel/" className="btn btn-parcel">{t("Send a parcel", "পার্সেল পাঠান")}</Link>} />
         </div></div></div>
       );
     }
@@ -157,7 +157,7 @@ function ParcelPageInner() {
   if (state.settings.enabledServices.parcel === false) {
     return (
       <div className="page"><div className="container container-narrow"><div className="card">
-        <EmptyState emoji="📦" title={t("Parcel service is paused", "পার্সেল সেবা এখন বন্ধ")} text={t("The admin has temporarily disabled parcel booking.", "অ্যাডমিন পার্সেল বুকিং সাময়িকভাবে বন্ধ রেখেছেন।")} action={<Link href="/" className="btn btn-primary">{t("Back to home", "হোমে ফিরুন")}</Link>} />
+        <EmptyState emoji="📦" title={t("Parcel service is paused", "পার্সেল সেবা এখন বন্ধ")} text={t("The admin has temporarily disabled parcel booking.", "অ্যাডমিন পার্সেল বুকিং সাময়িকভাবে বন্ধ রেখেছেন।")} action={<Link href="/" className="btn btn-parcel">{t("Back to home", "হোমে ফিরুন")}</Link>} />
       </div></div></div>
     );
   }
@@ -271,7 +271,7 @@ function ParcelPageInner() {
                 ))}
               </div>
               {error ? <p className="error-text" role="alert">{error}</p> : null}
-              <button type="submit" className="btn btn-primary btn-block btn-lg mt-2">
+              <button type="submit" className="btn btn-parcel btn-block btn-lg mt-2">
                 <PackageCheck size={18} /> {t("Send parcel", "পার্সেল পাঠান")} · {formatTaka(fee)}
               </button>
               <p className="tiny muted row mt-2" style={{ gap: 5, justifyContent: "center" }}><ShieldCheck size={13} /> {t("Estimated fee based on distance and weight", "দূরত্ব ও ওজন অনুযায়ী আনুমানিক ফি")}</p>

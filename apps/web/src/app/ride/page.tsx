@@ -48,7 +48,7 @@ function RidePageInner() {
     if (!ride) {
       return (
         <div className="page"><div className="container container-narrow"><div className="card">
-          <EmptyState emoji="🏍️" title={t("Ride not found", "রাইড পাওয়া যায়নি")} text={t("Book a new ride to get started.", "নতুন রাইড বুক করুন।")} action={<Link href="/ride/" className="btn btn-primary">{t("Book a ride", "রাইড বুক করুন")}</Link>} />
+          <EmptyState emoji="🏍️" title={t("Ride not found", "রাইড পাওয়া যায়নি")} text={t("Book a new ride to get started.", "নতুন রাইড বুক করুন।")} action={<Link href="/ride/" className="btn btn-blue">{t("Book a ride", "রাইড বুক করুন")}</Link>} />
         </div></div></div>
       );
     }
@@ -59,7 +59,7 @@ function RidePageInner() {
   if (!enabled) {
     return (
       <div className="page"><div className="container container-narrow"><div className="card">
-        <EmptyState emoji="🏍️" title={t("Rides are paused right now", "রাইড সেবা এখন বন্ধ আছে")} text={t("The admin has temporarily disabled ride booking. Please check back soon.", "অ্যাডমিন রাইড বুকিং সাময়িকভাবে বন্ধ রেখেছেন। একটু পরে আবার দেখুন।")} action={<Link href="/" className="btn btn-primary">{t("Back to home", "হোমে ফিরুন")}</Link>} />
+        <EmptyState emoji="🏍️" title={t("Rides are paused right now", "রাইড সেবা এখন বন্ধ আছে")} text={t("The admin has temporarily disabled ride booking. Please check back soon.", "অ্যাডমিন রাইড বুকিং সাময়িকভাবে বন্ধ রেখেছেন। একটু পরে আবার দেখুন।")} action={<Link href="/" className="btn btn-blue">{t("Back to home", "হোমে ফিরুন")}</Link>} />
       </div></div></div>
     );
   }
@@ -177,7 +177,7 @@ function RidePageInner() {
               </div>
               {method === "bkash" ? null : null}
               {error ? <p className="error-text" role="alert">{error}</p> : null}
-              <button type="submit" className="btn btn-primary btn-block btn-lg mt-2">
+              <button type="submit" className="btn btn-blue btn-block btn-lg mt-2">
                 {t("Book", "বুক করুন")} {pick(locale, VEHICLE_INFO[vehicle].en, VEHICLE_INFO[vehicle].bn)} · {formatTaka(fare(vehicle))} <ArrowRight size={18} />
               </button>
               <p className="tiny muted row mt-2" style={{ gap: 5, justifyContent: "center" }}><ShieldCheck size={13} /> {t("OTP verified at trip start", "ট্রিপ শুরুর আগে OTP যাচাই")}</p>
@@ -309,7 +309,7 @@ function ActiveRide({
               ) : (
                 <div className="badge badge-amber">{t("You rated", "আপনার রেটিং")} {"⭐".repeat(ride.rating ?? 0)}</div>
               )}
-              <button type="button" className="btn btn-primary" onClick={onNew}>{t("Book another ride", "আরেকটি রাইড বুক করুন")}</button>
+              <button type="button" className="btn btn-blue" onClick={onNew}>{t("Book another ride", "আরেকটি রাইড বুক করুন")}</button>
             </section>
           ) : null}
 

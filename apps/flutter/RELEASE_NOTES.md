@@ -20,6 +20,7 @@ A brand-new native Flutter app with a fresh, fast RapidMart-style design — foo
 
 ### Notes
 - App id `xyz.meerafoodi.app`, version `2.0.0` (200).
-- APK is signed in CI with the Meera Foodi release keystore. If this build is signed with a different key than your installed v1.4.0, uninstall the old app before installing v2.0.0.
+- APK is signed in CI with the same release keystore and certificate (SHA-256 `0ca42af1…a6456a9d`) and app id `xyz.meerafoodi.app` as v1.4.0, so it should install over v1.4.0 in place; old local accounts/cart/orders are not transferred. If Android says “App not installed”, uninstall v1.4.0 first.
+- `MeeraFoodi-v2.0.0.apk` — 58,186,216 bytes (about 55.5 MB), SHA-256 `36b4210931e3a785791ae23dc724af319fc91bb3276a9b621d69f56cf437f775`.
 - Website: [meerafoodi.xyz](https://meerafoodi.xyz) · API: [api.meerafoodi.xyz](https://api.meerafoodi.xyz)
 - Built on Flutter 3.50.4. `flutter analyze` and 12 unit tests pass in CI and locally.

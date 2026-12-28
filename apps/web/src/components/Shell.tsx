@@ -45,7 +45,7 @@ export function Header() {
             {/* Brand icon is used unmodified from assets/brand */}
             <img src="/brand/icon-original.png" alt="" width={36} height={36} style={{ borderRadius: 10 }} />
             <span className="brand-chip" aria-hidden="true">
-              Meera <span style={{ color: "var(--red)" }}>Foodi</span>
+              Meera <span className="brand-accent">Foodi</span>
             </span>
           </Link>
           <nav className="nav-desktop" aria-label="Primary">
@@ -139,7 +139,7 @@ export function Footer() {
           <div className="footer-brand">
             <Link href="/" className="logo">
               <img src="/brand/icon-original.png" alt="" width={32} height={32} style={{ borderRadius: 9 }} />
-              <span className="brand-chip">Meera <span style={{ color: "var(--red)" }}>Foodi</span></span>
+              <span className="brand-chip">Meera <span className="brand-accent">Foodi</span></span>
             </Link>
             <p>
               {t(
