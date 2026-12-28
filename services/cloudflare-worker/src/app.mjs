@@ -15,6 +15,7 @@
  */
 
 import { handleAdminRoute, adminOrigin } from "./admin.mjs";
+import { handlePartnerRoute } from "./partners.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -241,7 +242,7 @@ function withCors(res, req, env) {
     h.set("Access-Control-Allow-Origin", origin);
     h.set("Vary", "Origin");
   }
-  h.set("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  h.set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS");
   h.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
   h.set("Access-Control-Max-Age", "86400");
   return new Response(res.body, { status: res.status, headers: h });
@@ -594,6 +595,15 @@ async function route(req, env, fetchImpl, url, p, method) {
       return json({ ok: false, error: "server_error" }, 500);
     }
   }
+  /* Partner platform: rider/merchant applications, uploaded media, catalogue, earnings (KV-backed). */
+  if (p.startsWith("/v1/partner/") || p.startsWith("/v1/media/") || p === "/v1/catalog/products") {
+    try {
+      const res = await handlePartnerRoute(req, env, p, method, url);
+      if (res) return res;
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
   if (method === "GET" && (p === "/" || p === "/v1" || p === "/v1/health")) {
     return json({ ok: true, service: "meera-foodi-api", version: "1.0.0", time: new Date().toISOString(), capabilities: capabilities(env) });
   }
@@ -605,7 +615,8 @@ async function route(req, env, fetchImpl, url, p, method) {
       sms: { enabled: caps.sms }, email: { enabled: caps.email, from: caps.email ? cfg(env, "EMAIL_FROM") : null },
       routing: { enabled: true, provider: env.ORS_API_KEY ? "openrouteservice" : "osrm", fallback: "osrm" },
       tracking: { enabled: true, minIntervalMs: 4000 },
-      map: { tiles: "openstreetmap", engine: "maplibre" }
+      map: { tiles: "openstreetmap", engine: "maplibre" },
+      partners: { enabled: true, reviewSlaHours: 24, maxPhotoKb: 450 }
     });
   }
 

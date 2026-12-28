@@ -32,34 +32,35 @@ function viewSettings() {
       '<div class="pad" style="padding-top:16px"><button class="card card-pad row" data-act="go" data-to="login?next=settings" style="width:100%;text-align:left;gap:12px"><span class="menu-ic red">' + ic("user", "ic-sm") + '</span><span class="grow"><span class="menu-title" style="display:block">' + MF.L("লগইন / রেজিস্টার করুন", "Log in / Register") + '</span><span class="menu-sub" style="display:block">' + MF.L("অর্ডার, ওয়ালেট ও ঠিকানা সেভ রাখুন", "Keep your orders, wallet and addresses saved") + '</span></span>' + ic("right", "ic-sm") + '</button></div>';
   }
 
-  var apps = (u && u.applications.length) ? '<div class="pad" style="padding-top:10px;display:flex;flex-direction:column;gap:8px">' + u.applications.map(function (a) {
-    return '<div class="card-soft card-pad row" style="gap:10px"><span class="menu-ic ' + (a.kind === "merchant" ? "green" : "amber") + '">' + ic(a.kind === "merchant" ? "store" : "bike", "ic-sm") + '</span><span class="grow"><span class="menu-title" style="display:block">' + (a.kind === "merchant" ? MF.L("দোকানদার আবেদন", "Merchant application") : MF.L("রাইডার আবেদন", "Rider application")) + ' · #' + MF.esc(a.id) + '</span><span class="menu-sub" style="display:block">' + MF.esc(MF.fmtWhen(a.at)) + '</span></span><span class="pill pill-amber">' + ic("clock", "ic-xs") + ' ' + MF.L("পর্যালোচনাধীন", "In review") + '</span></div>';
-  }).join("") + '</div>' : "";
+  /* Partner portal sessions (stored separately from the customer account). */
+  var ps = (typeof partnerSessionAll === "function") ? (partnerSessionAll().sessions || {}) : {};
+  var partnerApps = ["merchant", "rider"].filter(function (k) { return !!(ps[k] && ps[k].token); }).map(function (k) {
+    return '<button class="card-soft card-pad row" style="gap:10px;width:100%;text-align:left;border:0;font:inherit;cursor:pointer" data-act="go" data-to="partner?kind=' + k + '"><span class="menu-ic ' + (k === "merchant" ? "green" : "amber") + '">' + ic(k === "merchant" ? "store" : "bike", "ic-sm") + '</span><span class="grow"><span class="menu-title" style="display:block">' + (k === "merchant" ? MF.L("দোকানদার পার্টনার", "Merchant partner") : MF.L("রাইডার পার্টনার", "Rider partner")) + ' · #' + MF.esc(ps[k].id || "") + '</span><span class="menu-sub" style="display:block">' + MF.L("পোর্টাল খুলে অবস্থা, আয় ও অ্যাকাউন্ট দেখুন", "Open the portal for status, earnings and account") + '</span></span><span class="pill pill-green">' + MF.L("পোর্টাল", "Portal") + '</span></button>';
+  }).join("");
 
   var partner =
-    '<div class="sec-head" style="padding-top:16px"><div class="sec-title" style="font-size:14px;color:var(--ink-2)">' + MF.L("পার্টনার হতে চান?", "Become a partner") + '</div></div>' +
+    '<div class="sec-head" style="padding-top:16px"><div class="sec-title" style="font-size:14px;color:var(--ink-2)">' + MF.L("পার্টনার পোর্টাল", "Partner portal") + '</div></div>' +
     '<div class="menu-group">' +
-      menuItemHTML("partner?kind=merchant", "store", "green", MF.L("দোকানদার আবেদন", "Merchant application"), MF.L("নিজের রেস্টুরেন্ট বা দোকান Meera Foodi-তে আনুন", "Bring your restaurant or shop to Meera Foodi")) +
-      menuItemHTML("partner?kind=rider", "bike", "amber", MF.L("রাইডার আবেদন", "Rider application"), MF.L("ডেলিভারি ও রাইডের কাজে যোগ দিন", "Join as a delivery and ride partner")) +
-      '<button class="menu-item" data-act="open-external" data-url="https://meerafoodi.xyz/merchant"><span class="menu-ic blue">' + ic("store", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block">' + MF.L("মার্চেন্ট পোর্টাল (ওয়েবসাইট)", "Merchant portal (website)") + '</span><span class="menu-sub" style="display:block">meerafoodi.xyz/merchant</span></span><span class="menu-arrow">' + ic("share", "ic-sm") + '</span></button>' +
-      '<button class="menu-item" data-act="open-external" data-url="https://meerafoodi.xyz/rider"><span class="menu-ic blue">' + ic("bike", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block">' + MF.L("রাইডার পোর্টাল (ওয়েবসাইট)", "Rider portal (website)") + '</span><span class="menu-sub" style="display:block">meerafoodi.xyz/rider</span></span><span class="menu-arrow">' + ic("share", "ic-sm") + '</span></button>' +
-    '</div>' + apps;
+      menuItemHTML("partner?kind=merchant", "store", "green", MF.L("দোকানদার / মার্চেন্ট", "Merchant / shop partner"), MF.L("স্বচ্ছ কমিশন দেখে আবেদন করুন, অনুমোদনের পর পণ্য যোগ করুন", "Apply after seeing transparent commission, add products after approval")) +
+      menuItemHTML("partner?kind=rider", "bike", "amber", MF.L("রাইডার পার্টনার", "Rider partner"), MF.L("আয়, কমিশন ও রাইড অ্যালার্ট সাউন্ড — সব এক জায়গায়", "Earnings, commission and ride alert sound in one place")) +
+    '</div>' + (partnerApps ? '<div class="pad" style="padding-top:10px;display:flex;flex-direction:column;gap:8px">' + partnerApps + '</div>' : "") +
+    '<div class="pad" style="padding-top:8px"><div class="tiny muted" style="line-height:1.55">' + MF.L("একই পোর্টাল ওয়েবসাইটেও পাওয়া যায়: ", "The same portal is also on the website: ") + '<button class="link-btn" data-act="open-external" data-url="https://meerafoodi.xyz/merchant">meerafoodi.xyz/merchant</button> · <button class="link-btn" data-act="open-external" data-url="https://meerafoodi.xyz/rider">meerafoodi.xyz/rider</button></div></div>';
 
   var dataSec =
     '<div class="sec-head" style="padding-top:16px"><div class="sec-title" style="font-size:14px;color:var(--ink-2)">' + MF.L("ডেটা ও গোপনীয়তা", "Data & privacy") + '</div></div>' +
     '<div class="menu-group">' +
       menuItemHTML("help", "help", "blue", MF.L("সহায়তা ও প্রশ্নোত্তর", "Help & FAQ"), MF.L("সাধারণ প্রশ্নের উত্তর", "Answers to common questions")) +
       menuItemHTML("policies", "shield", "", MF.L("শর্তাবলী ও নীতিমালা", "Terms & policies"), MF.L("ব্যবহারের শর্ত, প্রাইভেসি ও রিফান্ড নীতি", "Terms of use, privacy and refund policy")) +
-      menuItemHTML("about", "info", "", MF.L("অ্যাপ সম্পর্কে", "About the app"), "Meera Foodi · v1.3.2") +
+      menuItemHTML("about", "info", "", MF.L("অ্যাপ সম্পর্কে", "About the app"), "Meera Foodi · v1.4.0") +
       '<button class="menu-item" data-act="reset-data"><span class="menu-ic red">' + ic("refresh", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block">' + MF.L("অ্যাপ ডেটা রিসেট করুন", "Reset app data") + '</span><span class="menu-sub" style="display:block">' + MF.L("এই ডিভাইসের সব অ্যাকাউন্ট, কার্ট ও অর্ডার মুছে ফেলুন", "Erase all accounts, cart and orders on this device") + '</span></span><span class="menu-arrow">' + ic("right", "ic-sm") + '</span></button>' +
       (u ? '<button class="menu-item" data-act="delete-account"><span class="menu-ic red">' + ic("trash", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block;color:var(--red)">' + MF.L("অ্যাকাউন্ট মুছে ফেলুন", "Delete account") + '</span><span class="menu-sub" style="display:block">' + MF.L("আপনার অ্যাকাউন্ট ও সংরক্ষিত তথ্য স্থায়ীভাবে মুছে যাবে", "Your account and saved data will be permanently removed") + '</span></span><span class="menu-arrow">' + ic("right", "ic-sm") + '</span></button>' : "") +
     '</div>';
 
   var html = head + '<div class="pad" style="padding-top:2px;display:flex;flex-direction:column;gap:0">' + appearance + account + partner + dataSec +
-    '<div class="home-copy" style="padding-top:18px">Meera Foodi v1.3.2 · meerafoodi.xyz<br>' + MF.L("ঢাকা, বাংলাদেশ", "Dhaka, Bangladesh") + '</div></div>';
+    '<div class="home-copy" style="padding-top:18px">Meera Foodi v1.4.0 · meerafoodi.xyz<br>' + MF.L("ঢাকা, বাংলাদেশ", "Dhaka, Bangladesh") + '</div></div>';
   return {
     html: html, plain: true,
-    live: function () { return "settings:" + MF.state.theme + ":" + MF.state.lang + ":" + (u ? u.phone + ":" + u.email + ":" + u.applications.length + ":" + u.wallet.balance : ""); }
+    live: function () { return "settings:" + MF.state.theme + ":" + MF.state.lang + ":" + (u ? u.phone + ":" + u.email + ":" + u.wallet.balance : "") + ":" + JSON.stringify(ps); }
   };
 }
 

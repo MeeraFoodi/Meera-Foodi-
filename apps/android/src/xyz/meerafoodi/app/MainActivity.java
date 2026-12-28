@@ -16,6 +16,7 @@ import android.view.View;
 import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -51,10 +52,13 @@ public class MainActivity extends Activity {
     private static final String COLOR_LIGHT_BG = "#FFF9F4";
     private static final String COLOR_DARK = "#08110E";
 
+    private static final int FILE_CHOOSER_REQUEST = 1001;
+
     private WebView webView;
     private long lastBackAt = 0L;
     private boolean pageLoaded = false;
     private String pendingOAuth = null;
+    private ValueCallback<Uri[]> filePathCallback = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -84,6 +88,7 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new Bridge(), "MeeraNative");
         webView.setWebViewClient(new Client());
+        webView.setWebChromeClient(new Chrome());
         setContentView(webView);
 
         applyTheme(false);
@@ -139,6 +144,28 @@ public class MainActivity extends Activity {
                         null);
             }
         });
+    }
+
+    /** File chooser for <input type="file"> (partner document / shop / product photo uploads). */
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == FILE_CHOOSER_REQUEST) {
+            if (filePathCallback == null) return;
+            Uri[] results = null;
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                ClipData clip = data.getClipData();
+                if (clip != null && clip.getItemCount() > 0) {
+                    results = new Uri[clip.getItemCount()];
+                    for (int i = 0; i < clip.getItemCount(); i++) results[i] = clip.getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    results = new Uri[] { data.getData() };
+                }
+            }
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
@@ -328,7 +355,36 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getVersion() {
-            return "1.3.2";
+            return "1.4.0";
+        }
+    }
+
+    private final class Chrome extends WebChromeClient {
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+            if (filePathCallback != null) {
+                filePathCallback.onReceiveValue(null);
+                filePathCallback = null;
+            }
+            filePathCallback = callback;
+            Intent intent;
+            try {
+                intent = params != null ? params.createIntent() : new Intent(Intent.ACTION_GET_CONTENT);
+            } catch (Throwable t) {
+                intent = new Intent(Intent.ACTION_GET_CONTENT);
+            }
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            try {
+                startActivityForResult(Intent.createChooser(intent, "Choose photo"), FILE_CHOOSER_REQUEST);
+                return true;
+            } catch (ActivityNotFoundException e) {
+                filePathCallback = null;
+                return false;
+            } catch (Throwable t) {
+                filePathCallback = null;
+                return false;
+            }
         }
     }
 

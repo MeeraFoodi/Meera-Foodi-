@@ -35,10 +35,22 @@ node scripts/deploy-pages.mjs --dir=apps/console/public \
 The script creates the Pages project if needed, uploads the static files, attaches `ADMIN_HOST`
 as a custom domain and creates the proxied DNS CNAME to `<project>.pages.dev`.
 
+## Operations (v1.4.0)
+
+After login the console has an **Operations** workspace backed by `/v1/admin/ops/*` (`src/partners.mjs` + `src/admin.mjs`):
+
+- **Overview:** partner counts by type/status, pending products, ledger totals, recent audit.
+- **Partners:** filter by type/status, open a partner to see the application data, photo thumbnails, history, products and ledger; record a decision (`approve` / `reject` / `needs_info` with note); add ledger entries (`earning`, `payout`, `commission`, `fee`, `adjustment`). Approved riders/merchants see the result and their balance in the partner portal (mobile + website).
+- **Products:** moderation queue of merchant products (approve / reject with reason); only approved products appear in the public `/catalogue`.
+- **Fees:** edit and save the transparent rider/merchant commission and payout schedule (`fees:v1`), used by both portals immediately.
+- **Audit:** recent admin actions.
+
+All of these routes enforce `super_admin` server-side and are locked to `ADMIN_ORIGIN`. CSP in `_headers` allows images from `https://api.meerafoodi.xyz` (partner photos / product thumbs).
+
 ## Honest limits
 
-- Orders, wallets and merchant/rider applications still live in the customer app/website local storage;
-  there is no server-side database yet, so this console currently shows auth security status and the
-  audit log only.
+- Customer accounts, orders, wallets and rides still live in the customer app/website local storage; Cloudflare KV now stores partner applications, media, products, fees and ledger entries, but there is no payment gateway, payout automation, catalogue checkout, or server-side ride/order dispatch database. Ledger entries are recorded manually by admin.
+- Face verification is manual: the partner submits a selfie and a ready time, and the admin reviews it (no automatic face-match provider).
+- Cloudflare KV free tier allows ≈ 1,000 writes/day across the Worker; partner uploads are capped at 80/IP/day and 450 KB per photo.
 - The console requires a real browser with WebAuthn support (Chrome/Safari on a phone or computer with a
-  screen lock). It cannot be tested from a terminal.
+  screen lock). It cannot be tested from a terminal; UI checks were done with jsdom + mocked/live API.

@@ -56,7 +56,7 @@ function viewProfile() {
 
   var g3 = "";
   if (u) g3 += menuItemHTML("offers", "tag", "amber", MF.L("অফার ও কুপন", "Offers & coupons"), MF.L("চলতি সব ছাড় দেখুন", "See all running discounts"));
-  g3 += menuItemHTML("partner?kind=merchant", "store", "green", MF.L("দোকানদার / রাইডার হন", "Become a merchant / rider"), MF.L("Meera Foodi পার্টনার হিসেবে যোগ দিন", "Join Meera Foodi as a partner"));
+  g3 += menuItemHTML("partner?kind=merchant", "store", "green", MF.L("দোকানদার / রাইডার পার্টনার", "Merchant / rider partner"), MF.L("স্বচ্ছ কমিশন দেখে আবেদন করুন, পোর্টালে অবস্থা দেখুন", "Apply with transparent fees, track status in the portal"));
   g3 += menuItemHTML("settings", "settings", "", MF.L("সেটিংস", "Settings"), MF.L("থিম, ভাষা, পাসওয়ার্ড ও আরও", "Theme, language, password and more"));
   g3 += menuItemHTML("help", "help", "blue", MF.L("সহায়তা ও প্রশ্নোত্তর", "Help & FAQ"), MF.L("সমস্যার উত্তর ও যোগাযোগ", "Answers and contact"));
   g3 += menuItemHTML("about", "info", "", MF.L("আমাদের সম্পর্কে", "About us"), MF.L("Meera Foodi সম্পর্কে জানুন", "Learn about Meera Foodi"));
@@ -66,7 +66,7 @@ function viewProfile() {
     (g2 ? '<div class="menu-group">' + g2 + '</div>' : "") +
     '<div class="menu-group">' + g3 + '</div>' +
     (u ? '<button class="btn btn-danger btn-block" data-act="logout">' + ic("logout", "ic-sm") + MF.L("লগআউট করুন", "Log out") + '</button>' : "") +
-    '<div class="home-copy">Meera Foodi · v1.3.2 · meerafoodi.xyz</div></div>';
+    '<div class="home-copy">Meera Foodi · v1.4.0 · meerafoodi.xyz</div></div>';
 
   return {
     html: html, tabs: true,

@@ -35,8 +35,9 @@ var MFAuth = (function () {
         function (e) { if (!done) { done = true; clearTimeout(t); reject(e); } });
     });
   }
-  function api(path, method, body, ms) {
+  function api(path, method, body, ms, token) {
     var opt = { method: method || "GET", headers: { "Accept": "application/json" } };
+    if (token) opt.headers["Authorization"] = "Bearer " + token;
     if (body) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
     return withTimeout(fetch(base() + path, opt), ms || 12000).then(function (res) {
       return res.text().then(function (txt) {

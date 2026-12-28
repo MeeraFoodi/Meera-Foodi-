@@ -1,0 +1,858 @@
+/* Meera Foodi — rider & merchant partner platform (Cloudflare Worker, KV-backed).
+ *
+ * Public / partner-token routes (called from the mobile app and website):
+ *   GET  /v1/partner/fees                     current commission / fee schedule (public, transparent)
+ *   POST /v1/partner/media                    upload a compressed photo (data URL) -> media id
+ *   GET  /v1/media/<id>                       serve an uploaded photo
+ *   POST /v1/partner/apply                    submit (or resubmit with partner token) rider/merchant application
+ *   GET  /v1/partner/me                       own application + status + fees + products count
+ *   PUT  /v1/partner/account                  update own payout account details
+ *   GET  /v1/partner/earnings                 own ledger entries + balance + fee snapshot
+ *   GET/POST /v1/partner/products             own shop products (approved merchants only for writes)
+ *   PUT/DELETE /v1/partner/products/<id>      edit / remove own product (edits go back to moderation)
+ *   GET  /v1/catalog/products                 public approved product catalogue (search + category)
+ *
+ * Admin routes (super_admin session enforced by admin.mjs, passed in as ctx):
+ *   GET  /v1/admin/ops/overview
+ *   GET  /v1/admin/ops/partners?type=&status=
+ *   GET  /v1/admin/ops/partners/<id>
+ *   POST /v1/admin/ops/partners/<id>/decision        {decision: approve|reject|needs_info, note}
+ *   GET/POST /v1/admin/ops/partners/<id>/ledger      list ledger / add payout, earning, commission, fee, adjustment
+ *   GET/PUT /v1/admin/ops/fees                       read / update the fee schedule
+ *   GET  /v1/admin/ops/products?status=&q=
+ *   POST /v1/admin/ops/products/<id>/decision        {decision: approve|reject, note}
+ *
+ * Honest limits (see README / PROGRESS):
+ *  - Automatic "face verification" here means a selfie photo is captured and validated for presence; there is no
+ *    face-matching / liveness provider configured, so face comparison is marked for manual admin review.
+ *  - Automatic checks cover required fields, formats, uploaded documents and duplicate phone/NID applications.
+ *  - Cloudflare KV free tier allows ~1,000 writes/day; fine for onboarding + catalogue pilot, not high-volume orders.
+ */
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+const REVIEW_SLA_MS = 24 * 60 * 60 * 1000;
+const PARTNER_TOKEN_TTL_SEC = 90 * 86400;
+const MAX_MEDIA_BYTES = 450 * 1024;
+const MAX_MEDIA_JSON = 900 * 1024;
+const MAX_PRODUCTS_PER_SHOP = 200;
+const MAX_PRODUCT_IMAGE_URL = "https://meerafoodi.xyz/img/";
+
+export const DEFAULT_FEES = {
+  version: 1,
+  currency: "BDT",
+  rider: {
+    rideCommissionPct: 15,
+    deliveryCommissionPct: 15,
+    parcelCommissionPct: 15,
+    payoutFeeBdt: 10,
+    minPayoutBdt: 100,
+    payoutScheduleBn: "প্রতি সোমবার ও বৃহস্পতিবার, বিকেল ৫টার মধ্যে",
+    payoutScheduleEn: "Every Monday & Thursday, by 5 PM",
+    noteBn: "রাইড, ডেলিভারি ও পার্সেলের ভাড়ার উপর কমিশন প্রযোজ্য। ক্যাশে সংগৃহীত ভাড়া থেকে কমিশন কাটা হয়; বকেয়া অ্যাডমিন পোর্টালে লেজারে দেখা যায়।",
+    noteEn: "Commission applies to ride, delivery and parcel fares. On cash-collected fares the commission is deducted; dues are tracked in the ledger in the admin console."
+  },
+  merchant: {
+    categories: [
+      { id: "food", nameBn: "খাবার / রেস্টুরেন্ট", nameEn: "Food / Restaurant", pct: 18 },
+      { id: "grocery", nameBn: "গ্রোসারি / বাজার", nameEn: "Grocery / Bazaar", pct: 12 },
+      { id: "toy", nameBn: "খেলনা", nameEn: "Toy", pct: 10 },
+      { id: "gadget", nameBn: "গ্যাজেট / ইলেকট্রনিক্স", nameEn: "Gadget / Electronics", pct: 10 },
+      { id: "fashion", nameBn: "ফ্যাশন / পোশাক", nameEn: "Fashion / Clothing", pct: 12 },
+      { id: "pharmacy", nameBn: "ঔষধ / ফার্মেসি", nameEn: "Medicine / Pharmacy", pct: 10 },
+      { id: "home", nameBn: "হোম ও লাইফস্টাইল", nameEn: "Home & Lifestyle", pct: 12 },
+      { id: "other", nameBn: "অন্যান্য", nameEn: "Other", pct: 12 }
+    ],
+    payoutFeeBdt: 10,
+    payoutFeePct: 0,
+    minPayoutBdt: 100,
+    payoutScheduleBn: "প্রতি সোমবার ও বৃহস্পতিবার, বিকেল ৫টার মধ্যে",
+    payoutScheduleEn: "Every Monday & Thursday, by 5 PM",
+    noteBn: "প্রতিটি পণ্য বিক্রির মূল্যের উপর ক্যাটাগরি অনুযায়ী কমিশন প্রযোজ্য; ডেলিভারি চার্জ গ্রাহক বহন করে।",
+    noteEn: "Commission applies to each product's selling price by category; the customer pays the delivery charge."
+  }
+};
+
+const VEHICLE_TYPES = ["bike", "cng", "car", "bicycle"];
+const PAYOUT_METHODS = ["bkash", "nagad", "bank"];
+const PRODUCT_STATUSES = ["pending", "approved", "rejected"];
+const APP_STATUSES = ["pending_review", "needs_info", "approved", "rejected"];
+
+/* ------------------------------- helpers -------------------------------- */
+function jres(data, status = 200, extra) {
+  return new Response(JSON.stringify(data), { status, headers: Object.assign({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }, extra || {}) });
+}
+function b64url(bytes) {
+  let s = "";
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function fromB64url(str) {
+  str = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  while (str.length % 4) str += "=";
+  const bin = atob(str);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function hex(bytes) {
+  const a = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let s = "";
+  for (let i = 0; i < a.length; i++) s += a[i].toString(16).padStart(2, "0");
+  return s;
+}
+function randomHex(n) {
+  const b = new Uint8Array(n);
+  crypto.getRandomValues(b);
+  return hex(b);
+}
+async function sha256hex(text) {
+  return hex(await crypto.subtle.digest("SHA-256", enc.encode(String(text))));
+}
+function safeEqual(a, b) {
+  a = String(a); b = String(b);
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+function tokenSecret(env) {
+  return (env && env.TOKEN_SECRET && String(env.TOKEN_SECRET).length >= 16) ? String(env.TOKEN_SECRET) : "meera-dev-only-token-secret";
+}
+async function hmac(env, text) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(tokenSecret(env)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64url(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(text))));
+}
+async function signPartnerToken(env, payload) {
+  const body = b64url(enc.encode(JSON.stringify(payload)));
+  return body + "." + (await hmac(env, body));
+}
+async function verifyPartnerToken(env, token) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 2) return null;
+  if (!safeEqual(await hmac(env, parts[0]), parts[1])) return null;
+  try {
+    const payload = JSON.parse(dec.decode(fromB64url(parts[0])));
+    if (!payload || payload.kind !== "partner" || !payload.sub) return null;
+    if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch (e) { return null; }
+}
+function clientIp(req) {
+  return (req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "local").split(",")[0].trim();
+}
+function cleanStr(v, max) {
+  return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
+}
+function digits(v) { return String(v == null ? "" : v).replace(/\D/g, ""); }
+export function normalizeBdPhoneForPartner(input) {
+  let d = String(input || "").replace(/[^\d+]/g, "");
+  if (d.startsWith("+880")) d = d.slice(4);
+  else if (d.startsWith("880")) d = d.slice(3);
+  if (d.startsWith("0")) d = d.slice(1);
+  if (!/^1[3-9]\d{8}$/.test(d)) return null;
+  return "+880" + d;
+}
+function validMediaId(id) { return /^[a-f0-9]{24}$/.test(String(id || "")); }
+function validEmailLoose(v) {
+  const e = String(v || "").trim().toLowerCase();
+  return e.length <= 254 && /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/.test(e) ? e : null;
+}
+async function readJsonLimited(req, maxLen) {
+  let text;
+  try { text = await req.text(); } catch (e) { return { error: "bad_request" }; }
+  if (text.length > maxLen) return { error: "payload_too_large" };
+  try {
+    const data = JSON.parse(text || "{}");
+    if (!data || typeof data !== "object" || Array.isArray(data)) return { error: "bad_request" };
+    return { data };
+  } catch (e) { return { error: "bad_request" }; }
+}
+async function bumpDaily(env, key, limit) {
+  const n = parseInt((await env.KV.get(key)) || "0", 10) + 1;
+  await env.KV.put(key, String(n), { expirationTtl: 86400 });
+  return n > limit;
+}
+async function kvList(env, prefix, limit) {
+  if (!env.KV || typeof env.KV.list !== "function") return [];
+  const out = [];
+  let cursor;
+  do {
+    const res = await env.KV.list({ prefix, limit: Math.min(1000, limit || 1000), cursor });
+    out.push(...(res.keys || []).map(k => k.name));
+    cursor = res.list_complete === false && res.cursor ? res.cursor : null;
+  } while (cursor && out.length < (limit || 1000));
+  return out.slice(0, limit || 1000);
+}
+async function kvGetJson(env, key) {
+  const raw = await env.KV.get(key);
+  if (!raw) return null;
+  try { return JSON.parse(raw); } catch (e) { return null; }
+}
+async function kvPutJson(env, key, value, opts) { await env.KV.put(key, JSON.stringify(value), opts); }
+async function writeAudit(env, action, detail, ip) {
+  try {
+    const at = Date.now();
+    const key = "adm:aud:" + String(at).padStart(14, "0") + "-" + randomHex(4);
+    await env.KV.put(key, JSON.stringify({ at, action: String(action).slice(0, 80), detail: detail || null, adminId: "system", role: "partner-platform", ip: ip || "" }), { expirationTtl: 2592000 });
+  } catch (e) { /* audit must never break a request */ }
+}
+
+/* --------------------------------- fees --------------------------------- */
+export function normalizeFees(input) {
+  const base = JSON.parse(JSON.stringify(DEFAULT_FEES));
+  if (!input || typeof input !== "object") return { error: "bad_request" };
+  const r = input.rider || {}, m = input.merchant || {};
+  function pct(v) { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 40 ? Math.round(n * 100) / 100 : null; }
+  function int(v, min, max) { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : null; }
+  for (const k of ["rideCommissionPct", "deliveryCommissionPct", "parcelCommissionPct"]) {
+    const v = pct(r[k]); if (v === null) return { error: "invalid_" + k }; base.rider[k] = v;
+  }
+  const pf = int(r.payoutFeeBdt, 0, 500); if (pf === null) return { error: "invalid_rider_payoutFeeBdt" }; base.rider.payoutFeeBdt = pf;
+  const mp = int(r.minPayoutBdt, 0, 100000); if (mp === null) return { error: "invalid_rider_minPayoutBdt" }; base.rider.minPayoutBdt = mp;
+  if (r.payoutScheduleBn !== undefined) base.rider.payoutScheduleBn = cleanStr(r.payoutScheduleBn, 160);
+  if (r.payoutScheduleEn !== undefined) base.rider.payoutScheduleEn = cleanStr(r.payoutScheduleEn, 160);
+  if (r.noteBn !== undefined) base.rider.noteBn = cleanStr(r.noteBn, 400);
+  if (r.noteEn !== undefined) base.rider.noteEn = cleanStr(r.noteEn, 400);
+
+  const mf = int(m.payoutFeeBdt, 0, 500); if (mf === null) return { error: "invalid_merchant_payoutFeeBdt" }; base.merchant.payoutFeeBdt = mf;
+  const mpct = Number(m.payoutFeePct === undefined ? base.merchant.payoutFeePct : m.payoutFeePct);
+  if (!Number.isFinite(mpct) || mpct < 0 || mpct > 10) return { error: "invalid_merchant_payoutFeePct" }; base.merchant.payoutFeePct = Math.round(mpct * 100) / 100;
+  const mm = int(m.minPayoutBdt, 0, 100000); if (mm === null) return { error: "invalid_merchant_minPayoutBdt" }; base.merchant.minPayoutBdt = mm;
+  if (m.payoutScheduleBn !== undefined) base.merchant.payoutScheduleBn = cleanStr(m.payoutScheduleBn, 160);
+  if (m.payoutScheduleEn !== undefined) base.merchant.payoutScheduleEn = cleanStr(m.payoutScheduleEn, 160);
+  if (m.noteBn !== undefined) base.merchant.noteBn = cleanStr(m.noteBn, 400);
+  if (m.noteEn !== undefined) base.merchant.noteEn = cleanStr(m.noteEn, 400);
+
+  if (!Array.isArray(m.categories) || m.categories.length < 1 || m.categories.length > 20) return { error: "invalid_categories" };
+  const seen = new Set();
+  const cats = [];
+  for (const c of m.categories) {
+    if (!c || typeof c !== "object") return { error: "invalid_categories" };
+    const id = cleanStr(c.id, 24).toLowerCase();
+    if (!/^[a-z0-9_-]{2,24}$/.test(id) || seen.has(id)) return { error: "invalid_categories" };
+    const p = pct(c.pct); if (p === null) return { error: "invalid_categories" };
+    const nameBn = cleanStr(c.nameBn, 60), nameEn = cleanStr(c.nameEn, 60);
+    if (!nameBn || !nameEn) return { error: "invalid_categories" };
+    seen.add(id);
+    cats.push({ id, nameBn, nameEn, pct: p });
+  }
+  base.merchant.categories = cats;
+  return { fees: base };
+}
+export async function getFees(env) {
+  const stored = await kvGetJson(env, "fees:v1");
+  if (stored) {
+    const n = normalizeFees(stored);
+    if (n.fees) { n.fees.updatedAt = stored.updatedAt || 0; n.fees.updatedBy = stored.updatedBy || ""; return n.fees; }
+  }
+  const d = JSON.parse(JSON.stringify(DEFAULT_FEES));
+  d.updatedAt = 0; d.updatedBy = "";
+  return d;
+}
+
+/* ------------------------------ media store ------------------------------ */
+async function saveMedia(env, req) {
+  const ip = clientIp(req);
+  if (await bumpDaily(env, "cnt:ip:" + ip + ":" + new Date().toISOString().slice(0, 10) + ":pmedia", 80)) return jres({ ok: false, error: "rate_limited" }, 429);
+  const parsed = await readJsonLimited(req, MAX_MEDIA_JSON);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
+  const dataUrl = String(parsed.data.dataUrl || "");
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
+  if (!m) return jres({ ok: false, error: "invalid_image" }, 400);
+  const mime = m[1];
+  const b64 = m[2].replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return jres({ ok: false, error: "invalid_image" }, 400);
+  const bytes = Math.floor(b64.length * 3 / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+  if (bytes < 64) return jres({ ok: false, error: "invalid_image" }, 400);
+  if (bytes > MAX_MEDIA_BYTES) return jres({ ok: false, error: "image_too_large" }, 413);
+  const id = randomHex(12);
+  await kvPutJson(env, "media:" + id, { mime, b64, at: Date.now() });
+  const origin = new URL(req.url).origin;
+  return jres({ ok: true, id, url: origin + "/v1/media/" + id, bytes });
+}
+async function serveMedia(env, p) {
+  const id = p.slice("/v1/media/".length);
+  if (!validMediaId(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const rec = await kvGetJson(env, "media:" + id);
+  if (!rec || !rec.b64) return jres({ ok: false, error: "not_found" }, 404);
+  let bin;
+  try { bin = atob(rec.b64); } catch (e) { return jres({ ok: false, error: "not_found" }, 404); }
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return new Response(out, { status: 200, headers: { "Content-Type": rec.mime, "Content-Length": String(out.length), "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
+}
+
+/* --------------------------- application validation --------------------- */
+function emptyAddr(a) {
+  a = a && typeof a === "object" ? a : {};
+  return { areaId: cleanStr(a.areaId, 40), line: cleanStr(a.line, 180) };
+}
+function normalizeAccount(a) {
+  a = a && typeof a === "object" ? a : {};
+  return {
+    method: PAYOUT_METHODS.includes(a.method) ? a.method : "",
+    name: cleanStr(a.name, 60),
+    number: String(a.number == null ? "" : a.number).replace(/[\s\-]/g, "").slice(0, 34),
+    bankName: cleanStr(a.bankName, 60)
+  };
+}
+function validateAccount(acc, issues) {
+  if (!acc.method) issues.push({ field: "account.method", code: "required" });
+  if (acc.name.length < 2) issues.push({ field: "account.name", code: "required" });
+  if (acc.method === "bkash" || acc.method === "nagad") {
+    if (!normalizeBdPhoneForPartner(acc.number)) issues.push({ field: "account.number", code: "invalid_mobile" });
+  } else if (acc.method === "bank") {
+    if (!/^\d{8,20}$/.test(acc.number)) issues.push({ field: "account.number", code: "invalid_account" });
+    if (acc.bankName.length < 2) issues.push({ field: "account.bankName", code: "required" });
+  } else if (acc.number.length < 4) issues.push({ field: "account.number", code: "required" });
+}
+function normalizeApplicationData(type, raw) {
+  raw = raw && typeof raw === "object" ? raw : {};
+  const d = {};
+  if (type === "rider") {
+    d.fullName = cleanStr(raw.fullName, 60);
+    d.nidNumber = digits(raw.nidNumber).slice(0, 17);
+    d.nidFront = cleanStr(raw.nidFront, 24);
+    d.nidBack = cleanStr(raw.nidBack, 24);
+    d.licenceNumber = cleanStr(raw.licenceNumber, 30).toUpperCase();
+    d.licencePhoto = cleanStr(raw.licencePhoto, 24);
+    d.vehicleType = cleanStr(raw.vehicleType, 12).toLowerCase();
+    d.vehicleModel = cleanStr(raw.vehicleModel, 40);
+    d.vehicleReg = cleanStr(raw.vehicleReg, 24).toUpperCase();
+    d.vehiclePhoto = cleanStr(raw.vehiclePhoto, 24);
+    d.selfiePhoto = cleanStr(raw.selfiePhoto, 24);
+    d.email = validEmailLoose(raw.email) || "";
+    d.faceReadyAt = cleanStr(raw.faceReadyAt, 32);
+  } else {
+    d.ownerName = cleanStr(raw.ownerName, 60);
+    d.shopName = cleanStr(raw.shopName, 60);
+    d.category = cleanStr(raw.category, 24).toLowerCase();
+    d.nidNumber = digits(raw.nidNumber).slice(0, 17);
+    d.nidFront = cleanStr(raw.nidFront, 24);
+    d.nidBack = cleanStr(raw.nidBack, 24);
+    d.shopPhotos = Array.isArray(raw.shopPhotos) ? raw.shopPhotos.map(x => cleanStr(x, 24)).filter(Boolean).slice(0, 4) : [];
+    d.tradeLicenceNo = cleanStr(raw.tradeLicenceNo, 40);
+    d.tradeLicencePhoto = cleanStr(raw.tradeLicencePhoto, 24);
+    d.selfiePhoto = cleanStr(raw.selfiePhoto, 24);
+    d.email = validEmailLoose(raw.email) || "";
+    d.faceReadyAt = cleanStr(raw.faceReadyAt, 32);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(d.faceReadyAt)) d.faceReadyAt = "";
+  d.notes = cleanStr(raw.notes, 300);
+  d.phone = normalizeBdPhoneForPartner(raw.phone) || "";
+  d.presentAddress = emptyAddr(raw.presentAddress);
+  d.permanentAddress = emptyAddr(raw.permanentAddress);
+  d.account = normalizeAccount(raw.account);
+  d.agreeTerms = raw.agreeTerms === true;
+  return d;
+}
+async function validateApplication(env, type, d, fees) {
+  const issues = [];
+  const phone = d.phone;
+  if (!phone) issues.push({ field: "phone", code: "invalid_phone" });
+  if (type === "rider") {
+    if (d.fullName.length < 2) issues.push({ field: "fullName", code: "required" });
+    if (!/^\d{10,17}$/.test(d.nidNumber)) issues.push({ field: "nidNumber", code: "invalid_nid" });
+    if (!validMediaId(d.nidFront)) issues.push({ field: "nidFront", code: "required" });
+    if (!validMediaId(d.nidBack)) issues.push({ field: "nidBack", code: "required" });
+    if (d.licenceNumber.length < 5) issues.push({ field: "licenceNumber", code: "required" });
+    if (!validMediaId(d.licencePhoto)) issues.push({ field: "licencePhoto", code: "required" });
+    if (!VEHICLE_TYPES.includes(d.vehicleType)) issues.push({ field: "vehicleType", code: "required" });
+    if (d.vehicleModel.length < 2) issues.push({ field: "vehicleModel", code: "required" });
+    if (d.vehicleReg.length < 4) issues.push({ field: "vehicleReg", code: "required" });
+    if (!validMediaId(d.vehiclePhoto)) issues.push({ field: "vehiclePhoto", code: "required" });
+  } else {
+    if (d.ownerName.length < 2) issues.push({ field: "ownerName", code: "required" });
+    if (d.shopName.length < 2) issues.push({ field: "shopName", code: "required" });
+    if (!fees.merchant.categories.some(c => c.id === d.category)) issues.push({ field: "category", code: "required" });
+    if (!/^\d{10,17}$/.test(d.nidNumber)) issues.push({ field: "nidNumber", code: "invalid_nid" });
+    if (!validMediaId(d.nidFront)) issues.push({ field: "nidFront", code: "required" });
+    if (!validMediaId(d.nidBack)) issues.push({ field: "nidBack", code: "required" });
+    if (!d.shopPhotos.length) issues.push({ field: "shopPhotos", code: "required" });
+    if (d.tradeLicenceNo && !validMediaId(d.tradeLicencePhoto)) issues.push({ field: "tradeLicencePhoto", code: "required" });
+  }
+  for (const key of ["presentAddress", "permanentAddress"]) {
+    const a = d[key];
+    if (!a.areaId) issues.push({ field: key + ".areaId", code: "required" });
+    if (a.line.length < 6) issues.push({ field: key + ".line", code: "required" });
+  }
+  if (!validMediaId(d.selfiePhoto)) issues.push({ field: "selfiePhoto", code: "required" });
+  if (!d.faceReadyAt) issues.push({ field: "faceReadyAt", code: "required" });
+  validateAccount(d.account, issues);
+  if (!d.agreeTerms) issues.push({ field: "agreeTerms", code: "required" });
+  /* media referenced must actually exist in KV (uploaded through /v1/partner/media) */
+  const mediaFields = [];
+  for (const k of ["nidFront", "nidBack", "selfiePhoto", "licencePhoto", "vehiclePhoto", "tradeLicencePhoto"]) if (validMediaId(d[k])) mediaFields.push([k, d[k]]);
+  if (Array.isArray(d.shopPhotos)) d.shopPhotos.forEach((id, i) => { if (validMediaId(id)) mediaFields.push(["shopPhotos." + i, id]); });
+  for (const [field, id] of mediaFields) {
+    const exists = await env.KV.get("media:" + id);
+    if (!exists) issues.push({ field, code: "media_missing" });
+  }
+  return issues;
+}
+function publicApplication(app) {
+  return {
+    id: app.id, type: app.type, status: app.status, autoVerified: !!app.autoVerified, issues: app.issues || [],
+    faceCheck: app.faceCheck || "manual_review",
+    submittedAt: app.submittedAt, updatedAt: app.updatedAt, autoVerifiedAt: app.autoVerifiedAt || 0,
+    reviewDueAt: app.reviewDueAt || 0, approvedAt: app.approvedAt || 0, rejectedAt: app.rejectedAt || 0,
+    reviewNote: app.reviewNote || "", reviewCount: (app.history || []).length,
+    feesSnapshot: app.feesSnapshot || null, data: app.data
+  };
+}
+
+/* ------------------------------ applications ----------------------------- */
+function newAppId(type) {
+  return (type === "rider" ? "R" : "M") + "-" + randomHex(3).toUpperCase();
+}
+async function indexKey(env, kind, type, value) {
+  const v = kind === "nid" ? await sha256hex("nid:" + value) : value;
+  return "pidx:" + kind + ":" + type + ":" + v;
+}
+async function submitApplication(env, req, existing) {
+  const ip = clientIp(req);
+  if (!existing && await bumpDaily(env, "cnt:ip:" + ip + ":" + new Date().toISOString().slice(0, 10) + ":papply", 12)) return jres({ ok: false, error: "rate_limited" }, 429);
+  const parsed = await readJsonLimited(req, 64 * 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
+  const body = parsed.data;
+  const type = existing ? existing.type : (body.type === "rider" ? "rider" : body.type === "merchant" ? "merchant" : "");
+  if (!type) return jres({ ok: false, error: "invalid_type" }, 400);
+  if (existing && existing.status === "approved") return jres({ ok: false, error: "already_approved" }, 409);
+  const fees = await getFees(env);
+  const data = normalizeApplicationData(type, body.data || {});
+  const issues = await validateApplication(env, type, data, fees);
+  const now = Date.now();
+  const id = existing ? existing.id : newAppId(type);
+  /* uniqueness: one active application per phone and per NID for each partner type */
+  if (data.phone) {
+    const phoneKey = await indexKey(env, "phone", type, data.phone);
+    const prevId = await env.KV.get(phoneKey);
+    if (prevId && prevId !== id) {
+      const prev = await kvGetJson(env, "papp:" + prevId);
+      if (prev && prev.status !== "rejected") return jres({ ok: false, error: "already_applied", existingStatus: prev.status }, 409);
+    }
+  }
+  if (/^\d{10,17}$/.test(data.nidNumber)) {
+    const nidKey = await indexKey(env, "nid", type, data.nidNumber);
+    const prevId = await env.KV.get(nidKey);
+    if (prevId && prevId !== id) {
+      const prev = await kvGetJson(env, "papp:" + prevId);
+      if (prev && prev.status !== "rejected") return jres({ ok: false, error: "nid_already_used" }, 409);
+    }
+  }
+  const oldData = existing ? existing.data : null;
+  const app = existing || { id, type, createdAt: now, history: [] };
+  app.data = data;
+  app.issues = issues;
+  app.autoVerified = issues.length === 0;
+  app.autoVerifiedAt = issues.length === 0 ? now : 0;
+  app.faceCheck = "manual_review";
+  app.status = issues.length === 0 ? "pending_review" : "needs_info";
+  app.reviewDueAt = issues.length === 0 ? now + REVIEW_SLA_MS : 0;
+  app.submittedAt = existing ? (existing.submittedAt || now) : now;
+  app.updatedAt = now;
+  app.resubmits = existing ? (existing.resubmits || 0) + 1 : 0;
+  app.feesSnapshot = fees;
+  if (existing && existing.status === "rejected") { app.rejectedAt = 0; app.reviewNote = ""; }
+  app.history = (app.history || []).concat([{ at: now, action: issues.length ? "auto_check_failed" : (existing ? "resubmitted" : "submitted"), by: "system", note: issues.map(i => i.field + ":" + i.code).join(", ") }]).slice(-30);
+  await kvPutJson(env, "papp:" + id, app);
+  /* update indexes (and clean old ones if phone/NID changed on resubmit) */
+  if (data.phone) await env.KV.put(await indexKey(env, "phone", type, data.phone), id);
+  if (/^\d{10,17}$/.test(data.nidNumber)) await env.KV.put(await indexKey(env, "nid", type, data.nidNumber), id);
+  if (oldData) {
+    if (oldData.phone && oldData.phone !== data.phone) await env.KV.delete(await indexKey(env, "phone", type, oldData.phone));
+    if (oldData.nidNumber && /^\d{10,17}$/.test(oldData.nidNumber) && oldData.nidNumber !== data.nidNumber) await env.KV.delete(await indexKey(env, "nid", type, oldData.nidNumber));
+  }
+  const token = await signPartnerToken(env, { kind: "partner", sub: id, typ: type, iat: Math.floor(now / 1000), exp: Math.floor(now / 1000) + PARTNER_TOKEN_TTL_SEC });
+  return jres({ ok: true, application: publicApplication(app), token, reviewSlaHours: 24 });
+}
+
+async function partnerAuth(env, req) {
+  const h = req.headers.get("Authorization") || "";
+  const m = /^Bearer\s+([A-Za-z0-9_\-.]+)$/.exec(h);
+  if (!m) return null;
+  const payload = await verifyPartnerToken(env, m[1]);
+  if (!payload) return null;
+  const app = await kvGetJson(env, "papp:" + payload.sub);
+  if (!app || app.type !== payload.typ) return null;
+  return app;
+}
+async function updateAccount(env, req, app) {
+  const parsed = await readJsonLimited(req, 16 * 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const acc = normalizeAccount(parsed.data.account || parsed.data);
+  const issues = [];
+  validateAccount(acc, issues);
+  if (issues.length) return jres({ ok: false, error: "invalid_account", issues }, 400);
+  app.data.account = acc;
+  app.updatedAt = Date.now();
+  app.history = (app.history || []).concat([{ at: app.updatedAt, action: "account_updated", by: "partner", note: acc.method + " " + acc.number.slice(-4) }]).slice(-30);
+  await kvPutJson(env, "papp:" + app.id, app);
+  return jres({ ok: true, application: publicApplication(app) });
+}
+
+/* -------------------------------- ledger --------------------------------- */
+async function ledgerEntries(env, partnerId) {
+  const keys = await kvList(env, "ledger:" + partnerId + ":", 1000);
+  keys.sort();
+  const entries = [];
+  for (const k of keys) {
+    const e = await kvGetJson(env, k);
+    if (e) entries.push(e);
+  }
+  entries.sort((a, b) => b.at - a.at);
+  const balance = entries.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  return { entries, balance };
+}
+const LEDGER_TYPES = { payout: -1, earning: 1, adjustment: 0, commission: -1, fee: -1 };
+async function addLedgerEntry(env, partnerId, body, by) {
+  const type = String(body.type || "");
+  if (!(type in LEDGER_TYPES)) return { error: "invalid_type" };
+  let raw = Number(body.amount);
+  if (!Number.isInteger(raw) || raw === 0 || Math.abs(raw) > 1000000) return { error: "invalid_amount" };
+  let amount;
+  if (type === "adjustment") amount = raw;
+  else { if (raw < 0) return { error: "invalid_amount" }; amount = LEDGER_TYPES[type] * Math.abs(raw); }
+  const title = cleanStr(body.title, 80) || ({ payout: "Payout", earning: "Earning", adjustment: "Adjustment", commission: "Commission", fee: "Fee" }[type]);
+  const note = cleanStr(body.note, 240);
+  const at = Date.now();
+  const id = String(at).padStart(14, "0") + "-" + randomHex(3);
+  const rec = { id, partnerId, type, amount, title, note, ref: cleanStr(body.ref, 60), at, by: by || "admin" };
+  await kvPutJson(env, "ledger:" + partnerId + ":" + id, rec);
+  return { entry: rec };
+}
+
+/* ------------------------------- products -------------------------------- */
+function normalizeProduct(raw, fees) {
+  raw = raw && typeof raw === "object" ? raw : {};
+  const cats = fees.merchant.categories.map(c => c.id);
+  const p = {
+    name: cleanStr(raw.name, 80),
+    nameBn: cleanStr(raw.nameBn, 80),
+    category: cleanStr(raw.category, 24).toLowerCase(),
+    price: Number(raw.price),
+    unit: cleanStr(raw.unit, 20),
+    stock: raw.stock === undefined || raw.stock === "" ? null : Number(raw.stock),
+    description: cleanStr(raw.description, 500),
+    image: cleanStr(raw.image, 300)
+  };
+  const issues = [];
+  if (p.name.length < 2) issues.push({ field: "name", code: "required" });
+  if (!cats.includes(p.category)) issues.push({ field: "category", code: "required" });
+  if (!Number.isInteger(p.price) || p.price < 1 || p.price > 1000000) issues.push({ field: "price", code: "invalid_price" });
+  if (p.stock !== null && (!Number.isInteger(p.stock) || p.stock < 0 || p.stock > 1000000)) issues.push({ field: "stock", code: "invalid_stock" });
+  if (!validProductImage(p.image)) issues.push({ field: "image", code: "required" });
+  return { product: p, issues };
+}
+function validProductImage(image) {
+  if (!image) return false;
+  if (validMediaId(image)) return true;
+  if (/^media:[a-f0-9]{24}$/.test(image)) return true;
+  if (image.startsWith(MAX_PRODUCT_IMAGE_URL)) {
+    const rest = image.slice(MAX_PRODUCT_IMAGE_URL.length);
+    return rest.length > 0 && rest.length < 160 && !rest.includes("..") && /^[A-Za-z0-9_\-./]+$/.test(rest);
+  }
+  return false;
+}
+function productMediaId(image) {
+  if (validMediaId(image)) return image;
+  if (/^media:[a-f0-9]{24}$/.test(image)) return image.slice(6);
+  return "";
+}
+function normalizeStoredImage(image) {
+  return /^media:[a-f0-9]{24}$/.test(image) ? image.slice(6) : image;
+}
+function productView(prod, origin) {
+  const mid = productMediaId(prod.image);
+  return {
+    id: prod.id, merchantId: prod.merchantId, shopName: prod.shopName, name: prod.name, nameBn: prod.nameBn || "",
+    category: prod.category, price: prod.price, unit: prod.unit || "", stock: prod.stock, description: prod.description || "",
+    image: prod.image, imageUrl: mid ? origin + "/v1/media/" + mid : prod.image,
+    status: prod.status, rejectReason: prod.rejectReason || "", createdAt: prod.createdAt, updatedAt: prod.updatedAt
+  };
+}
+async function merchantProducts(env, merchantId) {
+  const keys = await kvList(env, "prod:", 1000);
+  const out = [];
+  for (const k of keys) {
+    const p = await kvGetJson(env, k);
+    if (p && p.merchantId === merchantId) out.push(p);
+  }
+  out.sort((a, b) => b.updatedAt - a.updatedAt);
+  return out;
+}
+async function saveProduct(env, req, app, existing) {
+  if (app.status !== "approved") return jres({ ok: false, error: "not_approved" }, 403);
+  const parsed = await readJsonLimited(req, 32 * 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
+  const fees = await getFees(env);
+  const { product, issues } = normalizeProduct(parsed.data, fees);
+  if (issues.length) return jres({ ok: false, error: "invalid_product", issues }, 400);
+  if (product.image && productMediaId(product.image) && !(await env.KV.get("media:" + productMediaId(product.image)))) return jres({ ok: false, error: "media_missing" }, 400);
+  if (!existing) {
+    const mine = await merchantProducts(env, app.id);
+    if (mine.length >= MAX_PRODUCTS_PER_SHOP) return jres({ ok: false, error: "product_limit" }, 409);
+  }
+  const now = Date.now();
+  const id = existing ? existing.id : "P-" + randomHex(4).toUpperCase();
+  const rec = Object.assign(existing || {}, product, {
+    id, merchantId: app.id, shopName: app.data.shopName, image: normalizeStoredImage(product.image),
+    status: "pending", rejectReason: "", createdAt: existing ? existing.createdAt : now, updatedAt: now
+  });
+  await kvPutJson(env, "prod:" + id, rec);
+  const origin = new URL(req.url).origin;
+  return jres({ ok: true, product: productView(rec, origin) });
+}
+async function publicCatalog(env, url, req) {
+  const q = cleanStr(url.searchParams.get("q"), 60).toLowerCase();
+  const category = cleanStr(url.searchParams.get("category"), 24).toLowerCase();
+  const limit = Math.min(120, Math.max(1, parseInt(url.searchParams.get("limit") || "60", 10) || 60));
+  const keys = await kvList(env, "prod:", 1000);
+  const origin = new URL(req.url).origin;
+  const out = [];
+  for (const k of keys) {
+    const p = await kvGetJson(env, k);
+    if (!p || p.status !== "approved") continue;
+    if (category && p.category !== category) continue;
+    if (q) {
+      const hay = ((p.name || "") + " " + (p.nameBn || "") + " " + (p.shopName || "") + " " + (p.category || "")).toLowerCase();
+      if (!hay.includes(q)) continue;
+    }
+    out.push(productView(p, origin));
+  }
+  out.sort((a, b) => b.updatedAt - a.updatedAt);
+  const fees = await getFees(env);
+  return jres({ ok: true, products: out.slice(0, limit), total: out.length, categories: fees.merchant.categories });
+}
+
+/* ------------------------------- public API ------------------------------ */
+export async function handlePartnerRoute(req, env, p, method, url) {
+  if (!env || !env.KV) return jres({ ok: false, error: "server_not_configured" }, 503);
+
+  if (method === "GET" && p === "/v1/partner/fees") return jres({ ok: true, fees: await getFees(env) });
+  if (method === "POST" && p === "/v1/partner/media") return saveMedia(env, req);
+  if (method === "GET" && p.startsWith("/v1/media/")) return serveMedia(env, p);
+  if (method === "GET" && p === "/v1/catalog/products") return publicCatalog(env, url, req);
+
+  if (method === "POST" && p === "/v1/partner/apply") {
+    const existing = await partnerAuth(env, req);
+    if (existing === null && /^Bearer\s+/.test(req.headers.get("Authorization") || "")) return jres({ ok: false, error: "invalid_token" }, 401);
+    return submitApplication(env, req, existing || null);
+  }
+  if (method === "POST" && p === "/v1/partner/restore") {
+    /* Re-open a partner portal on a new device: application id + registered phone. Rate-limited per IP. */
+    const ip = clientIp(req);
+    if (await bumpDaily(env, "cnt:ip:" + ip + ":" + new Date().toISOString().slice(0, 10) + ":prestore", 20)) return jres({ ok: false, error: "rate_limited" }, 429);
+    const parsed = await readJsonLimited(req, 4 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const id = cleanStr(parsed.data.id, 12).toUpperCase();
+    const phone = normalizeBdPhoneForPartner(parsed.data.phone);
+    if (!/^[RM]-[A-F0-9]{6}$/.test(id) || !phone) return jres({ ok: false, error: "not_found" }, 404);
+    const app = await kvGetJson(env, "papp:" + id);
+    if (!app || app.data.phone !== phone) return jres({ ok: false, error: "not_found" }, 404);
+    const now = Math.floor(Date.now() / 1000);
+    const token = await signPartnerToken(env, { kind: "partner", sub: id, typ: app.type, iat: now, exp: now + PARTNER_TOKEN_TTL_SEC });
+    return jres({ ok: true, application: publicApplication(app), token, reviewSlaHours: 24, restored: true });
+  }
+  if (method === "GET" && p === "/v1/partner/me") {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    const fees = await getFees(env);
+    const ledger = await ledgerEntries(env, app.id);
+    const products = app.type === "merchant" ? await merchantProducts(env, app.id) : [];
+    const origin = new URL(req.url).origin;
+    return jres({ ok: true, application: publicApplication(app), fees, ledgerBalance: ledger.balance, ledgerCount: ledger.entries.length, products: products.map(x => productView(x, origin)) });
+  }
+  if (method === "PUT" && p === "/v1/partner/account") {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    return updateAccount(env, req, app);
+  }
+  if (method === "GET" && p === "/v1/partner/earnings") {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    const ledger = await ledgerEntries(env, app.id);
+    return jres({ ok: true, balance: ledger.balance, entries: ledger.entries, fees: await getFees(env), feesSnapshot: app.feesSnapshot || null });
+  }
+  if (p === "/v1/partner/products" && (method === "GET" || method === "POST")) {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    if (app.type !== "merchant") return jres({ ok: false, error: "not_a_merchant" }, 403);
+    const origin = new URL(req.url).origin;
+    if (method === "GET") {
+      const list = await merchantProducts(env, app.id);
+      return jres({ ok: true, products: list.map(x => productView(x, origin)), limit: MAX_PRODUCTS_PER_SHOP });
+    }
+    return saveProduct(env, req, app, null);
+  }
+  const pm = /^\/v1\/partner\/products\/([A-Z0-9\-]{4,24})$/.exec(p);
+  if (pm && (method === "PUT" || method === "DELETE")) {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    if (app.type !== "merchant") return jres({ ok: false, error: "not_a_merchant" }, 403);
+    const prod = await kvGetJson(env, "prod:" + pm[1]);
+    if (!prod || prod.merchantId !== app.id) return jres({ ok: false, error: "not_found" }, 404);
+    if (method === "DELETE") {
+      await env.KV.delete("prod:" + prod.id);
+      return jres({ ok: true, deleted: prod.id });
+    }
+    return saveProduct(env, req, app, prod);
+  }
+  return null;
+}
+
+/* --------------------------------- admin --------------------------------- */
+async function listApplications(env) {
+  const keys = await kvList(env, "papp:", 500);
+  const apps = [];
+  for (const k of keys) {
+    const a = await kvGetJson(env, k);
+    if (a) apps.push(a);
+  }
+  apps.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
+  return apps;
+}
+async function adminOverview(env) {
+  const apps = await listApplications(env);
+  const now = Date.now();
+  const partners = { total: apps.length, rider: 0, merchant: 0, pending_review: 0, needs_info: 0, approved: 0, rejected: 0, overdue: 0 };
+  for (const a of apps) {
+    partners[a.type] = (partners[a.type] || 0) + 1;
+    if (a.status in partners) partners[a.status]++;
+    if (a.status === "pending_review" && a.reviewDueAt && now > a.reviewDueAt) partners.overdue++;
+  }
+  const pkeys = await kvList(env, "prod:", 1000);
+  const products = { total: pkeys.length, pending: 0, approved: 0, rejected: 0 };
+  for (const k of pkeys) {
+    const pr = await kvGetJson(env, k);
+    if (pr && pr.status in products) products[pr.status]++;
+  }
+  const fees = await getFees(env);
+  return jres({ ok: true, partners, products, feesUpdatedAt: fees.updatedAt || 0, reviewSlaHours: 24, time: now });
+}
+
+export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
+  const log = async (action, detail) => {
+    try { if (ctx && typeof ctx.log === "function") await ctx.log(action, detail); else await writeAudit(env, action, detail, clientIp(req)); } catch (e) {}
+  };
+
+  if (method === "GET" && p === "/v1/admin/ops/overview") return adminOverview(env);
+
+  if (method === "GET" && p === "/v1/admin/ops/fees") return jres({ ok: true, fees: await getFees(env) });
+  if (method === "PUT" && p === "/v1/admin/ops/fees") {
+    const parsed = await readJsonLimited(req, 32 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const n = normalizeFees(parsed.data.fees || parsed.data);
+    if (n.error) return jres({ ok: false, error: n.error }, 400);
+    const fees = n.fees;
+    fees.updatedAt = Date.now();
+    fees.updatedBy = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    await kvPutJson(env, "fees:v1", fees);
+    await log("fees.updated", { rider: fees.rider, merchant: { payoutFeeBdt: fees.merchant.payoutFeeBdt, minPayoutBdt: fees.merchant.minPayoutBdt, categories: fees.merchant.categories } });
+    return jres({ ok: true, fees });
+  }
+
+  if (method === "GET" && p === "/v1/admin/ops/partners") {
+    const type = url.searchParams.get("type") || "";
+    const status = url.searchParams.get("status") || "";
+    const apps = await listApplications(env);
+    const origin = new URL(req.url).origin;
+    const list = apps.filter(a => (!type || a.type === type) && (!status || a.status === status)).map(a => {
+      const v = publicApplication(a);
+      return Object.assign(v, { faceCheck: "manual_review", history: a.history || [], ageMs: Date.now() - (a.submittedAt || 0) });
+    });
+    return jres({ ok: true, applications: list, total: list.length });
+  }
+
+  const one = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})$/.exec(p);
+  if (one && method === "GET") {
+    const app = await kvGetJson(env, "papp:" + one[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    const ledger = await ledgerEntries(env, app.id);
+    const origin = new URL(req.url).origin;
+    const products = app.type === "merchant" ? (await merchantProducts(env, app.id)).map(x => productView(x, origin)) : [];
+    return jres({ ok: true, application: Object.assign(publicApplication(app), { history: app.history || [] }), ledger, products, fees: await getFees(env) });
+  }
+  const dec = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/decision$/.exec(p);
+  if (dec && method === "POST") {
+    const app = await kvGetJson(env, "papp:" + dec[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    const parsed = await readJsonLimited(req, 16 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const decision = String(parsed.data.decision || "");
+    const note = cleanStr(parsed.data.note, 300);
+    if (!["approve", "reject", "needs_info"].includes(decision)) return jres({ ok: false, error: "invalid_decision" }, 400);
+    if ((decision === "reject" || decision === "needs_info") && note.length < 2) return jres({ ok: false, error: "note_required" }, 400);
+    const now = Date.now();
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    if (decision === "approve") {
+      if (app.status === "approved") return jres({ ok: false, error: "already_approved" }, 409);
+      if ((app.issues || []).length) return jres({ ok: false, error: "unresolved_issues" }, 409);
+      app.status = "approved"; app.approvedAt = now; app.rejectedAt = 0; app.reviewedBy = by; app.reviewNote = note;
+    } else if (decision === "reject") {
+      app.status = "rejected"; app.rejectedAt = now; app.approvedAt = 0; app.reviewedBy = by; app.reviewNote = note;
+    } else {
+      app.status = "needs_info"; app.reviewedBy = by; app.reviewNote = note; app.issues = Array.isArray(app.issues) ? app.issues : [];
+    }
+    app.updatedAt = now;
+    app.history = (app.history || []).concat([{ at: now, action: "admin_" + (decision === "approve" ? "approved" : decision === "reject" ? "rejected" : "needs_info"), by, note }]).slice(-30);
+    await kvPutJson(env, "papp:" + app.id, app);
+    await log("partner." + (decision === "needs_info" ? "needs_info" : decision === "reject" ? "rejected" : "approved"), { id: app.id, type: app.type, note });
+    return jres({ ok: true, application: publicApplication(app) });
+  }
+  const led = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/ledger$/.exec(p);
+  if (led && (method === "GET" || method === "POST")) {
+    const app = await kvGetJson(env, "papp:" + led[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    if (method === "GET") {
+      const ledger = await ledgerEntries(env, app.id);
+      return jres({ ok: true, partnerId: app.id, balance: ledger.balance, entries: ledger.entries });
+    }
+    const parsed = await readJsonLimited(req, 16 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const r = await addLedgerEntry(env, app.id, parsed.data, by);
+    if (r.error) return jres({ ok: false, error: r.error }, 400);
+    await log("partner.ledger_entry", { id: app.id, type: r.entry.type, amount: r.entry.amount, title: r.entry.title });
+    const ledger = await ledgerEntries(env, app.id);
+    return jres({ ok: true, entry: r.entry, balance: ledger.balance, entries: ledger.entries });
+  }
+
+  if (method === "GET" && p === "/v1/admin/ops/products") {
+    const status = url.searchParams.get("status") || "";
+    const q = cleanStr(url.searchParams.get("q"), 60).toLowerCase();
+    const keys = await kvList(env, "prod:", 1000);
+    const origin = new URL(req.url).origin;
+    const out = [];
+    for (const k of keys) {
+      const pr = await kvGetJson(env, k);
+      if (!pr) continue;
+      if (status && pr.status !== status) continue;
+      if (q && !(((pr.name || "") + " " + (pr.nameBn || "") + " " + (pr.shopName || "") + " " + (pr.merchantId || "")).toLowerCase().includes(q))) continue;
+      out.push(productView(pr, origin));
+    }
+    out.sort((a, b) => b.updatedAt - a.updatedAt);
+    return jres({ ok: true, products: out, total: out.length, limit: 300 });
+  }
+  const pd = /^\/v1\/admin\/ops\/products\/(P-[A-F0-9]{8})\/decision$/.exec(p);
+  if (pd && method === "POST") {
+    const prod = await kvGetJson(env, "prod:" + pd[1]);
+    if (!prod) return jres({ ok: false, error: "not_found" }, 404);
+    const parsed = await readJsonLimited(req, 8 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const decision = String(parsed.data.decision || "");
+    const note = cleanStr(parsed.data.note, 200);
+    if (!["approve", "reject"].includes(decision)) return jres({ ok: false, error: "invalid_decision" }, 400);
+    if (decision === "reject" && note.length < 2) return jres({ ok: false, error: "note_required" }, 400);
+    prod.status = decision === "approve" ? "approved" : "rejected";
+    prod.rejectReason = decision === "reject" ? note : "";
+    prod.updatedAt = Date.now();
+    await kvPutJson(env, "prod:" + prod.id, prod);
+    await log("product." + (decision === "approve" ? "approved" : "rejected"), { id: prod.id, merchantId: prod.merchantId, name: prod.name, note });
+    return jres({ ok: true, product: productView(prod, new URL(req.url).origin) });
+  }
+  return null;
+}

@@ -21,6 +21,7 @@ import { cn } from "@/lib/format";
 const desktopNav = [
   { href: "/", en: "Home", bn: "হোম" },
   { href: "/stores/", en: "Food & more", bn: "খাবার ও আরও" },
+  { href: "/catalogue/", en: "Catalogue", bn: "ক্যাটালগ" },
   { href: "/offers/", en: "Offers", bn: "অফার" },
   { href: "/orders/", en: "My orders", bn: "আমার অর্ডার" },
   { href: "/help/", en: "Help", bn: "সহায়তা" },
@@ -154,6 +155,7 @@ export function Footer() {
             <Link href="/stores/?service=shop">{t("Shopping", "কেনাকাটা")}</Link>
             <Link href="/ride/">{t("Ride", "রাইড")}</Link>
             <Link href="/parcel/">{t("Parcel", "পার্সেল")}</Link>
+            <Link href="/catalogue/">{t("Shop catalogue", "শপ ক্যাটালগ")}</Link>
             <Link href="/custom/">{t("Custom order", "কাস্টম অর্ডার")}</Link>
           </div>
           <div>

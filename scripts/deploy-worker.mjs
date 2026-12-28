@@ -104,10 +104,11 @@ if (!tokenSecret) {
 }
 
 /* 3. Upload worker module + bindings */
-// Multi-module Worker upload: worker.mjs (entry) imports app.mjs, which imports admin.mjs.
+// Multi-module Worker upload: worker.mjs (entry) imports app.mjs, which imports admin.mjs and partners.mjs.
 const workerSrc = fs.readFileSync(path.join(WORKER_DIR, "src/worker.mjs"), "utf8");
 const appSrc = fs.readFileSync(path.join(WORKER_DIR, "src/app.mjs"), "utf8");
 const adminSrc = fs.readFileSync(path.join(WORKER_DIR, "src/admin.mjs"), "utf8");
+const partnersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/partners.mjs"), "utf8");
 
 const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN"];
 const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME",
@@ -133,6 +134,7 @@ form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "applicatio
 form.append("worker.mjs", new Blob([workerSrc], { type: "application/javascript+module" }), "worker.mjs");
 form.append("app.mjs", new Blob([appSrc], { type: "application/javascript+module" }), "app.mjs");
 form.append("admin.mjs", new Blob([adminSrc], { type: "application/javascript+module" }), "admin.mjs");
+form.append("partners.mjs", new Blob([partnersSrc], { type: "application/javascript+module" }), "partners.mjs");
 
 let up = await api("PUT", `/accounts/${ACCOUNT}/workers/scripts/${WORKER_NAME}`, form, true);
 if (!up.ok) {

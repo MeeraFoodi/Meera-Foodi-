@@ -257,7 +257,7 @@
       clearDeviceLocal();
     }
     S.view = "console"; S.error = ""; S.notice = ""; S.busy = ""; S.loginTab = "passkey"; S.trustDevice = false;
-    S.audit = null; S.auditError = "";
+    S.audit = null; S.auditError = ""; resetOps();
     render();
     startTimers();
     loadAudit();
@@ -268,7 +268,7 @@
     if (trustExpired) clearDeviceLocal();
     S.token = ""; writeSS(K.token, "");
     S.session = null; S.admin = null; S.trustedUntil = 0;
-    S.audit = null; S.auditError = ""; S.busy = ""; S.enroll = null;
+    S.audit = null; S.auditError = ""; S.busy = ""; S.enroll = null; resetOps();
     S.view = "login"; S.error = "";
     S.notice = trustExpired
       ? L("৭২ ঘণ্টার বিশ্বস্ত মেয়াদ শেষ হয়েছে — স্বয়ংক্রিয়ভাবে লক হয়েছে। আবার passkey অথবা Google Authenticator OTP দিয়ে লগইন করুন।", "The 72-hour trusted-device window expired — automatically locked. Verify again with your passkey or Google Authenticator OTP.")
@@ -495,6 +495,7 @@
       var sr = await api("/v1/admin/session", { token: S.token });
       if (sr.ok) {
         adoptSession(sr);
+        resetOps();
         S.view = "console"; S.error = ""; render(); startTimers(); loadAudit(); return;
       }
       S.token = ""; writeSS(K.token, "");
@@ -668,6 +669,525 @@
     return h("div", { class: "center-wrap" }, card);
   }
 
+  /* ------------------------- partner & catalogue ops ---------------------- */
+  var OPS = {
+    tab: "overview", loading: "",
+    overview: null, ovErr: "",
+    list: null, listErr: "", type: "", status: "",
+    detail: null, detailErr: "", detailId: "",
+    products: null, prodErr: "", prodStatus: "pending",
+    fees: null, feesErr: "", notice: "", error: ""
+  };
+  function resetOps() {
+    OPS.tab = "overview"; OPS.loading = ""; OPS.overview = null; OPS.ovErr = "";
+    OPS.list = null; OPS.listErr = ""; OPS.type = ""; OPS.status = "";
+    OPS.detail = null; OPS.detailErr = ""; OPS.detailId = "";
+    OPS.products = null; OPS.prodErr = ""; OPS.prodStatus = "pending";
+    OPS.fees = null; OPS.feesErr = ""; OPS.notice = ""; OPS.error = "";
+  }
+  async function opsApi(path, opts) {
+    opts = opts || {};
+    var r = await api(path, { method: opts.method || "GET", body: opts.body, token: S.token });
+    if (r.status === 401) { lock(r.error === "reverify_required" ? "trust_expired" : "expired"); }
+    return r;
+  }
+  function taka(n) {
+    var v = Math.round((Number(n) || 0) * 100) / 100;
+    return "৳" + v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  }
+  function fmtDate(ms) { return ms ? fmtTime(ms) : "—"; }
+  function opsNotice(kind, text) { OPS.notice = text ? { kind: kind, text: text } : ""; }
+  function opsError(r, fallback) { return errText((r && r.error) || fallback || "server_error"); }
+
+  var APP_STATUS = {
+    pending_review: ["পর্যালোচনার অপেক্ষায়", "Pending review"],
+    needs_info: ["তথ্য বাকি", "Needs info"],
+    approved: ["অনুমোদিত", "Approved"],
+    rejected: ["প্রত্যাখ্যাত", "Rejected"]
+  };
+  function statusPill(status) {
+    var m = APP_STATUS[status] || [status, status];
+    var cls = status === "approved" ? "pill" : status === "rejected" ? "pill pill-red" : "pill pill-warn";
+    return h("span", { class: cls, text: L(m[0], m[1]) });
+  }
+  var FIELD_LABELS = {
+    phone: ["ফোন", "Phone"], fullName: ["পূর্ণ নাম", "Full name"], ownerName: ["মালিকের নাম", "Owner name"], shopName: ["দোকানের নাম", "Shop name"],
+    category: ["ক্যাটাগরি", "Category"], nidNumber: ["NID নম্বর", "NID number"], nidFront: ["NID সামনের ছবি", "NID front"], nidBack: ["NID পেছনের ছবি", "NID back"],
+    licenceNumber: ["লাইসেন্স নম্বর", "Licence number"], licencePhoto: ["লাইসেন্সের ছবি", "Licence photo"],
+    vehicleType: ["বাহন", "Vehicle"], vehicleModel: ["মডেল", "Model"], vehicleReg: ["রেজিস্ট্রেশন", "Registration"], vehiclePhoto: ["বাহনের ছবি", "Vehicle photo"],
+    shopPhotos: ["দোকানের ছবি", "Shop photos"], tradeLicenceNo: ["ট্রেড লাইসেন্স নম্বর", "Trade licence no."], tradeLicencePhoto: ["ট্রেড লাইসেন্সের ছবি", "Trade licence photo"],
+    selfiePhoto: ["সেলফি (ফেস যাচাই)", "Selfie (face check)"], faceReadyAt: ["ফেস যাচাইয়ের প্রস্তুত সময়", "Face verification ready time"],
+    email: ["ইমেইল", "Email"], notes: ["অতিরিক্ত তথ্য", "Notes"],
+    "presentAddress.areaId": ["বর্তমান এলাকা", "Present area"], "presentAddress.line": ["বর্তমান ঠিকানা", "Present address"],
+    "permanentAddress.areaId": ["স্থায়ী এলাকা", "Permanent area"], "permanentAddress.line": ["স্থায়ী ঠিকানা", "Permanent address"],
+    "account.method": ["পেআউট পদ্ধতি", "Payout method"], "account.name": ["অ্যাকাউন্টের নাম", "Account name"], "account.number": ["অ্যাকাউন্ট নম্বর", "Account number"], "account.bankName": ["ব্যাংকের নাম", "Bank name"]
+  };
+  var ISSUE_CODES = {
+    required: ["আবশ্যক — দেওয়া হয়নি", "required — missing"], invalid_phone: ["ফোন নম্বর সঠিক নয়", "invalid phone"], invalid_nid: ["NID ১০–১৭ সংখ্যার হতে হবে", "NID must be 10–17 digits"],
+    invalid_mobile: ["মোবাইল নম্বর সঠিক নয়", "invalid mobile number"], invalid_account: ["অ্যাকাউন্ট নম্বর সঠিক নয়", "invalid account number"], media_missing: ["ছবি পাওয়া যায়নি — আবার আপলোড করুন", "photo missing — upload again"]
+  };
+  function issueText(it) {
+    var lab = FIELD_LABELS[it.field] || [it.field, it.field];
+    var code = ISSUE_CODES[it.code] || [it.code, it.code];
+    return L(lab[0], lab[1]) + " — " + L(code[0], code[1]);
+  }
+  function mediaImg(id, label) {
+    if (!id || !/^[a-f0-9]{24}$/.test(String(id))) return null;
+    var a = h("a", { class: "ops-media", href: API_BASE + "/v1/media/" + id, target: "_blank", rel: "noopener noreferrer", title: label || "photo" },
+      h("img", { src: API_BASE + "/v1/media/" + id, alt: label || "uploaded photo", loading: "lazy" }));
+    return a;
+  }
+
+  async function loadOpsOverview() {
+    if (OPS.loading) return;
+    OPS.loading = "overview"; OPS.ovErr = "";
+    var r = await opsApi("/v1/admin/ops/overview");
+    OPS.loading = "";
+    if (r.ok) { OPS.overview = r; OPS.ovErr = ""; } else OPS.ovErr = r.error || "server_error";
+    render();
+  }
+  async function loadOpsPartners() {
+    if (OPS.loading) return;
+    OPS.loading = "partners"; OPS.listErr = "";
+    var qs = "?type=" + encodeURIComponent(OPS.type) + "&status=" + encodeURIComponent(OPS.status);
+    var r = await opsApi("/v1/admin/ops/partners" + qs);
+    OPS.loading = "";
+    if (r.ok) { OPS.list = r.applications || []; OPS.listErr = ""; } else OPS.listErr = r.error || "server_error";
+    render();
+  }
+  async function loadOpsPartner(id) {
+    if (OPS.loading) return;
+    OPS.loading = "detail"; OPS.detailErr = ""; OPS.detailId = id;
+    if (OPS.detail && OPS.detail.application && OPS.detail.application.id !== id) OPS.detail = null;
+    var r = await opsApi("/v1/admin/ops/partners/" + encodeURIComponent(id));
+    OPS.loading = "";
+    if (r.ok) { OPS.detail = r; OPS.detailErr = ""; } else { OPS.detail = null; OPS.detailErr = r.error || "server_error"; }
+    render();
+  }
+  async function loadOpsProducts() {
+    if (OPS.loading) return;
+    OPS.loading = "products"; OPS.prodErr = "";
+    var r = await opsApi("/v1/admin/ops/products?status=" + encodeURIComponent(OPS.prodStatus));
+    OPS.loading = "";
+    if (r.ok) { OPS.products = r.products || []; OPS.prodErr = ""; } else OPS.prodErr = r.error || "server_error";
+    render();
+  }
+  async function loadOpsFees() {
+    if (OPS.loading) return;
+    OPS.loading = "fees"; OPS.feesErr = "";
+    var r = await opsApi("/v1/admin/ops/fees");
+    OPS.loading = "";
+    if (r.ok) { OPS.fees = r.fees; OPS.feesErr = ""; } else OPS.feesErr = r.error || "server_error";
+    render();
+  }
+  function ensureOps() {
+    if (OPS.loading || S.view !== "console") return;
+    if (OPS.tab === "overview" && !OPS.overview && !OPS.ovErr) { loadOpsOverview(); return; }
+    if (OPS.tab === "partners") {
+      if (OPS.detailId) { if (!OPS.detail && !OPS.detailErr) loadOpsPartner(OPS.detailId); }
+      else if (!OPS.list && !OPS.listErr) loadOpsPartners();
+      return;
+    }
+    if (OPS.tab === "products" && !OPS.products && !OPS.prodErr) { loadOpsProducts(); return; }
+    if (OPS.tab === "fees" && !OPS.fees && !OPS.feesErr) { loadOpsFees(); return; }
+  }
+  function setOpsTab(tab) {
+    OPS.tab = tab; OPS.notice = ""; OPS.error = ""; OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
+    render();
+  }
+  function refreshOps() {
+    OPS.notice = ""; OPS.error = "";
+    if (OPS.tab === "overview") { OPS.overview = null; OPS.ovErr = ""; }
+    else if (OPS.tab === "partners") {
+      OPS.list = null; OPS.listErr = "";
+      if (OPS.detailId) { OPS.detail = null; OPS.detailErr = ""; }
+    } else if (OPS.tab === "products") { OPS.products = null; OPS.prodErr = ""; }
+    else if (OPS.tab === "fees") { OPS.fees = null; OPS.feesErr = ""; }
+    render();
+  }
+
+  function opsOverviewPanel() {
+    var box = h("div", { class: "ops-panel" });
+    OPS.loading === "overview" && !OPS.overview ? box.appendChild(spinner(L("সারসংক্ষেপ আনা হচ্ছে…", "Loading overview…"))) : null;
+    addAlert(box, "error", OPS.ovErr ? errText(OPS.ovErr) : "");
+    if (OPS.overview) {
+      var p = OPS.overview.partners || {}, pr = OPS.overview.products || {};
+      var grid = h("div", { class: "grid-2" });
+      function stat(k, v, s) { return h("div", { class: "stat" }, h("div", { class: "k", text: k }), h("div", { class: "v", text: v }), s ? h("div", { class: "s", text: s }) : null); }
+      grid.appendChild(stat(L("মোট আবেদন", "Total applications"), String(p.total || 0), L("রাইডার ", "Riders ") + (p.rider || 0) + L(" · দোকান ", " · Merchants ") + (p.merchant || 0)));
+      grid.appendChild(stat(L("পর্যালোচনার অপেক্ষায়", "Waiting for review"), String(p.pending_review || 0), L("২৪ ঘণ্টার SLA · সময় পার ", "24 h SLA · overdue ") + (p.overdue || 0)));
+      grid.appendChild(stat(L("অনুমোদিত", "Approved"), String(p.approved || 0), L("তথ্য বাকি ", "Needs info ") + (p.needs_info || 0) + L(" · প্রত্যাখ্যাত ", " · Rejected ") + (p.rejected || 0)));
+      grid.appendChild(stat(L("পণ্য", "Products"), String(pr.total || 0), L("অপেক্ষমাণ ", "pending ") + (pr.pending || 0) + L(" · অনুমোদিত ", " · approved ") + (pr.approved || 0) + L(" · প্রত্যাখ্যাত ", " · rejected ") + (pr.rejected || 0)));
+      box.appendChild(grid);
+      box.appendChild(h("p", { class: "hint", text: feesNote() }));
+      box.appendChild(h("div", { class: "row mt-3" },
+        h("button", { type: "button", class: "btn btn-primary btn-sm", onclick: function () { setOpsTab("partners"); } }, L("আবেদন দেখুন", "View applications")),
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("products"); } }, L("পণ্য মডারেশন", "Product moderation")),
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("fees"); } }, L("চার্জ ও কমিশন", "Fees & commission"))
+      ));
+    }
+    return box;
+  }
+  function feesNote() {
+    return L("স্বয়ংক্রিয় যাচাই শুধু ফরম্যাট, ডকুমেন্ট আপলোড ও ডুপ্লিকেট ফোন/NID দেখে। সেলফি ফেস ম্যাচিং আলাদা প্রোভাইডার ছাড়া ম্যানুয়াল রিভিউতে পাঠানো হয়। ফি হালনাগাদ: ", "Automatic checks cover format, uploaded documents and duplicate phone/NID. Selfie face matching is sent to manual review because no face-match provider is configured. Fees updated: ") + fmtDate(OPS.overview.feesUpdatedAt);
+  }
+
+  function opsPartnersPanel() {
+    var box = h("div", { class: "ops-panel" });
+    if (OPS.detailId) return opsPartnerDetail(box);
+    var bar = h("div", { class: "ops-filters" },
+      h("label", { class: "field" }, h("span", { text: L("ধরন", "Type") }),
+        h("select", { class: "input", onchange: function (e) { OPS.type = e.target.value; OPS.list = null; OPS.listErr = ""; render(); } },
+          h("option", { value: "", text: L("সব", "All") }),
+          h("option", { value: "rider", text: L("রাইডার", "Rider") }),
+          h("option", { value: "merchant", text: L("দোকানদার", "Merchant") })
+        )
+      ),
+      h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }),
+        h("select", { class: "input", onchange: function (e) { OPS.status = e.target.value; OPS.list = null; OPS.listErr = ""; render(); } },
+          h("option", { value: "", text: L("সব", "All") }),
+          h("option", { value: "pending_review", text: L("পর্যালোচনার অপেক্ষায়", "Pending review") }),
+          h("option", { value: "needs_info", text: L("তথ্য বাকি", "Needs info") }),
+          h("option", { value: "approved", text: L("অনুমোদিত", "Approved") }),
+          h("option", { value: "rejected", text: L("প্রত্যাখ্যাত", "Rejected") })
+        )
+      ),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.list = null; OPS.listErr = ""; render(); } }, L("রিফ্রেশ", "Refresh"))
+    );
+    // keep select values in sync (h() ignores `selected` on option; set after creation)
+    var sels = bar.querySelectorAll("select");
+    if (sels[0]) sels[0].value = OPS.type;
+    if (sels[1]) sels[1].value = OPS.status;
+    box.appendChild(bar);
+    addAlert(box, "error", OPS.listErr ? errText(OPS.listErr) : "");
+    if (OPS.loading === "partners" || OPS.list === null) { if (!OPS.listErr) box.appendChild(spinner(L("আবেদন তালিকা আনা হচ্ছে…", "Loading applications…"))); return box; }
+    if (!OPS.list.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো আবেদন নেই।", "No applications match this filter.") })); return box; }
+    var list = h("div", { class: "ops-list" });
+    OPS.list.forEach(function (a) {
+      var d = a.data || {};
+      var name = a.type === "rider" ? d.fullName : d.shopName;
+      list.appendChild(h("div", { class: "ops-item" },
+        h("div", { class: "ops-item-main" },
+          h("div", { class: "ops-item-title" }, h("b", { text: (a.type === "rider" ? "🏍️ " : "🏪 ") + (name || "—") }), h("span", { class: "ops-id", text: " #" + a.id })),
+          h("div", { class: "ops-item-sub", text: [a.type === "rider" ? L("রাইডার", "Rider") : L("দোকানদার", "Merchant"), d.phone || "", fmtDate(a.submittedAt)].filter(Boolean).join(" · ") })
+        ),
+        statusPill(a.status),
+        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.detail = null; OPS.detailErr = ""; OPS.detailId = a.id; OPS.notice = ""; render(); loadOpsPartner(a.id); } }, L("খুলুন", "Open"))
+      ));
+    });
+    box.appendChild(list);
+    return box;
+  }
+
+  function opsPartnerDetail(box) {
+    var back = h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.detailId = ""; OPS.detail = null; OPS.detailErr = ""; OPS.list = null; OPS.notice = ""; render(); } }, L("← তালিকায় ফিরুন", "← Back to list"));
+    box.appendChild(back);
+    addAlert(box, "error", OPS.detailErr ? errText(OPS.detailErr) : "");
+    if (OPS.loading === "detail" && !OPS.detail) { if (!OPS.detailErr) box.appendChild(spinner(L("আবেদনের বিস্তারিত আনা হচ্ছে…", "Loading application…"))); return box; }
+    if (!OPS.detail) return box;
+    var a = OPS.detail.application, d = a.data || {};
+    var title = a.type === "rider" ? d.fullName : d.shopName;
+    box.appendChild(h("div", { class: "ops-detail-head" },
+      h("div", null, h("div", { class: "eyebrow", text: a.type === "rider" ? L("রাইডার আবেদন", "Rider application") : L("দোকানদার আবেদন", "Merchant application") }),
+        h("h3", { text: (title || "—") + " · #" + a.id })),
+      statusPill(a.status)
+    ));
+    var facts = h("div", { class: "grid-2" });
+    function fact(k, v, s) { return h("div", { class: "stat" }, h("div", { class: "k", text: k }), h("div", { class: "v", text: v }), s ? h("div", { class: "s", text: s }) : null); }
+    facts.appendChild(fact(L("জমা", "Submitted"), fmtDate(a.submittedAt), L("স্বয়ংক্রিয় যাচাই: ", "Auto-verified: ") + (a.autoVerified ? L("হ্যাঁ", "yes") : L("না", "no"))));
+    facts.appendChild(fact(L("২৪ ঘণ্টার রিভিউ সময়সীমা", "24 h review deadline"), a.reviewDueAt ? fmtTime(a.reviewDueAt) : "—", a.status === "pending_review" && a.reviewDueAt && Date.now() > a.reviewDueAt ? L("সময় পার হয়েছে!", "Overdue!") : ""));
+    facts.appendChild(fact(L("ফেস যাচাই", "Face check"), L("ম্যানুয়াল রিভিউ", "Manual review"), L("প্রস্তুত সময়: ", "Ready time: ") + (d.faceReadyAt ? String(d.faceReadyAt).replace("T", " ") : "—")));
+    facts.appendChild(fact(L("ফোন / পেআউট", "Phone / payout"), d.phone || "—", d.account ? [d.account.method, d.account.name, d.account.number].filter(Boolean).join(" · ") : ""));
+    box.appendChild(facts);
+    if ((a.issues || []).length) {
+      var iss = h("div", { class: "alert alert-err" }, h("div", null, h("b", { text: L("যাচাইয়ে বাকি বিষয়:", "Issues found by automatic checks:") }),
+        h("ul", { class: "ops-ul" }, a.issues.map(function (it) { return h("li", { text: issueText(it) }); }))));
+      box.appendChild(iss);
+    }
+    if (a.reviewNote) box.appendChild(h("div", { class: "alert alert-info", text: L("রিভিউ নোট: ", "Review note: ") + a.reviewNote }));
+
+    /* uploaded photos */
+    var photoFields = [];
+    [["nidFront", "NID front"], ["nidBack", "NID back"], ["licencePhoto", "Licence"], ["vehiclePhoto", "Vehicle"], ["selfiePhoto", "Selfie"], ["tradeLicencePhoto", "Trade licence"]].forEach(function (x) { if (d[x[0]]) photoFields.push([x[0], x[1], d[x[0]]]); });
+    (d.shopPhotos || []).forEach(function (id, i) { photoFields.push(["shopPhoto" + i, "Shop photo " + (i + 1), id]); });
+    var media = photoFields.map(function (x) { var im = mediaImg(x[2], x[1]); return im ? h("figure", { class: "ops-fig" }, im, h("figcaption", { text: x[1] })) : null; }).filter(Boolean);
+    if (media.length) { var gal = h("div", { class: "ops-gallery" }); media.forEach(function (m) { gal.appendChild(m); }); box.appendChild(gal); }
+
+    /* key details */
+    var det = h("dl", { class: "ops-dl" });
+    function row(k, v) { if (v === undefined || v === null || v === "") return; det.appendChild(h("dt", { text: k })); det.appendChild(h("dd", { text: String(v) })); }
+    row(L("এনআইডি", "NID"), d.nidNumber);
+    if (a.type === "rider") {
+      row(L("ড্রাইভিং লাইসেন্স", "Driving licence"), d.licenceNumber);
+      row(L("বাহন", "Vehicle"), [d.vehicleType, d.vehicleModel, d.vehicleReg].filter(Boolean).join(" · "));
+    } else {
+      row(L("ব্যবসার ক্যাটাগরি", "Business category"), d.category);
+      row(L("ট্রেড লাইসেন্স", "Trade licence"), d.tradeLicenceNo);
+    }
+    row(L("বর্তমান ঠিকানা", "Present address"), d.presentAddress ? [d.presentAddress.areaId, d.presentAddress.line].filter(Boolean).join(", ") : "");
+    row(L("স্থায়ী ঠিকানা", "Permanent address"), d.permanentAddress ? [d.permanentAddress.areaId, d.permanentAddress.line].filter(Boolean).join(", ") : "");
+    row(L("পেআউট অ্যাকাউন্ট", "Payout account"), d.account ? [d.account.method, d.account.name, d.account.number, d.account.bankName].filter(Boolean).join(" · ") : "");
+    row(L("ইমেইল", "Email"), d.email);
+    row(L("অতিরিক্ত নোট", "Notes"), d.notes);
+    box.appendChild(det);
+
+    /* history */
+    if ((OPS.detail.application.history || []).length) {
+      var hist = h("details", { class: "ops-hist" }, h("summary", { text: L("আবেদনের ইতিহাস (" + a.history.length + ")", "Application history (" + a.history.length + ")") }));
+      a.history.slice().reverse().forEach(function (hrow) { hist.appendChild(h("div", { class: "ops-hist-row", text: fmtTime(hrow.at) + " · " + hrow.action + (hrow.by ? " · " + hrow.by : "") + (hrow.note ? " — " + hrow.note : "") })); });
+      box.appendChild(hist);
+    }
+
+    /* decision */
+    var decBox = h("div", { class: "ops-sub" }, h("h4", { text: L("সিদ্ধান্ত", "Decision") }));
+    decBox.appendChild(h("label", { class: "field" }, h("span", { text: L("নোট (প্রত্যাখ্যান / তথ্য চাইলে বাধ্যতামূলক)", "Note (required for reject / needs info)") }),
+      h("input", { id: "ops-dec-note", class: "input", type: "text", maxlength: "300", placeholder: L("যেমন: NID ছবি অস্পষ্ট — আবার আপলোড করুন", "e.g. NID photo is blurry — please re-upload") })));
+    var decRow = h("div", { class: "row mt-2" });
+    [["approve", L("অনুমোদন করুন", "Approve"), "btn-green"], ["needs_info", L("তথ্য চান", "Needs info"), ""], ["reject", L("প্রত্যাখ্যান করুন", "Reject"), "btn-danger"]].forEach(function (x) {
+      decRow.appendChild(h("button", { type: "button", class: "btn btn-sm " + x[2], disabled: !!OPS.loading || (x[0] === "approve" && (a.issues || []).length > 0), onclick: function () { decidePartner(a.id, x[0]); } }, x[1]));
+    });
+    decBox.appendChild(decRow);
+    if ((a.issues || []).length) decBox.appendChild(h("p", { class: "hint", text: L("বাকি বিষয়গুলো আগে সমাধান না হলে অনুমোদন করা যাবে না — পার্টনার পোর্টাল থেকে তথ্য ঠিক করে আবার জমা দিলে সেগুলো মুছে যাবে।", "Cannot approve while issues remain — the partner must correct and resubmit from the partner portal.") }));
+    box.appendChild(decBox);
+
+    /* ledger */
+    var led = OPS.detail.ledger || { entries: [], balance: 0 };
+    var ledBox = h("div", { class: "ops-sub" }, h("h4", { text: L("টাকার হিসাব (লেজার)", "Money ledger") }));
+    ledBox.appendChild(h("div", { class: "ops-balance" }, h("span", { text: L("বর্তমান ব্যালেন্স", "Current balance") }), h("b", { text: taka(led.balance) })));
+    var lrow = h("div", { class: "ops-led-form" },
+      h("select", { id: "ops-led-type", class: "input", "aria-label": "Entry type" },
+        h("option", { value: "earning", text: L("আয় (যোগ)", "Earning (+)") }),
+        h("option", { value: "payout", text: L("পেআউট (বিয়োগ)", "Payout (−)") }),
+        h("option", { value: "commission", text: L("কমিশন (বিয়োগ)", "Commission (−)") }),
+        h("option", { value: "fee", text: L("চার্জ (বিয়োগ)", "Fee (−)") }),
+        h("option", { value: "adjustment", text: L("সমন্বয় (+/−)", "Adjustment (+/−)") })
+      ),
+      h("input", { id: "ops-led-amount", class: "input", type: "number", min: "1", max: "1000000", inputmode: "numeric", placeholder: L("টাকা", "Amount") }),
+      h("input", { id: "ops-led-title", class: "input", type: "text", maxlength: "80", placeholder: L("বিবরণ (যেমন অর্ডার #১২৩)", "Title (e.g. Order #123)") }),
+      h("input", { id: "ops-led-ref", class: "input", type: "text", maxlength: "60", placeholder: L("রেফারেন্স / TrxID", "Reference / TrxID") }),
+      h("button", { type: "button", class: "btn btn-sm btn-primary", disabled: !!OPS.loading, onclick: function () { addLedger(a.id); } }, L("এন্ট্রি যোগ করুন", "Add entry"))
+    );
+    ledBox.appendChild(lrow);
+    if (!led.entries.length) ledBox.appendChild(h("p", { class: "hint", text: L("এখনো কোনো লেনদেন নেই।", "No ledger entries yet.") }));
+    else {
+      var llist = h("div", { class: "ops-list" });
+      led.entries.forEach(function (e) {
+        llist.appendChild(h("div", { class: "ops-item" },
+          h("div", { class: "ops-item-main" },
+            h("div", { class: "ops-item-title" }, h("b", { text: e.title || e.type })),
+            h("div", { class: "ops-item-sub", text: [fmtDate(e.at), e.type, e.ref, e.note].filter(Boolean).join(" · ") })
+          ),
+          h("span", { class: "ops-amount " + (e.amount < 0 ? "neg" : "pos"), text: (e.amount > 0 ? "+" : "") + taka(e.amount) })
+        ));
+      });
+      ledBox.appendChild(llist);
+    }
+    box.appendChild(ledBox);
+
+    /* merchant products */
+    if (a.type === "merchant") {
+      var prods = OPS.detail.products || [];
+      var pBox = h("div", { class: "ops-sub" }, h("h4", { text: L("দোকানের পণ্য (" + prods.length + ")", "Shop products (" + prods.length + ")") }));
+      if (!prods.length) pBox.appendChild(h("p", { class: "hint", text: L("এখনো কোনো পণ্য যোগ করা হয়নি।", "No products added yet.") }));
+      else {
+        var pl = h("div", { class: "ops-list" });
+        prods.forEach(function (p) { pl.appendChild(productRow(p)); });
+        pBox.appendChild(pl);
+      }
+      box.appendChild(pBox);
+    }
+    return box;
+  }
+
+  async function decidePartner(id, decision) {
+    if (OPS.loading) return;
+    var noteEl = $("ops-dec-note");
+    var note = noteEl ? String(noteEl.value || "").trim() : "";
+    if ((decision === "reject" || decision === "needs_info") && note.length < 2) {
+      OPS.error = L("প্রত্যাখ্যান বা তথ্য চাওয়ার জন্য একটি নোট লিখুন।", "Write a note to reject or request more info.");
+      OPS.notice = ""; render(); return;
+    }
+    OPS.loading = "decide"; OPS.error = ""; OPS.notice = "";
+    var r = await opsApi("/v1/admin/ops/partners/" + encodeURIComponent(id) + "/decision", { method: "POST", body: { decision: decision, note: note } });
+    OPS.loading = "";
+    if (r.ok) {
+      opsNotice("ok", decision === "approve" ? L("আবেদন অনুমোদন করা হয়েছে। পার্টনার এখন পোর্টাল ব্যবহার করতে পারবেন।", "Application approved. The partner can now use the portal.")
+        : decision === "reject" ? L("আবেদন প্রত্যাখ্যান করা হয়েছে।", "Application rejected.") : L("আরও তথ্যের অনুরোধ পাঠানো হয়েছে।", "Marked as needs info."));
+      OPS.list = null; OPS.overview = null;
+      render(); loadOpsPartner(id); return;
+    }
+    OPS.error = errText(r.error);
+    if (r.error === "note_required") OPS.error = L("নোট লিখুন।", "A note is required.");
+    if (r.error === "unresolved_issues") OPS.error = L("বাকি বিষয়গুলো আগে সমাধান না হলে অনুমোদন করা যাবে না।", "Issues must be resolved before approval.");
+    render();
+  }
+
+  async function addLedger(id) {
+    if (OPS.loading) return;
+    var type = $("ops-led-type") ? $("ops-led-type").value : "earning";
+    var amount = $("ops-led-amount") ? $("ops-led-amount").value : "";
+    var title = $("ops-led-title") ? String($("ops-led-title").value || "").trim() : "";
+    var ref = $("ops-led-ref") ? String($("ops-led-ref").value || "").trim() : "";
+    if (!(Number(amount) > 0)) { OPS.error = L("সঠিক টাকার পরিমাণ লিখুন।", "Enter a valid amount."); OPS.notice = ""; render(); return; }
+    OPS.loading = "ledger"; OPS.error = ""; OPS.notice = "";
+    var r = await opsApi("/v1/admin/ops/partners/" + encodeURIComponent(id) + "/ledger", { method: "POST", body: { type: type, amount: Number(amount), title: title, ref: ref } });
+    OPS.loading = "";
+    if (r.ok) { opsNotice("ok", L("লেজারে এন্ট্রি যোগ হয়েছে। নতুন ব্যালেন্স ", "Ledger entry added. New balance ") + taka(r.balance)); render(); loadOpsPartner(id); return; }
+    OPS.error = r.error === "invalid_amount" ? L("টাকার পরিমাণ ১ থেকে ১০,০০,০০০ এর মধ্যে পূর্ণসংখ্যা হতে হবে।", "Amount must be a whole number between 1 and 1,000,000.") : errText(r.error);
+    render();
+  }
+
+  function productRow(p) {
+    var row = h("div", { class: "ops-item ops-prod" });
+    var thumb = p.imageUrl ? h("img", { class: "ops-thumb", src: p.imageUrl, alt: p.name, loading: "lazy" }) : h("span", { class: "ops-thumb ops-thumb-empty", text: "🖼️" });
+    row.appendChild(thumb);
+    row.appendChild(h("div", { class: "ops-item-main" },
+      h("div", { class: "ops-item-title" }, h("b", { text: p.name + (p.nameBn ? " / " + p.nameBn : "") })),
+      h("div", { class: "ops-item-sub", text: [p.shopName, p.category, taka(p.price), p.unit, p.stock !== null && p.stock !== undefined ? L("স্টক ", "stock ") + p.stock : "", p.status].filter(Boolean).join(" · ") }),
+      p.rejectReason ? h("div", { class: "ops-item-sub", text: L("প্রত্যাখ্যানের কারণ: ", "Reject reason: ") + p.rejectReason }) : null
+    ));
+    row.appendChild(h("span", { class: "pill" + (p.status === "pending" ? " pill-warn" : p.status === "rejected" ? " pill-red" : ""), text: p.status === "approved" ? L("অনুমোদিত", "Approved") : p.status === "rejected" ? L("প্রত্যাখ্যাত", "Rejected") : L("অপেক্ষমাণ", "Pending") }));
+    if (p.status === "pending") {
+      var act = h("div", { class: "ops-item-actions" });
+      act.appendChild(h("input", { id: "ops-prod-note-" + p.id, class: "input", type: "text", maxlength: "200", placeholder: L("প্রত্যাখ্যানের কারণ", "Reject note") }));
+      act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-green", disabled: !!OPS.loading, onclick: function () { decideProduct(p.id, "approve", true); } }, L("অনুমোদন", "Approve")));
+      act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: !!OPS.loading, onclick: function () { decideProduct(p.id, "reject", true); } }, L("প্রত্যাখ্যান", "Reject")));
+      row.appendChild(act);
+    }
+    return row;
+  }
+  async function decideProduct(id, decision, inDetail) {
+    if (OPS.loading) return;
+    var noteEl = $("ops-prod-note-" + id);
+    var note = noteEl ? String(noteEl.value || "").trim() : "";
+    if (decision === "reject" && note.length < 2) { OPS.error = L("প্রত্যাখ্যানের কারণ লিখুন।", "Write a rejection reason."); OPS.notice = ""; render(); return; }
+    OPS.loading = "product"; OPS.error = ""; OPS.notice = "";
+    var r = await opsApi("/v1/admin/ops/products/" + encodeURIComponent(id) + "/decision", { method: "POST", body: { decision: decision, note: note } });
+    OPS.loading = "";
+    if (r.ok) {
+      opsNotice("ok", decision === "approve" ? L("পণ্যটি অনুমোদিত হয়েছে — এখন পাবলিক ক্যাটালগে দেখা যাবে।", "Product approved — it now appears in the public catalogue.") : L("পণ্যটি প্রত্যাখ্যান করা হয়েছে।", "Product rejected."));
+      OPS.products = null; OPS.overview = null;
+      render();
+      if (inDetail && OPS.detailId) loadOpsPartner(OPS.detailId); else if (OPS.tab === "products") loadOpsProducts();
+      return;
+    }
+    OPS.error = r.error === "note_required" ? L("প্রত্যাখ্যানের কারণ লিখুন।", "A rejection reason is required.") : errText(r.error);
+    render();
+  }
+
+  function opsProductsPanel() {
+    var box = h("div", { class: "ops-panel" });
+    var sel = h("select", { class: "input", "aria-label": "Product status", onchange: function (e) { OPS.prodStatus = e.target.value; OPS.products = null; OPS.prodErr = ""; render(); } },
+      h("option", { value: "pending", text: L("অপেক্ষমাণ", "Pending") }),
+      h("option", { value: "approved", text: L("অনুমোদিত", "Approved") }),
+      h("option", { value: "rejected", text: L("প্রত্যাখ্যাত", "Rejected") }),
+      h("option", { value: "", text: L("সব", "All") })
+    );
+    sel.value = OPS.prodStatus;
+    box.appendChild(h("div", { class: "ops-filters" }, h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }), sel),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.products = null; OPS.prodErr = ""; render(); } }, L("রিফ্রেশ", "Refresh"))));
+    addAlert(box, "error", OPS.prodErr ? errText(OPS.prodErr) : "");
+    if (OPS.loading === "products" || OPS.products === null) { if (!OPS.prodErr) box.appendChild(spinner(L("পণ্য তালিকা আনা হচ্ছে…", "Loading products…"))); return box; }
+    if (!OPS.products.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো পণ্য নেই। দোকানদাররা অনুমোদনের পর নিজের পোর্টাল থেকে পণ্য যোগ করলে এখানে দেখা যাবে।", "No products in this filter. Once approved merchants add products from their portal they will appear here.") })); return box; }
+    var list = h("div", { class: "ops-list" });
+    OPS.products.forEach(function (p) { list.appendChild(productRow(p)); });
+    box.appendChild(list);
+    return box;
+  }
+
+  function td(label, inputEl) { return h("label", { class: "field" }, h("span", { text: label }), inputEl); }
+  function feeInput(path, value, isNum) {
+    return h("input", { class: "input", type: isNum ? "number" : "text", "data-fee": path, value: String(value === undefined || value === null ? "" : value), min: isNum ? "0" : null, step: isNum ? "0.01" : null, maxlength: isNum ? null : "400" });
+  }
+  function opsFeesPanel() {
+    var box = h("div", { class: "ops-panel" });
+    addAlert(box, "error", OPS.feesErr ? errText(OPS.feesErr) : "");
+    if (OPS.loading === "fees" || OPS.fees === null) { if (!OPS.feesErr) box.appendChild(spinner(L("চার্জ তালিকা আনা হচ্ছে…", "Loading fees…"))); return box; }
+    var f = OPS.fees, r = f.rider || {}, m = f.merchant || {};
+    box.appendChild(h("p", { class: "hint", text: L("এই হারগুলো পার্টনার আবেদন ফরম, পার্টনার পোর্টাল ও নতুন আবেদনের স্ন্যাপশটে সাথে সাথে দেখানো হয়। পরিবর্তন করলে নতুন আবেদনে নতুন হার যুক্ত হবে; পুরোনো আবেদনের স্ন্যাপশট অপরিবর্তিত থাকবে।", "These rates are shown live on the application forms, partner portals and new application snapshots. Changes apply to new snapshots; old snapshots stay as they were.") }));
+    var riderBox = h("div", { class: "ops-sub" }, h("h4", { text: L("রাইডার কমিশন ও পেআউট", "Rider commission & payout") }));
+    var rg = h("div", { class: "grid-2" });
+    rg.appendChild(td(L("রাইড কমিশন (%)", "Ride commission (%)"), feeInput("rider.rideCommissionPct", r.rideCommissionPct, true)));
+    rg.appendChild(td(L("ডেলিভারি কমিশন (%)", "Delivery commission (%)"), feeInput("rider.deliveryCommissionPct", r.deliveryCommissionPct, true)));
+    rg.appendChild(td(L("পার্সেল কমিশন (%)", "Parcel commission (%)"), feeInput("rider.parcelCommissionPct", r.parcelCommissionPct, true)));
+    rg.appendChild(td(L("পেআউট ফি (৳)", "Payout fee (৳)"), feeInput("rider.payoutFeeBdt", r.payoutFeeBdt, true)));
+    rg.appendChild(td(L("ন্যূনতম পেআউট (৳)", "Minimum payout (৳)"), feeInput("rider.minPayoutBdt", r.minPayoutBdt, true)));
+    riderBox.appendChild(rg);
+    riderBox.appendChild(td(L("পেআউট সময়সূচি (বাংলা)", "Payout schedule (Bangla)"), feeInput("rider.payoutScheduleBn", r.payoutScheduleBn, false)));
+    riderBox.appendChild(td(L("পেআউট সময়সূচি (English)", "Payout schedule (English)"), feeInput("rider.payoutScheduleEn", r.payoutScheduleEn, false)));
+    riderBox.appendChild(td(L("নোট (বাংলা)", "Note (Bangla)"), feeInput("rider.noteBn", r.noteBn, false)));
+    riderBox.appendChild(td(L("নোট (English)", "Note (English)"), feeInput("rider.noteEn", r.noteEn, false)));
+    box.appendChild(riderBox);
+
+    var merBox = h("div", { class: "ops-sub" }, h("h4", { text: L("দোকানদার কমিশন ও পেআউট", "Merchant commission & payout") }));
+    var mg = h("div", { class: "grid-2" });
+    mg.appendChild(td(L("পেআউট ফি (৳)", "Payout fee (৳)"), feeInput("merchant.payoutFeeBdt", m.payoutFeeBdt, true)));
+    mg.appendChild(td(L("পেআউট ফি (%)", "Payout fee (%)"), feeInput("merchant.payoutFeePct", m.payoutFeePct, true)));
+    mg.appendChild(td(L("ন্যূনতম পেআউট (৳)", "Minimum payout (৳)"), feeInput("merchant.minPayoutBdt", m.minPayoutBdt, true)));
+    mg.appendChild(td(L("পেআউট সময়সূচি (বাংলা)", "Payout schedule (Bangla)"), feeInput("merchant.payoutScheduleBn", m.payoutScheduleBn, false)));
+    mg.appendChild(td(L("পেআউট সময়সূচি (English)", "Payout schedule (English)"), feeInput("merchant.payoutScheduleEn", m.payoutScheduleEn, false)));
+    merBox.appendChild(mg);
+    merBox.appendChild(td(L("নোট (বাংলা)", "Note (Bangla)"), feeInput("merchant.noteBn", m.noteBn, false)));
+    merBox.appendChild(td(L("নোট (English)", "Note (English)"), feeInput("merchant.noteEn", m.noteEn, false)));
+    var catTitle = h("div", { class: "ops-cat-title", text: L("পণ্যের ক্যাটাগরি ও কমিশন (%)", "Product categories & commission (%)") });
+    merBox.appendChild(catTitle);
+    var cats = h("div", { class: "ops-cats" });
+    (m.categories || []).forEach(function (c, i) {
+      cats.appendChild(h("div", { class: "ops-cat" },
+        h("span", { class: "ops-cat-name", text: (c.nameBn || c.id) + " / " + (c.nameEn || c.id) + " (" + c.id + ")" }),
+        feeInput("cat." + i + ".pct", c.pct, true)
+      ));
+    });
+    merBox.appendChild(cats);
+    box.appendChild(merBox);
+    box.appendChild(h("button", { type: "button", class: "btn btn-primary btn-block mt-3", disabled: !!OPS.loading, onclick: saveFees }, OPS.loading === "fees" ? L("সংরক্ষণ হচ্ছে…", "Saving…") : L("চার্জ সংরক্ষণ করুন", "Save fees")));
+    return box;
+  }
+  async function saveFees() {
+    if (OPS.loading || !OPS.fees) return;
+    var f = JSON.parse(JSON.stringify(OPS.fees));
+    function setPath(path, val) {
+      if (path.indexOf("cat.") === 0) {
+        var parts = path.split("."), c = f.merchant.categories[Number(parts[1])];
+        if (c) c.pct = Number(val);
+      } else {
+        var p = path.split(".");
+        f[p[0]][p[1]] = typeof f[p[0]][p[1]] === "number" ? Number(val) : String(val || "");
+      }
+    }
+    document.querySelectorAll("[data-fee]").forEach(function (el) { setPath(el.getAttribute("data-fee"), el.value); });
+    OPS.loading = "fees"; OPS.error = ""; OPS.notice = "";
+    var r = await opsApi("/v1/admin/ops/fees", { method: "PUT", body: { fees: f } });
+    OPS.loading = "";
+    if (r.ok) { OPS.fees = r.fees; OPS.overview = null; opsNotice("ok", L("চার্জ হালনাগাদ ও সংরক্ষণ করা হয়েছে।", "Fees updated and saved.")); render(); return; }
+    OPS.error = r.error ? L("সংরক্ষণ ব্যর্থ: ", "Save failed: ") + r.error : errText("server_error");
+    render();
+  }
+
+  function renderOps() {
+    var sec = h("section", { class: "card" });
+    sec.appendChild(h("div", { class: "row-between" },
+      h("div", null,
+        h("div", { class: "eyebrow", text: L("সার্ভার-সাইড পার্টনার প্ল্যাটফর্ম", "Server-side partner platform") }),
+        h("h2", { text: L("পার্টনার, পণ্য, চার্জ ও টাকার হিসাব", "Partners, products, fees & money") })
+      ),
+      h("button", { type: "button", class: "btn btn-sm", onclick: refreshOps }, L("রিফ্রেশ", "Refresh"))
+    ));
+    if (OPS.notice !== "" && typeof OPS.notice === "object") addAlert(sec, OPS.notice.kind, OPS.notice.text);
+    else if (OPS.notice) addAlert(sec, "ok", OPS.notice);
+    addAlert(sec, "error", OPS.error);
+    var tabs = h("div", { class: "tabs ops-tabs", role: "tablist" });
+    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
+      tabs.appendChild(h("button", { type: "button", class: "tab" + (OPS.tab === t[0] ? " on" : ""), role: "tab", "aria-selected": OPS.tab === t[0] ? "true" : "false", onclick: function () { setOpsTab(t[0]); } }, t[1]));
+    });
+    sec.appendChild(tabs);
+    if (OPS.tab === "overview") sec.appendChild(opsOverviewPanel());
+    else if (OPS.tab === "partners") sec.appendChild(opsPartnersPanel());
+    else if (OPS.tab === "products") sec.appendChild(opsProductsPanel());
+    else sec.appendChild(opsFeesPanel());
+    return sec;
+  }
+
   function renderConsole() {
     var wrap = h("div", { class: "console-wrap" });
 
@@ -706,6 +1226,10 @@
     ));
     wrap.appendChild(head);
 
+    // partner platform operations (applications, catalogue, fees, ledger)
+    wrap.appendChild(renderOps());
+    setTimeout(ensureOps, 0);
+
     // audit card
     var audit = h("section", { class: "card" });
     audit.appendChild(h("div", { class: "row-between" },
@@ -742,8 +1266,9 @@
     // honest data note
     var notes = h("section", { class: "card" });
     notes.appendChild(h("div", { class: "eyebrow", text: L("এখনকার অবস্থা", "Current status") }));
-    notes.appendChild(h("h2", { text: L("অর্ডার ও পার্টনার ডেটা এখনো সার্ভারে নেই", "Order & partner data is not server-side yet") }));
-    notes.appendChild(h("p", { class: "lead", text: L("গ্রাহক অ্যাপ ও ওয়েবসাইটের অর্ডার, ওয়ালেট, মার্চেন্ট/রাইডার আবেদন এখনো প্রতিটি ডিভাইস/ব্রাউজারের লোকাল স্টোরেজে থাকে — কোনো কেন্দ্রীয় ডাটাবেস নেই। তাই এই কনসোল থেকে সেগুলো দেখা বা অনুমোদন করা যাচ্ছে না। ডাটাবেস ব্যাকএন্ড তৈরি হলে এই একই অ্যাডমিন সেশন ও রোল যাচাই ব্যবহার করে সেগুলো যুক্ত করা হবে।", "Customer app and website orders, wallets and merchant/rider applications still live in each device/browser's local storage — there is no central database yet, so they can't be viewed or approved from this console. Once the database backend exists they will plug into this same admin session and role checks.") }));
+    notes.appendChild(h("h2", { text: L("কী সার্ভারে আছে, কী এখনো ডিভাইসে", "What is on the server and what is still on-device") }));
+    notes.appendChild(h("p", { class: "lead", text: L("রাইডার/দোকানদার আবেদন (ছবি ও ডকুমেন্টসহ), পণ্যের ক্যাটালগ ও মডারেশন, কমিশন/চার্জ এবং পার্টনারদের আয়-পেআউট লেজার এখন Cloudflare KV-তে সার্ভারে থাকে এবং উপরের অপারেশন সেকশন থেকে নিয়ন্ত্রণ করা যায়। গ্রাহকদের অর্ডার, রাইড, পার্সেল ও ওয়ালেট এখনো প্রতিটি ডিভাইস/ব্রাউজারের লোকাল স্টোরেজে থাকে — সেগুলোর জন্য কেন্দ্রীয় ডাটাবেস এখনো তৈরি হয়নি, তাই এখান থেকে দেখা যাচ্ছে না।", "Rider/merchant applications (with photos and documents), the product catalogue and moderation, commission/fees and partner earnings-payout ledgers now live server-side in Cloudflare KV and are controlled from the operations section above. Customer orders, rides, parcels and wallets still live in each device/browser's local storage — no central database exists for them yet, so they are not shown here.") }));
+    notes.appendChild(h("p", { class: "hint", text: L("সীমাবদ্ধতা: KV ফ্রি টিয়ারে দিনে প্রায় ১,০০০ লেখা যায় — পাইলটের জন্য যথেষ্ট, বেশি অর্ডার এলে ডাটাবেসে (D1) সরানো দরকার। সেলফি ফেস ম্যাচিং স্বয়ংক্রিয় নয় — ম্যানুয়াল রিভিউ।", "Limits: the KV free tier allows about 1,000 writes/day — fine for the pilot, but high order volume needs a real database (D1). Selfie face matching is not automatic — it is reviewed manually.") }));
     wrap.appendChild(notes);
 
     return wrap;

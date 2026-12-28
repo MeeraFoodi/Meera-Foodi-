@@ -7,6 +7,7 @@ import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { formatTaka } from "@/lib/format";
 import { SectionHead } from "@/components/ui";
+import { getPartnerSession } from "@/lib/partner";
 
 export default function AccountPage() {
   const { state, hydrated, authed, logout, updateProfile, setLocale, setTheme, saveAddress, removeAddress, resetDemoData, notify } = useApp();
@@ -42,8 +43,9 @@ export default function AccountPage() {
   }
 
   const unread = state.notifications.filter((n) => !n.read).length;
-  const merchantStatus = state.merchantApplication?.status ?? "none";
-  const riderStatus = state.riderApplication?.status ?? "none";
+  /* Partner portals keep their own session (separate from the customer account). */
+  const merchantLinked = !!getPartnerSession("merchant");
+  const riderLinked = !!getPartnerSession("rider");
 
   const startEdit = () => {
     setProfile({ name: state.profile.name, phone: state.profile.phone, email: state.profile.email });
@@ -74,8 +76,8 @@ export default function AccountPage() {
     { href: "/notifications/", icon: <Bell size={18} />, en: "Notifications", bn: "নোটিফিকেশন", sub: unread ? `${unread} ${t("unread", "অপঠিত")}` : t("All caught up", "সব পড়া হয়েছে") },
     { href: "/offers/", icon: <Tag size={18} />, en: "Offers & coupons", bn: "অফার ও কুপন", sub: "MEERA20 · FREEDEL · FLAT50" },
     { href: "/stores/?service=food", icon: <Heart size={18} />, en: "Order food again", bn: "আবার খাবার অর্ডার", sub: t("Your favourites are waiting", "প্রিয় খাবার অপেক্ষা করছে") },
-    { href: "/merchant/", icon: <Store size={18} />, en: "Merchant portal", bn: "মার্চেন্ট পোর্টাল", sub: merchantStatus === "approved" ? t("Unlocked", "চালু") : merchantStatus === "pending" ? t("Pending approval", "অনুমোদনের অপেক্ষায়") : t("Apply to sell", "বিক্রি করতে আবেদন করুন") },
-    { href: "/rider/", icon: <span style={{ fontSize: 17 }}>🏍️</span>, en: "Rider portal", bn: "রাইডার পোর্টাল", sub: riderStatus === "approved" ? t("Unlocked", "চালু") : riderStatus === "pending" ? t("Pending approval", "অনুমোদনের অপেক্ষায়") : t("Apply to ride", "রাইডার হতে আবেদন করুন") },
+    { href: "/merchant/", icon: <Store size={18} />, en: "Merchant portal", bn: "মার্চেন্ট পোর্টাল", sub: merchantLinked ? t("Portal open on this device", "পোর্টাল এই ডিভাইসে খোলা আছে") : t("Apply or restore access", "আবেদন করুন বা পোর্টালে ফিরুন") },
+    { href: "/rider/", icon: <span style={{ fontSize: 17 }}>🏍️</span>, en: "Rider portal", bn: "রাইডার পোর্টাল", sub: riderLinked ? t("Portal open on this device", "পোর্টাল এই ডিভাইসে খোলা আছে") : t("Apply or restore access", "আবেদন করুন বা পোর্টালে ফিরুন") },
   ];
 
   return (

@@ -4,8 +4,8 @@ import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { LegalPage } from "@/components/LegalPage";
 
-const APK_VERSION = "1.3.2";
-const APK_NAME = "MeeraFoodi-v1.3.2.apk";
+const APK_VERSION = "1.4.0";
+const APK_NAME = "MeeraFoodi-v1.4.0.apk";
 const APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v${APK_VERSION}/${APK_NAME}`;
 const RELEASE_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases/latest";
 const APK_SHA256 = "610b9d904e8059e7fff711ad56c47e8600b81db74a8298a48a00aae1b876d7b8";

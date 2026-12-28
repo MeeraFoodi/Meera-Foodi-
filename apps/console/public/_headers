@@ -5,4 +5,4 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()
   Cache-Control: no-store
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.meerafoodi.xyz; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://api.meerafoodi.xyz; connect-src https://api.meerafoodi.xyz; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

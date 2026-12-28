@@ -15,6 +15,8 @@
  * No secrets are stored in the repository; they are Worker bindings from the gitignored .env.
  */
 
+import { handlePartnerAdmin } from "./partners.mjs";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -725,6 +727,18 @@ export async function handleAdminRoute(req, env, p, method) {
       }
     }
     return json({ ok: true, entries });
+  }
+
+  /* server-side role-protected operations for the partner platform (applications, catalogue, fees, ledger) */
+  if (p.startsWith("/v1/admin/ops/")) {
+    const auth = await requireAdmin(env, req, ["super_admin"]);
+    if (auth.error) return auth.error;
+    const url = new URL(req.url);
+    const res = await handlePartnerAdmin(env, req, p, method, url, {
+      auth,
+      log: (action, detail) => audit(env, req, auth.admin, action, detail)
+    });
+    if (res) return res;
   }
 
   return json({ ok: false, error: "not_found" }, 404);
