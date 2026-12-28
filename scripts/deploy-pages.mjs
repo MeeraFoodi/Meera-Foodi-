@@ -78,6 +78,12 @@ if (!TOKEN || !ACCOUNT_ID) {
   console.error("Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID.");
   process.exit(1);
 }
+// Safety: deploying a non-website directory (e.g. apps/console/public) must name its own Pages project and
+// hostnames explicitly — otherwise it would overwrite the public website project by accident.
+if (!IS_DEFAULT_DIR && (!opt("project", "") || !DOMAINS_OPT)) {
+  console.error("Refusing to deploy a non-default directory without explicit --project=<name> and --domains=<host> (would overwrite the main website).");
+  process.exit(1);
+}
 
 // ---------- helpers ----------
 const log = (...a) => console.log(...a);

@@ -536,6 +536,7 @@
     var cls = kind === "error" ? "alert-err" : kind === "warn" ? "alert-warn" : kind === "ok" ? "alert-ok" : "alert-info";
     return h("div", { class: "alert " + cls, role: kind === "error" ? "alert" : "status" }, text);
   }
+  function addAlert(parent, kind, text) { var el = alertBox(kind, text); if (el) parent.appendChild(el); }
   function spinner(label) { return h("div", { class: "loading-box" }, h("span", { class: "spinner", "aria-hidden": "true" }), label); }
 
   function render() {
@@ -571,8 +572,8 @@
     card.appendChild(h("h1", { text: L("দুই ধাপে যাচাই করে লগইন", "Two-factor login") }));
     card.appendChild(h("p", { class: "lead", text: L("প্রতিবার লগইনে passkey (Google Password Manager / ডিভাইস স্ক্রিন লক) অথবা দ্বিতীয় অপশন হিসেবে Google Authenticator-এর ৬ সংখ্যার কোড লাগবে।", "Every login needs your passkey (Google Password Manager / device screen lock) or, as the second option, a 6-digit Google Authenticator code.") }));
 
-    card.appendChild(alertBox("info", S.notice));
-    card.appendChild(alertBox("error", S.error));
+    addAlert(card, "info", S.notice);
+    addAlert(card, "error", S.error);
 
     // Trusted device unlock banner (after "Lock now" or when a trusted token still lives in this browser)
     if (S.deviceToken && S.deviceUntil > Date.now()) {
@@ -619,7 +620,7 @@
     if (!S.enroll) {
       card.appendChild(h("h1", { text: L("অ্যাডমিন কনসোল সেটআপ", "Set up the admin console") }));
       card.appendChild(h("p", { class: "lead", text: L("বুটস্ট্র্যাপ টোকেন দিয়ে শুরু করুন। এরপর প্রথমে passkey (Google Password Manager / ডিভাইস স্ক্রিন লক) এবং তারপর Google Authenticator-এর TOTP সেটআপ করতে হবে — দুটোই বাধ্যতামূলক।", "Start with the bootstrap token. Then enroll a passkey (Google Password Manager / device screen lock) and a Google Authenticator TOTP secret — both are required.") }));
-      card.appendChild(alertBox("error", S.error));
+      addAlert(card, "error", S.error);
       card.appendChild(h("label", { class: "field mt-3" },
         h("span", { text: L("বুটস্ট্র্যাপ টোকেন", "Bootstrap token") }),
         h("input", { id: "bootstrap-token", class: "input", type: "password", autocomplete: "off", spellcheck: "false", placeholder: "••••••••••••", "aria-label": "Bootstrap token" })
@@ -635,11 +636,11 @@
       h("span", { class: "step-dot on" }),
       h("span", { class: "step-dot" + (step === "totp" ? " on" : "") })
     ));
-    card.appendChild(alertBox("error", S.error));
+    addAlert(card, "error", S.error);
 
     if (step === "passkey") {
       card.appendChild(h("p", { class: "lead", text: L("এই ব্রাউজারের ডিভাইস স্ক্রিন লক / Google Password Manager একটি passkey তৈরি করবে। এটি শুধু আপনার ডিভাইসেই থাকে — সার্ভারে শুধু পাবলিক কী জমা হয়।", "Your browser's screen lock / Google Password Manager will create a passkey. It stays on your device; the server only stores the public key.") }));
-      if (S.platformOk === false) card.appendChild(alertBox("warn", L("এই ব্রাউজার/ডিভাইসে প্ল্যাটফর্ম passkey (Google Password Manager) পাওয়া যাচ্ছে না। ফোন বা কম্পিউটারের স্ক্রিন লকসহ Chrome-এ খুলে চেষ্টা করুন।", "No platform passkey (Google Password Manager) was found in this browser/device. Open this page in Chrome on a phone or computer with a screen lock.")));
+      if (S.platformOk === false) addAlert(card, "warn", L("এই ব্রাউজার/ডিভাইসে প্ল্যাটফর্ম passkey (Google Password Manager) পাওয়া যাচ্ছে না। ফোন বা কম্পিউটারের স্ক্রিন লকসহ Chrome-এ খুলে চেষ্টা করুন।", "No platform passkey (Google Password Manager) was found in this browser/device. Open this page in Chrome on a phone or computer with a screen lock."));
       card.appendChild(h("button", { type: "button", class: "btn btn-primary btn-block mt-3", disabled: !!S.busy, onclick: enrollPasskey }, S.busy === "enroll" ? L("অপেক্ষা করুন…", "Please wait…") : L("Passkey তৈরি করুন", "Create passkey")));
     } else {
       if (S.enroll.loadingTotp || !S.enroll.secret) {
@@ -679,7 +680,7 @@
       ),
       h("span", { class: "pill", text: S.admin ? S.admin.role : "—" })
     ));
-    head.appendChild(alertBox("error", S.error));
+    addAlert(head, "error", S.error);
     var grid = h("div", { class: "grid-2" });
     function stat(k, v, s) { return h("div", { class: "stat" }, h("div", { class: "k", text: k }), v, s ? h("div", { class: "s", text: s }) : null); }
     grid.appendChild(stat(L("লগইন পদ্ধতি", "Login method"), h("div", { class: "v", text: S.session ? methodLabel(S.session.method) : "—" })));
@@ -715,7 +716,7 @@
       h("button", { type: "button", class: "btn btn-sm", onclick: function () { loadAudit(); } }, L("রিফ্রেশ", "Refresh"))
     ));
     audit.appendChild(h("p", { class: "hint", text: L("এই তালিকা শুধু super_admin রোলের বৈধ সেশনে API থেকে আসে; অন্য রোল হলে সার্ভার 403 দেয়।", "This list only loads from the API for a valid super_admin session; other roles receive 403 from the server.") }));
-    audit.appendChild(alertBox("error", S.auditError));
+    addAlert(audit, "error", S.auditError);
     if (S.audit === null && !S.auditError) audit.appendChild(spinner(L("অডিট লগ আনা হচ্ছে…", "Loading audit log…")));
     if (Array.isArray(S.audit)) {
       if (!S.audit.length) audit.appendChild(h("p", { class: "hint", text: L("এখনো কোনো এন্ট্রি নেই।", "No entries yet.") }));
