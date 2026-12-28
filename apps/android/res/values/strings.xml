@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Meera Foodi</string>
+    <string name="share_title">Share via</string>
+    <string name="no_app">কোনো অ্যাপ পাওয়া যায়নি</string>
+    <string name="back_again">প্রস্থান করতে আরেকবার চাপুন</string>
+</resources>

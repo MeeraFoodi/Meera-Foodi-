@@ -1,0 +1,358 @@
+package xyz.meerafoodi.app;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.view.View;
+import android.view.Window;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Meera Foodi Android shell.
+ *
+ * A single-activity WebView that loads the bundled offline web app from assets/web
+ * through the virtual https origin {@code https://appassets.androidplatform.net/}.
+ * The app requests no INTERNET permission: every request to that host is answered
+ * from the APK's assets and every other request is refused locally.
+ */
+public class MainActivity extends Activity {
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final String START_URL = "https://" + HOST + "/index.html";
+    private static final String COLOR_LIGHT_STATUS = "#083D2E";
+    private static final String COLOR_LIGHT_NAV = "#FFFFFF";
+    private static final String COLOR_LIGHT_BG = "#FFF9F4";
+    private static final String COLOR_DARK = "#08110E";
+
+    private WebView webView;
+    private long lastBackAt = 0L;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        setTheme(R.style.Theme_Meera);
+        super.onCreate(savedInstanceState);
+
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor(COLOR_LIGHT_BG));
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSupportZoom(false);
+        s.setBuiltInZoomControls(false);
+        s.setDisplayZoomControls(false);
+        s.setTextZoom(100);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setMediaPlaybackRequiresUserGesture(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+
+        webView.addJavascriptInterface(new Bridge(), "MeeraNative");
+        webView.setWebViewClient(new Client());
+        setContentView(webView);
+
+        applyTheme(false);
+
+        if (savedInstanceState != null) {
+            String url = savedInstanceState.getString("meera_url", START_URL);
+            if (url == null || !url.startsWith("https://" + HOST + "/")) url = START_URL;
+            webView.loadUrl(url);
+        } else {
+            webView.loadUrl(START_URL);
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (webView != null && webView.getUrl() != null) {
+            outState.putString("meera_url", webView.getUrl());
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+    }
+
+    @Override
+    protected void onPause() {
+        if (webView != null) webView.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.removeJavascriptInterface("MeeraNative");
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (webView == null) {
+            super.onBackPressed();
+            return;
+        }
+        webView.evaluateJavascript(
+                "(function(){try{return String(window.__meeraBack?window.__meeraBack():'exit');}catch(e){return 'exit';}})()",
+                new ValueCallback<String>() {
+                    @Override
+                    public void onReceiveValue(String value) {
+                        boolean wantsExit = value != null && value.contains("exit");
+                        if (!wantsExit) {
+                            lastBackAt = 0L;
+                            return;
+                        }
+                        long now = System.currentTimeMillis();
+                        if (now - lastBackAt < 2200L) {
+                            lastBackAt = 0L;
+                            finish();
+                        } else {
+                            lastBackAt = now;
+                            Toast.makeText(MainActivity.this, R.string.back_again, Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+    }
+
+    private void applyTheme(boolean dark) {
+        Window w = getWindow();
+        w.setStatusBarColor(Color.parseColor(dark ? COLOR_DARK : COLOR_LIGHT_STATUS));
+        w.setNavigationBarColor(Color.parseColor(dark ? COLOR_DARK : COLOR_LIGHT_NAV));
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+            }
+        } else {
+            View d = w.getDecorView();
+            int flags = d.getSystemUiVisibility();
+            if (Build.VERSION.SDK_INT >= 23) {
+                if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                else flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            d.setSystemUiVisibility(flags);
+        }
+        if (webView != null) webView.setBackgroundColor(Color.parseColor(dark ? COLOR_DARK : COLOR_LIGHT_BG));
+    }
+
+    private void openExternalUrl(String raw) {
+        if (raw == null) return;
+        final String url = raw.trim();
+        String low = url.toLowerCase(Locale.ROOT);
+        if (!(low.startsWith("http://") || low.startsWith("https://") || low.startsWith("tel:")
+                || low.startsWith("mailto:") || low.startsWith("sms:"))) {
+            return;
+        }
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.no_app, Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            // never crash the shell because of an external link
+        }
+    }
+
+    private final class Bridge {
+        @JavascriptInterface
+        public void vibrate(int ms) {
+            try {
+                Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                if (v == null || !v.hasVibrator()) return;
+                int d = Math.max(1, Math.min(60, ms));
+                if (Build.VERSION.SDK_INT >= 26) {
+                    v.vibrate(VibrationEffect.createOneShot(d, VibrationEffect.DEFAULT_AMPLITUDE));
+                } else {
+                    v.vibrate(d);
+                }
+            } catch (Throwable t) {
+                // ignore devices without a vibrator
+            }
+        }
+
+        @JavascriptInterface
+        public void setTheme(final String theme) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    applyTheme("dark".equals(theme));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void share(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_SEND);
+                        i.setType("text/plain");
+                        i.putExtra(Intent.EXTRA_TEXT, text == null ? "" : text);
+                        startActivity(Intent.createChooser(i, getString(R.string.share_title)));
+                    } catch (Throwable t) {
+                        // ignore share failures
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void copy(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(ClipData.newPlainText("Meera Foodi", text == null ? "" : text));
+                        }
+                    } catch (Throwable t) {
+                        // ignore clipboard failures
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openExternal(final String url) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    openExternalUrl(url);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void finishApp() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    finish();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getVersion() {
+            return "1.0.0";
+        }
+    }
+
+    private final class Client extends WebViewClient {
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri uri = request == null ? null : request.getUrl();
+            if (uri != null && HOST.equals(uri.getHost())) {
+                return serve(uri.getPath());
+            }
+            // The app is offline by design: refuse anything that is not bundled.
+            return new WebResourceResponse("text/plain", "utf-8", 403, "Offline", new HashMap<String, String>(),
+                    new ByteArrayInputStream(new byte[0]));
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            Uri uri = request == null ? null : request.getUrl();
+            if (uri != null && HOST.equals(uri.getHost())) return false;
+            openExternalUrl(uri == null ? null : uri.toString());
+            return true;
+        }
+    }
+
+    private WebResourceResponse notFound() {
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<String, String>(),
+                new ByteArrayInputStream(new byte[0]));
+    }
+
+    private WebResourceResponse serve(String path) {
+        if (path == null || path.isEmpty() || "/".equals(path)) path = "/index.html";
+        String rel = path.startsWith("/") ? path.substring(1) : path;
+        try {
+            rel = Uri.decode(rel);
+        } catch (Throwable ignored) {
+            // keep the raw path
+        }
+        if (rel == null || rel.isEmpty() || rel.contains("..") || rel.contains("\\") || rel.startsWith("/")) {
+            return notFound();
+        }
+        if (rel.endsWith("/")) rel = rel + "index.html";
+        InputStream in = null;
+        try {
+            in = getAssets().open("web/" + rel);
+            String mime = mimeOf(rel);
+            boolean text = mime.startsWith("text/") || mime.equals("application/javascript")
+                    || mime.equals("application/json") || mime.equals("image/svg+xml");
+            Map<String, String> headers = new HashMap<String, String>();
+            headers.put("Cache-Control", "no-store");
+            headers.put("X-Content-Type-Options", "nosniff");
+            if (text || mime.startsWith("font/")) headers.put("Access-Control-Allow-Origin", "*");
+            return new WebResourceResponse(mime, text ? "utf-8" : null, 200, "OK", headers, in);
+        } catch (IOException e) {
+            if (in != null) {
+                try { in.close(); } catch (IOException ignored) {}
+            }
+            return notFound();
+        }
+    }
+
+    private static String mimeOf(String rel) {
+        String p = rel.toLowerCase(Locale.ROOT);
+        if (p.endsWith(".html") || p.endsWith(".htm")) return "text/html";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".js") || p.endsWith(".mjs")) return "application/javascript";
+        if (p.endsWith(".json")) return "application/json";
+        if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".jpg") || p.endsWith(".jpeg")) return "image/jpeg";
+        if (p.endsWith(".webp")) return "image/webp";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".ico")) return "image/x-icon";
+        if (p.endsWith(".woff2")) return "font/woff2";
+        if (p.endsWith(".woff")) return "font/woff";
+        if (p.endsWith(".ttf")) return "font/ttf";
+        if (p.endsWith(".txt")) return "text/plain";
+        return "application/octet-stream";
+    }
+}

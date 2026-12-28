@@ -1,0 +1,16 @@
+{
+  "name": "Meera Foodi — Food, Grocery, Ride & More",
+  "short_name": "Meera Foodi",
+  "description": "Bangladesh's everyday super app: food, grocery, shopping, parcel, rides and custom orders.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFF9F5",
+  "theme_color": "#D62839",
+  "lang": "bn",
+  "icons": [
+    { "src": "/brand/favicon-48.png", "sizes": "48x48", "type": "image/png" },
+    { "src": "/brand/icon-original.png", "sizes": "any", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/adaptive-foreground.png", "sizes": "any", "type": "image/png", "purpose": "maskable" }
+  ]
+}

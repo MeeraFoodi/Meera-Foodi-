@@ -1,0 +1,24 @@
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+coverage/
+.env
+.env.local
+.env.*.local
+!.env.example
+.dev.vars
+.wrangler/
+.turbo/
+*.log
+.DS_Store
+android/.gradle/
+android/app/build/
+ios/Pods/
+.expo/
+
+# Android build output + signing material (never commit)
+apps/android/build/
+*.keystore
+*.jks
