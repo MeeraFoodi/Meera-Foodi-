@@ -8,7 +8,7 @@ const APK_VERSION = "1.4.0";
 const APK_NAME = "MeeraFoodi-v1.4.0.apk";
 const APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v${APK_VERSION}/${APK_NAME}`;
 const RELEASE_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases/latest";
-const APK_SHA256 = "610b9d904e8059e7fff711ad56c47e8600b81db74a8298a48a00aae1b876d7b8";
+const APK_SHA256 = "0987f77a3a905898adaf4707c0f077171135db88c9c16282a72c7f87a9b6bc4f";
 
 export default function DownloadPage() {
   const { state } = useApp();
