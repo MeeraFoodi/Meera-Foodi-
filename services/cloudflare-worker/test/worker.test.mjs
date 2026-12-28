@@ -170,6 +170,14 @@ test("Email verification via Resend", async () => {
   const code = payload.subject.match(/(\d{6})/)[1];
   assert.ok(payload.html.includes(code));
   assert.ok(payload.text.includes(code));
+  // branded HTML email: logo, brand colours, photo strip, CTA and bilingual copy
+  assert.ok(payload.html.includes("https://meerafoodi.xyz/brand/wordmark.png"));
+  assert.ok(payload.html.includes("https://meerafoodi.xyz/img/banners/food.jpg"));
+  assert.ok(payload.html.includes("#083D2E") && payload.html.includes("#D62839") && payload.html.includes("#F4A300"));
+  assert.ok(payload.html.includes("Meera Foodi"));
+  assert.ok(payload.html.includes("এই কোডটি কারো সাথে শেয়ার করবেন না"));
+  assert.ok(payload.html.includes('href="https://meerafoodi.xyz/"'));
+  assert.ok(payload.text.includes("meerafoodi.xyz"));
   res = await call(env, "POST", "/v1/email/verify", { email: "customer@gmail.com", code });
   assert.equal(res.status, 200);
   const ok = await res.json();

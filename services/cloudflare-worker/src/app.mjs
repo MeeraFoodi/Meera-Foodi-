@@ -16,6 +16,7 @@ const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache
 const DEFAULTS = {
   SMSGATE_BASE_URL: "https://api.sms-gate.app/3rdparty/v1",
   EMAIL_FROM: "Meera Foodi <no-reply@meerafoodi.xyz>",
+  PUBLIC_SITE_URL: "https://meerafoodi.xyz",
   APP_SCHEME: "meerafoodi",
   ALLOWED_ORIGINS: "https://appassets.androidplatform.net,https://meerafoodi.xyz,https://www.meerafoodi.xyz,http://127.0.0.1:4175,http://localhost:4175",
   OTP_TTL: "300",
@@ -193,25 +194,128 @@ async function sendSms(env, fetchImpl, phoneE164, text) {
 }
 
 /* ------------------------------- Resend -------------------------------- */
-function emailHtml(code, kind, ttlMin) {
-  const title = kind === "reset" ? "পাসওয়ার্ড রিসেট কোড" : "ইমেইল যাচাইকরণ কোড";
-  const en = kind === "reset" ? "Password reset code" : "Email verification code";
-  return '<!doctype html><html><body style="margin:0;padding:0;background:#FFF9F4;font-family:Arial,Helvetica,sans-serif;color:#15241E">' +
-    '<div style="max-width:520px;margin:0 auto;padding:28px 20px">' +
-      '<div style="background:#083D2E;border-radius:20px 20px 0 0;padding:22px 24px;color:#fff;font-size:20px;font-weight:800">Meera Foodi</div>' +
-      '<div style="background:#fff;border-radius:0 0 20px 20px;padding:26px 24px;border:1px solid #F1E5DA;border-top:0">' +
-        '<h1 style="margin:0 0 6px;font-size:20px">' + title + '</h1>' +
-        '<p style="margin:0 0 18px;color:#4E5D56;font-size:14px">' + en + '</p>' +
-        '<div style="background:#FFF4EC;border:2px dashed #D62839;border-radius:16px;padding:18px;text-align:center;font-size:34px;font-weight:800;letter-spacing:10px;color:#083D2E">' + code + '</div>' +
-        '<p style="margin:18px 0 0;color:#4E5D56;font-size:13px;line-height:1.6">এই কোডটি ' + ttlMin + ' মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।<br>This code expires in ' + ttlMin + ' minutes. Never share it with anyone.</p>' +
-        '<p style="margin:16px 0 0;color:#8A9690;font-size:12px">আপনি এই অনুরোধ করেননি? ইমেইলটি উপেক্ষা করুন।<br>Didn\'t request this? You can safely ignore this email.</p>' +
-      '</div>' +
-      '<p style="text-align:center;color:#8A9690;font-size:12px;margin-top:16px">Meera Foodi · meerafoodi.xyz</p>' +
-    '</div></body></html>';
+function emailHtml(code, kind, ttlMin, env) {
+  const site = String(cfg(env || {}, "PUBLIC_SITE_URL") || "https://meerafoodi.xyz").replace(/\/$/, "");
+  const isReset = kind === "reset";
+  const title = isReset ? "পাসওয়ার্ড রিসেট কোড" : "ইমেইল যাচাইকরণ কোড";
+  const en = isReset ? "Use this code to reset your Meera Foodi password." : "Use this code to verify your email address for Meera Foodi.";
+  const eyebrow = isReset ? "পাসওয়ার্ড রিসেট · PASSWORD RESET" : "নিরাপদ যাচাই · SECURE VERIFICATION";
+  const pre = isReset ? "আপনার পাসওয়ার্ড রিসেট কোড " + code + " — " + ttlMin + " মিনিটের মধ্যে ব্যবহার করুন।" : "আপনার ইমেইল যাচাইকরণ কোড " + code + " — " + ttlMin + " মিনিটের মধ্যে ব্যবহার করুন।";
+  const BN = "'Hind Siliguri','Noto Sans Bengali','Poppins','Segoe UI',Arial,sans-serif";
+  const DISP = "'Poppins','Hind Siliguri','Segoe UI',Arial,sans-serif";
+  const tiles = [["food.jpg", "খাবার", "Food"], ["grocery.jpg", "গ্রোসারি", "Grocery"], ["ride.jpg", "রাইড", "Ride"], ["parcel.jpg", "পার্সেল", "Parcel"]].map(function (t) {
+    return '<td width="25%" align="center" valign="top" style="padding:0 4px">' +
+      '<img src="' + site + '/img/banners/' + t[0] + '" width="120" height="82" alt="' + t[1] + '" style="display:block;width:100%;max-width:120px;height:82px;object-fit:cover;border-radius:12px;border:0;outline:none;text-decoration:none">' +
+      '<div style="font-family:' + BN + ';font-size:11.5px;line-height:1.7;color:#4E5D56;font-weight:600;padding-top:5px">' + t[1] + '</div></td>';
+  }).join("");
+  return '<!doctype html>' +
+    '<html lang="bn" xmlns="http://www.w3.org/1999/xhtml">' +
+    '<head>' +
+      '<meta charset="utf-8">' +
+      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+      '<meta name="x-apple-disable-message-reformatting">' +
+      '<meta name="color-scheme" content="light only">' +
+      '<meta name="supported-color-schemes" content="light only">' +
+      '<title>' + title + '</title>' +
+      '<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">' +
+      '<!--[if mso]><style>table,td,a,div,h1,p{font-family:Arial,Helvetica,sans-serif !important}</style><![endif]-->' +
+      '<style>' +
+        '@media (max-width:600px){' +
+          '.mf-wrap{padding:14px 8px !important}' +
+          '.mf-pad{padding-left:20px !important;padding-right:20px !important}' +
+          '.mf-h1{font-size:21px !important}' +
+          '.mf-code{font-size:30px !important;letter-spacing:7px !important}' +
+          '.mf-tile img{height:66px !important}' +
+        '}' +
+      '</style>' +
+    '</head>' +
+    '<body style="margin:0;padding:0;width:100%;background-color:#FFF4EC;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%">' +
+      '<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all">' + pre + '&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFF4EC">' +
+        '<tr><td align="center" class="mf-wrap" style="padding:26px 12px">' +
+          '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:separate">' +
+            /* ---------- header ---------- */
+            '<tr><td style="background-color:#083D2E;border-radius:28px 28px 0 0;padding:0;overflow:hidden">' +
+              '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+                '<td width="40%" height="6" style="height:6px;line-height:6px;font-size:0;background-color:#D62839">&nbsp;</td>' +
+                '<td width="25%" height="6" style="height:6px;line-height:6px;font-size:0;background-color:#F4A300">&nbsp;</td>' +
+                '<td width="35%" height="6" style="height:6px;line-height:6px;font-size:0;background-color:#0E5A44">&nbsp;</td>' +
+              '</tr></table>' +
+              '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="mf-pad" style="padding:22px 32px 26px">' +
+                '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>' +
+                  '<td style="background-color:#ffffff;border-radius:14px;padding:9px 15px">' +
+                    '<img src="' + site + '/brand/wordmark.png" width="176" height="35" alt="Meera Foodi" style="display:block;width:176px;height:35px;border:0;outline:none;text-decoration:none">' +
+                  '</td>' +
+                '</tr></table>' +
+                '<div style="font-family:' + BN + ';font-size:12.5px;line-height:1.7;color:#CFE3DA;padding-top:14px">খাবার · গ্রোসারি · শপিং · রাইড · পার্সেল <span style="color:#F4A300">—</span> সব এক অ্যাপে</div>' +
+              '</td></tr></table>' +
+            '</td></tr>' +
+            /* ---------- body ---------- */
+            '<tr><td class="mf-pad" style="background-color:#ffffff;border:1px solid #F1E5DA;border-top:0;border-radius:0 0 28px 28px;padding:30px 32px 28px">' +
+              '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="background-color:#FFE9E6;border-radius:999px;padding:5px 12px;font-family:' + DISP + ';font-size:10.5px;font-weight:700;letter-spacing:0.08em;color:#B01F2E">' + eyebrow + '</td></tr></table>' +
+              '<h1 class="mf-h1" style="margin:14px 0 6px;font-family:' + DISP + ';font-size:25px;line-height:1.3;font-weight:700;color:#15241E;letter-spacing:-0.01em">' + title + '</h1>' +
+              '<p style="margin:0 0 22px;font-family:' + BN + ';font-size:14px;line-height:1.6;color:#4E5D56">' + en + '</p>' +
+              /* code box */
+              '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+                '<td align="center" style="background-color:#FFF4EC;border:2px dashed #D62839;border-radius:18px;padding:20px 10px 16px">' +
+                  '<div class="mf-code" style="font-family:' + DISP + ';font-size:38px;line-height:1.15;font-weight:700;letter-spacing:10px;padding-left:10px;color:#083D2E">' + code + '</div>' +
+                  '<div style="font-family:' + BN + ';font-size:12px;line-height:1.6;color:#4E5D56;padding-top:8px">কোডের মেয়াদ <b style="color:#15241E">' + ttlMin + ' মিনিট</b> · expires in ' + ttlMin + ' min</div>' +
+                '</td>' +
+              '</tr></table>' +
+              '<p style="margin:16px 0 0;font-family:' + BN + ';font-size:13px;line-height:1.7;color:#4E5D56"><span style="font-size:14px">🔒</span> এই কোডটি কারো সাথে শেয়ার করবেন না। Meera Foodi কখনো ফোন করে বা মেসেজে কোড চাইবে না।</p>' +
+              /* divider */
+              '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="1" style="height:1px;line-height:1px;font-size:0;background-color:#F1E5DA;margin:0">&nbsp;</td></tr></table>' +
+              '<div style="height:20px;line-height:20px;font-size:0">&nbsp;</div>' +
+              /* brand strip */
+              '<div style="font-family:' + DISP + ';font-size:12px;font-weight:700;letter-spacing:0.06em;color:#8A9690;padding-bottom:10px">MEERA FOODI-তে যা যা আছে</div>' +
+              '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr class="mf-tile">' + tiles + '</tr></table>' +
+              '<div style="height:22px;line-height:22px;font-size:0">&nbsp;</div>' +
+              /* CTA */
+              '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>' +
+                '<td align="center" bgcolor="#D62839" style="background-color:#D62839;border-radius:999px">' +
+                  '<a href="' + site + '/" target="_blank" style="display:inline-block;padding:13px 28px;font-family:' + DISP + ';font-size:14.5px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px">Meera Foodi খুলুন &nbsp;→</a>' +
+                '</td>' +
+              '</tr></table>' +
+              '<div style="height:22px;line-height:22px;font-size:0">&nbsp;</div>' +
+              /* not requested */
+              '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background-color:#FFF9F4;border:1px solid #F1E5DA;border-radius:14px;padding:13px 15px;font-family:' + BN + ';font-size:12.5px;line-height:1.7;color:#4E5D56">' +
+                'আপনি যদি এই অনুরোধ না করেন, তবে এই ইমেইলটি উপেক্ষা করুন — আপনার অ্যাকাউন্ট নিরাপদ থাকবে।<br>' +
+                '<span style="color:#8A9690">If you didn\'t request this, you can safely ignore this email.</span>' +
+              '</td></tr></table>' +
+            '</td></tr>' +
+          '</table>' +
+          /* ---------- footer ---------- */
+          '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px"><tr><td align="center" style="padding:18px 14px 6px;font-family:' + BN + ';font-size:12px;line-height:1.8;color:#8A9690">' +
+            '<b style="color:#083D2E;font-family:' + DISP + '">Meera Foodi</b> · ঢাকা, বাংলাদেশ<br>' +
+            '<a href="' + site + '/" target="_blank" style="color:#D62839;text-decoration:none;font-weight:600">meerafoodi.xyz</a> &nbsp;·&nbsp; ' +
+            '<a href="' + site + '/help/" target="_blank" style="color:#D62839;text-decoration:none;font-weight:600">সহায়তা / Help</a><br>' +
+            'এই ইমেইলটি স্বয়ংক্রিয়ভাবে পাঠানো হয়েছে — এর উত্তরে কিছু পাঠাবেন না।<br>' +
+            '<span style="font-size:11px">This is an automated message, please do not reply. © ' + new Date().getFullYear() + ' Meera Foodi</span>' +
+          '</td></tr></table>' +
+        '</td></tr>' +
+      '</table>' +
+    '</body>' +
+  '</html>';
 }
-function emailText(code, kind, ttlMin) {
+function emailText(code, kind, ttlMin, env) {
+  const site = String(cfg(env || {}, "PUBLIC_SITE_URL") || "https://meerafoodi.xyz").replace(/\/$/, "");
   const bn = kind === "reset" ? "পাসওয়ার্ড রিসেট কোড" : "ইমেইল যাচাইকরণ কোড";
-  return "Meera Foodi " + bn + ": " + code + "\n" + ttlMin + " মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।";
+  return [
+    "Meera Foodi — " + bn,
+    "==============================",
+    "",
+    "    " + code,
+    "",
+    ttlMin + " মিনিটের মধ্যে কোডটি ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।",
+    "This code expires in " + ttlMin + " minutes. Never share it with anyone.",
+    "",
+    "খাবার · গ্রোসারি · শপিং · রাইড · পার্সেল — সব এক অ্যাপে",
+    "ওয়েবসাইট: " + site + "/",
+    "সহায়তা: " + site + "/help/",
+    "",
+    "আপনি এই অনুরোধ না করলে ইমেইলটি উপেক্ষা করুন।",
+    "If you didn't request this, you can safely ignore this email."
+  ].join("\n");
 }
 async function sendEmail(env, fetchImpl, to, code, kind) {
   const ttl = parseInt(cfg(env, "EMAIL_TTL"), 10);
@@ -221,8 +325,8 @@ async function sendEmail(env, fetchImpl, to, code, kind) {
     from: cfg(env, "EMAIL_FROM"),
     to: [to],
     subject,
-    html: emailHtml(code, kind, ttlMin),
-    text: emailText(code, kind, ttlMin)
+    html: emailHtml(code, kind, ttlMin, env),
+    text: emailText(code, kind, ttlMin, env)
   };
   if (env.EMAIL_REPLY_TO) payload.reply_to = env.EMAIL_REPLY_TO;
   const res = await fetchImpl("https://api.resend.com/emails", {
