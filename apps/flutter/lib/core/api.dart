@@ -1,0 +1,114 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+/// Error raised for any failed Worker call. [code] is the Worker error string
+/// (e.g. `invalid_phone`, `sms_not_configured`, `network`, `route_failed`).
+class ApiException implements Exception {
+  ApiException(this.code, {this.status = 0, this.message});
+
+  final String code;
+  final int status;
+  final String? message;
+
+  bool get isNotConfigured => code.endsWith('_not_configured');
+
+  @override
+  String toString() => 'ApiException($status $code)';
+}
+
+/// Result of a road-route query from the Worker (`/v1/route`).
+class RouteEstimate {
+  const RouteEstimate({required this.distanceM, required this.durationS, required this.provider});
+
+  final double distanceM;
+  final double durationS;
+  final String provider;
+
+  double get km => distanceM / 1000;
+  int get minutes => (durationS / 60).round();
+}
+
+/// Thin HTTP client for the Meera Foodi Cloudflare Worker (`api.meerafoodi.xyz`).
+///
+/// Only endpoints that actually exist on the Worker are implemented here:
+/// config, SMS OTP, email OTP, Google sign-in exchange and route estimates.
+class MeeraApi {
+  MeeraApi({http.Client? client, this.baseUrl = 'https://api.meerafoodi.xyz'}) : _client = client ?? http.Client();
+
+  final http.Client _client;
+  final String baseUrl;
+
+  static const Duration _timeout = Duration(seconds: 20);
+
+  Future<Map<String, dynamic>> _send(Future<http.Response> Function() run) async {
+    http.Response res;
+    try {
+      res = await run().timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException('network');
+    } catch (_) {
+      throw ApiException('network');
+    }
+    Map<String, dynamic> json = const <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(res.body);
+      if (decoded is Map) json = decoded.cast<String, dynamic>();
+    } catch (_) {
+      // Non-JSON body (e.g. HTML error page) is treated as a generic failure.
+    }
+    if (res.statusCode >= 200 && res.statusCode < 300 && json['ok'] != false) {
+      return json;
+    }
+    final code = (json['error'] ?? 'http_${res.statusCode}').toString();
+    throw ApiException(code, status: res.statusCode, message: json['message']?.toString());
+  }
+
+  Future<Map<String, dynamic>> _get(String path) =>
+      _send(() => _client.get(Uri.parse('$baseUrl$path'), headers: const {'Accept': 'application/json'}));
+
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) => _send(
+        () => _client.post(
+          Uri.parse('$baseUrl$path'),
+          headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
+          body: jsonEncode(body),
+        ),
+      );
+
+  Future<Map<String, dynamic>> config() => _get('/v1/config');
+
+  Future<Map<String, dynamic>> sendOtp(String phone) => _post('/v1/otp/send', {'phone': phone, 'purpose': 'login'});
+
+  Future<Map<String, dynamic>> verifyOtp(String phone, String code) =>
+      _post('/v1/otp/verify', {'phone': phone, 'code': code});
+
+  Future<Map<String, dynamic>> sendEmailCode(String email) =>
+      _post('/v1/email/send', {'email': email, 'purpose': 'login'});
+
+  Future<Map<String, dynamic>> verifyEmailCode(String email, String code) =>
+      _post('/v1/email/verify', {'email': email, 'code': code});
+
+  Uri googleStartUri() => Uri.parse('$baseUrl/v1/auth/google/start');
+
+  Future<Map<String, dynamic>> exchangeGoogleTicket(String ticket) =>
+      _post('/v1/auth/google/exchange', {'ticket': ticket});
+
+  Future<RouteEstimate> route({
+    required double fromLat,
+    required double fromLng,
+    required double toLat,
+    required double toLng,
+    String profile = 'driving-car',
+  }) async {
+    final query = 'from=${fromLat.toStringAsFixed(6)},${fromLng.toStringAsFixed(6)}'
+        '&to=${toLat.toStringAsFixed(6)},${toLng.toStringAsFixed(6)}&profile=$profile';
+    final json = await _get('/v1/route?$query');
+    final distance = (json['distanceM'] as num?)?.toDouble();
+    final duration = (json['durationS'] as num?)?.toDouble();
+    if (distance == null || duration == null) {
+      throw ApiException('route_failed');
+    }
+    return RouteEstimate(distanceM: distance, durationS: duration, provider: (json['provider'] ?? 'osrm').toString());
+  }
+}

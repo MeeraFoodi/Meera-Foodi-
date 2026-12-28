@@ -1,0 +1,105 @@
+{
+  "data": {
+    "screen": "page.offers",
+    "version": 2,
+    "schema": 1,
+    "sections": [
+      {
+        "id": "offers_header",
+        "type": "header_search",
+        "variant": "module",
+        "appearance": {
+          "background": "#D62839",
+          "padding_top": 6,
+          "padding_bottom": 4,
+          "texture": "relief"
+        },
+        "data": {
+          "title": "@@offersTitle",
+          "show_address": false,
+          "show_search": false,
+          "show_back": false,
+          "accent": "#D62839"
+        }
+      },
+      {
+        "id": "vouchers",
+        "type": "voucher_list",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 28
+        },
+        "data": {
+          "items": [
+            {
+              "code": "MEERA20",
+              "kind": "percent",
+              "value": 20,
+              "cap": 120,
+              "min": 299,
+              "c1": "#D62839",
+              "c2": "#F4A300",
+              "emoji": "🎉",
+              "title": {
+                "bn": "২০% ছাড় সব অর্ডারে",
+                "en": "20% off your order"
+              },
+              "desc": {
+                "bn": "৳২৯৯+ খাবার, গ্রোসারি ও শপিং অর্ডারে ২০% ছাড়, সর্বোচ্চ ৳১২০।",
+                "en": "Get 20% off up to ৳120 on food, grocery and shopping orders over ৳299."
+              },
+              "action": {
+                "type": "offers.apply",
+                "ref": "MEERA20"
+              }
+            },
+            {
+              "code": "FREEDEL",
+              "kind": "delivery",
+              "value": 0,
+              "cap": 0,
+              "min": 499,
+              "c1": "#083D2E",
+              "c2": "#1E8A68",
+              "emoji": "🛵",
+              "title": {
+                "bn": "ফ্রি ডেলিভারি",
+                "en": "Free delivery"
+              },
+              "desc": {
+                "bn": "কার্ট ৳৪৯৯ ছাড়ালে ডেলিভারি চার্জ আমাদের পক্ষ থেকে ফ্রি।",
+                "en": "Delivery fee is on us when your cart crosses ৳499."
+              },
+              "action": {
+                "type": "offers.apply",
+                "ref": "FREEDEL"
+              }
+            },
+            {
+              "code": "FLAT50",
+              "kind": "flat",
+              "value": 50,
+              "cap": 0,
+              "min": 599,
+              "c1": "#4C1D95",
+              "c2": "#A78BFA",
+              "emoji": "💸",
+              "title": {
+                "bn": "সরাসরি ৳৫০ ছাড়",
+                "en": "Flat ৳50 off"
+              },
+              "desc": {
+                "bn": "৳৫৯৯ বা তার বেশি অর্ডারে সরাসরি ৳৫০ ছাড়।",
+                "en": "Flat ৳50 discount on orders of ৳599 or more."
+              },
+              "action": {
+                "type": "offers.apply",
+                "ref": "FLAT50"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

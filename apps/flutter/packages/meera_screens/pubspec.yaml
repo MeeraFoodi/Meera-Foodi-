@@ -1,0 +1,21 @@
+name: meera_screens
+description: Server-driven screen schema and section renderers for Meera Foodi.
+version: 2.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.9.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meera_ui:
+    path: ../meera_ui
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

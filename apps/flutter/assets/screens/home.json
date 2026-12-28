@@ -1,0 +1,674 @@
+{
+  "data": {
+    "screen": "home",
+    "version": 2,
+    "schema": 1,
+    "sections": [
+      {
+        "id": "main_header",
+        "type": "header_search",
+        "variant": "greeting",
+        "appearance": {
+          "background": "#C8440B",
+          "padding_top": 6,
+          "padding_bottom": 4,
+          "texture": "relief"
+        },
+        "data": {
+          "search_placeholder": "@@searchHint",
+          "show_address": true,
+          "show_search": true,
+          "accent": "#C8440B"
+        }
+      },
+      {
+        "id": "modules",
+        "type": "module_tiles",
+        "appearance": {
+          "padding_top": 16,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@modulesTitle",
+          "columns": 2,
+          "items": [
+            {
+              "module": "food",
+              "art": "food",
+              "label": "@@mFood",
+              "subtitle": "@@mFoodSub",
+              "action": {
+                "type": "module",
+                "ref": "food"
+              }
+            },
+            {
+              "module": "grocery",
+              "art": "grocery",
+              "label": "@@mGrocery",
+              "subtitle": "@@mGrocerySub",
+              "action": {
+                "type": "module",
+                "ref": "grocery"
+              }
+            },
+            {
+              "module": "ride",
+              "art": "ride",
+              "label": "@@mRide",
+              "subtitle": "@@mRideSub",
+              "action": {
+                "type": "module",
+                "ref": "ride"
+              }
+            },
+            {
+              "module": "shops",
+              "art": "shops",
+              "label": "@@mShops",
+              "subtitle": "@@mShopsSub",
+              "action": {
+                "type": "module",
+                "ref": "shops"
+              }
+            },
+            {
+              "module": "parcel",
+              "art": "parcel",
+              "label": "@@mParcel",
+              "subtitle": "@@mParcelSub",
+              "action": {
+                "type": "module",
+                "ref": "parcel"
+              }
+            }
+          ],
+          "extra": {
+            "label": "@@mOffers",
+            "badge": "@@offersBadge",
+            "action": {
+              "type": "screen",
+              "ref": "page.offers"
+            }
+          }
+        }
+      },
+      {
+        "id": "banners",
+        "type": "banner_rail",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@bannersTitle",
+          "items": [
+            {
+              "title": "@@b1Title",
+              "subtitle": "@@b1Sub",
+              "cta": "@@b1Cta",
+              "tone": "#15803D",
+              "image": "assets/art/module_grocery.png",
+              "action": {
+                "type": "module",
+                "ref": "grocery"
+              }
+            },
+            {
+              "title": "@@b2Title",
+              "subtitle": "@@b2Sub",
+              "cta": "@@b2Cta",
+              "tone": "#1D4ED8",
+              "image": "assets/art/module_ride.png",
+              "action": {
+                "type": "module",
+                "ref": "ride"
+              }
+            },
+            {
+              "title": "@@b3Title",
+              "subtitle": "@@b3Sub",
+              "cta": "@@b3Cta",
+              "tone": "#6D28D9",
+              "image": "assets/art/module_shops.png",
+              "action": {
+                "type": "module",
+                "ref": "shops"
+              }
+            },
+            {
+              "title": "@@b4Title",
+              "subtitle": "@@b4Sub",
+              "cta": "@@b4Cta",
+              "tone": "#B45309",
+              "image": "assets/art/module_parcel.png",
+              "action": {
+                "type": "module",
+                "ref": "parcel"
+              }
+            },
+            {
+              "title": "@@b5Title",
+              "subtitle": "@@b5Sub",
+              "cta": "@@b5Cta",
+              "tone": "#C8440B",
+              "image": "assets/art/module_food.png",
+              "action": {
+                "type": "module",
+                "ref": "food"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "categories",
+        "type": "category_grid",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@categoriesTitle",
+          "columns": 4,
+          "items": [
+            {
+              "id": "biryani",
+              "label": {
+                "bn": "বিরিয়ানি",
+                "en": "Biryani"
+              },
+              "emoji": "🍛",
+              "action": {
+                "type": "module",
+                "ref": "food",
+                "params": {
+                  "category": "biryani"
+                }
+              }
+            },
+            {
+              "id": "rice",
+              "label": {
+                "bn": "ভাত ও পোলাও",
+                "en": "Rice & Polao"
+              },
+              "emoji": "🍚",
+              "action": {
+                "type": "module",
+                "ref": "food",
+                "params": {
+                  "category": "rice"
+                }
+              }
+            },
+            {
+              "id": "drinks",
+              "label": {
+                "bn": "পানীয়",
+                "en": "Drinks"
+              },
+              "emoji": "🥤",
+              "action": {
+                "type": "module",
+                "ref": "food",
+                "params": {
+                  "category": "drinks"
+                }
+              }
+            },
+            {
+              "id": "dessert",
+              "label": {
+                "bn": "ডেজার্ট",
+                "en": "Dessert"
+              },
+              "emoji": "🍰",
+              "action": {
+                "type": "module",
+                "ref": "food",
+                "params": {
+                  "category": "dessert"
+                }
+              }
+            },
+            {
+              "id": "sides",
+              "label": {
+                "bn": "সাইড",
+                "en": "Sides"
+              },
+              "emoji": "🍟",
+              "action": {
+                "type": "module",
+                "ref": "food",
+                "params": {
+                  "category": "sides"
+                }
+              }
+            },
+            {
+              "id": "burger",
+              "label": {
+                "bn": "বার্গার",
+                "en": "Burgers"
+              },
+              "emoji": "🍔",
+              "action": {
+                "type": "module",
+                "ref": "food",
+                "params": {
+                  "category": "burger"
+                }
+              }
+            },
+            {
+              "id": "wrap",
+              "label": {
+                "bn": "র‍্যাপ",
+                "en": "Wraps"
+              },
+              "emoji": "🌯",
+              "action": {
+                "type": "module",
+                "ref": "food",
+                "params": {
+                  "category": "wrap"
+                }
+              }
+            },
+            {
+              "id": "pizza",
+              "label": {
+                "bn": "পিজ্জা",
+                "en": "Pizza"
+              },
+              "emoji": "🍕",
+              "action": {
+                "type": "module",
+                "ref": "food",
+                "params": {
+                  "category": "pizza"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "bestsellers",
+        "type": "product_rail",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@bestTitle",
+          "subtitle": "@@bestSub",
+          "accent": "#C8440B",
+          "items": [
+            {
+              "id": "mk-1",
+              "title": {
+                "bn": "কাচ্চি বিরিয়ানি",
+                "en": "Kacchi Biryani"
+              },
+              "subtitle": {
+                "bn": "মীরা কিচেন",
+                "en": "Meera Kitchen"
+              },
+              "price": 320,
+              "old_price": 380,
+              "emoji": "🍛",
+              "image": "assets/img/products/kacchi.jpg",
+              "badge": "@@badgeBest",
+              "action": {
+                "type": "product",
+                "ref": "mk-1"
+              }
+            },
+            {
+              "id": "db-3",
+              "title": {
+                "bn": "বিফ তেহারি",
+                "en": "Beef Tehari"
+              },
+              "subtitle": {
+                "bn": "ধানমন্ডি বিরিয়ানি হাউস",
+                "en": "Dhanmondi Biryani House"
+              },
+              "price": 300,
+              "old_price": 355,
+              "emoji": "🥘",
+              "image": "assets/img/products/tehari.jpg",
+              "badge": "@@badgeBest",
+              "action": {
+                "type": "product",
+                "ref": "db-3"
+              }
+            },
+            {
+              "id": "bc-8",
+              "title": {
+                "bn": "লোডেড ফ্রাই",
+                "en": "Loaded Fries"
+              },
+              "subtitle": {
+                "bn": "বার্গার কর্নার",
+                "en": "Burger Corner"
+              },
+              "price": 220,
+              "old_price": 260,
+              "emoji": "🍟",
+              "image": "assets/img/products/fries.jpg",
+              "badge": "@@badgeBest",
+              "action": {
+                "type": "product",
+                "ref": "bc-8"
+              }
+            },
+            {
+              "id": "mk-6",
+              "title": {
+                "bn": "মোরগ পোলাও",
+                "en": "Morog Polao"
+              },
+              "subtitle": {
+                "bn": "মীরা কিচেন",
+                "en": "Meera Kitchen"
+              },
+              "price": 260,
+              "old_price": 305,
+              "emoji": "🍗",
+              "image": "assets/img/products/polao.jpg",
+              "action": {
+                "type": "product",
+                "ref": "mk-6"
+              }
+            },
+            {
+              "id": "db-1",
+              "title": {
+                "bn": "চিকেন বিরিয়ানি",
+                "en": "Chicken Biryani"
+              },
+              "subtitle": {
+                "bn": "ধানমন্ডি বিরিয়ানি হাউস",
+                "en": "Dhanmondi Biryani House"
+              },
+              "price": 280,
+              "old_price": 330,
+              "emoji": "🍛",
+              "image": "assets/img/products/chicken-biryani.jpg",
+              "action": {
+                "type": "product",
+                "ref": "db-1"
+              }
+            },
+            {
+              "id": "bc-1",
+              "title": {
+                "bn": "চিকেন চিজ বার্গার",
+                "en": "Chicken Cheese Burger"
+              },
+              "subtitle": {
+                "bn": "বার্গার কর্নার",
+                "en": "Burger Corner"
+              },
+              "price": 220,
+              "old_price": 260,
+              "emoji": "🍔",
+              "image": "assets/img/products/burger.jpg",
+              "action": {
+                "type": "product",
+                "ref": "bc-1"
+              }
+            },
+            {
+              "id": "pp-2",
+              "title": {
+                "bn": "বার্বিকিউ চিকেন পিজ্জা",
+                "en": "BBQ Chicken Pizza"
+              },
+              "subtitle": {
+                "bn": "পিজ্জা অ্যান্ড পাস্তা কো.",
+                "en": "Pizza & Pasta Co."
+              },
+              "price": 540,
+              "old_price": 635,
+              "emoji": "🍕",
+              "image": "assets/img/products/pizza.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pp-2"
+              }
+            },
+            {
+              "id": "ms-4",
+              "title": {
+                "bn": "জন্মদিনের কেক",
+                "en": "Birthday Cake"
+              },
+              "subtitle": {
+                "bn": "মীরা সুইটস অ্যান্ড বেকারি",
+                "en": "Meera Sweets & Bakery"
+              },
+              "price": 650,
+              "old_price": 765,
+              "emoji": "🎂",
+              "image": "assets/img/products/cake.jpg",
+              "action": {
+                "type": "product",
+                "ref": "ms-4"
+              }
+            }
+          ]
+        },
+        "see_all": {
+          "type": "screen",
+          "ref": "search"
+        }
+      },
+      {
+        "id": "stores",
+        "type": "store_list",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@popularStores",
+          "subtitle": "@@popularStoresSub",
+          "items": [
+            {
+              "id": "meera-kitchen",
+              "name": {
+                "bn": "মীরা কিচেন",
+                "en": "Meera Kitchen"
+              },
+              "subtitle": {
+                "bn": "কাচ্চি · বাঙালি · বিরিয়ানি",
+                "en": "Kacchi · Bengali · Biryani"
+              },
+              "tone": "#D62839",
+              "rating": 4.8,
+              "reviews": 1240,
+              "eta_min": 25,
+              "eta_max": 35,
+              "fee": 40,
+              "emoji": "🍛",
+              "open": true,
+              "badge": {
+                "bn": "২০% ছাড় সর্বোচ্চ ৳১২০",
+                "en": "20% off up to ৳120"
+              },
+              "image": "assets/img/stores/meera-kitchen.jpg",
+              "action": {
+                "type": "store",
+                "ref": "meera-kitchen"
+              }
+            },
+            {
+              "id": "dhanmondi-biryani",
+              "name": {
+                "bn": "ধানমন্ডি বিরিয়ানি হাউস",
+                "en": "Dhanmondi Biryani House"
+              },
+              "subtitle": {
+                "bn": "বিরিয়ানি · তেহারি · কাবাব",
+                "en": "Biryani · Tehari · Kabab"
+              },
+              "tone": "#7A1F2B",
+              "rating": 4.7,
+              "reviews": 860,
+              "eta_min": 30,
+              "eta_max": 40,
+              "fee": 50,
+              "emoji": "🍗",
+              "open": true,
+              "badge": {
+                "bn": "৳৬০০+ অর্ডারে ফ্রি বোরহানি",
+                "en": "Free borhani on ৳600+"
+              },
+              "image": "assets/img/stores/dhanmondi-biryani.jpg",
+              "action": {
+                "type": "store",
+                "ref": "dhanmondi-biryani"
+              }
+            },
+            {
+              "id": "burger-corner",
+              "name": {
+                "bn": "বার্গার কর্নার",
+                "en": "Burger Corner"
+              },
+              "subtitle": {
+                "bn": "বার্গার · ফাস্ট ফুড · ফ্রাই",
+                "en": "Burger · Fast food · Fries"
+              },
+              "tone": "#F4A300",
+              "rating": 4.5,
+              "reviews": 420,
+              "eta_min": 20,
+              "eta_max": 30,
+              "fee": 45,
+              "emoji": "🍔",
+              "open": true,
+              "badge": {
+                "bn": "৳৫০০+ অর্ডারে ফ্রি ফ্রাই",
+                "en": "Free fries on ৳500+"
+              },
+              "image": "assets/img/stores/burger-corner.jpg",
+              "action": {
+                "type": "store",
+                "ref": "burger-corner"
+              }
+            },
+            {
+              "id": "fresh-bazar",
+              "name": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "subtitle": {
+                "bn": "চাল · তেল · সবজি",
+                "en": "Rice · Oil · Vegetables"
+              },
+              "tone": "#083D2E",
+              "rating": 4.6,
+              "reviews": 730,
+              "eta_min": 20,
+              "eta_max": 30,
+              "fee": 30,
+              "emoji": "🥬",
+              "open": true,
+              "badge": {
+                "bn": "৳৮০০+ এ ৳৪০ সাশ্রয়",
+                "en": "Save ৳40 on ৳800+"
+              },
+              "image": "assets/img/stores/fresh-bazar.jpg",
+              "action": {
+                "type": "store",
+                "ref": "fresh-bazar"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "ride_promo",
+        "type": "promo_block",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@ridePromoTitle",
+          "subtitle": "@@ridePromoSub",
+          "cta": "@@ridePromoCta",
+          "tone": "#1D4ED8",
+          "image": "assets/art/module_ride.png",
+          "action": {
+            "type": "module",
+            "ref": "ride"
+          }
+        }
+      },
+      {
+        "id": "services",
+        "type": "category_grid",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 24
+        },
+        "data": {
+          "title": "@@moreServices",
+          "subtitle": "@@moreServicesSub",
+          "columns": 5,
+          "items": [
+            {
+              "label": "@@mWallet",
+              "emoji": "👛",
+              "action": {
+                "type": "screen",
+                "ref": "wallet"
+              }
+            },
+            {
+              "label": "@@mFavourites",
+              "emoji": "❤️",
+              "action": {
+                "type": "screen",
+                "ref": "favourites"
+              }
+            },
+            {
+              "label": "@@mMessages",
+              "emoji": "💬",
+              "action": {
+                "type": "screen",
+                "ref": "messages"
+              }
+            },
+            {
+              "label": "@@mSupport",
+              "emoji": "🎧",
+              "action": {
+                "type": "screen",
+                "ref": "support"
+              }
+            },
+            {
+              "label": "@@mOffers",
+              "emoji": "🎟️",
+              "action": {
+                "type": "screen",
+                "ref": "page.offers"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

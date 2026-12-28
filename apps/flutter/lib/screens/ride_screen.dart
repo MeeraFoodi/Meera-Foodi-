@@ -1,0 +1,383 @@
+import 'package:flutter/material.dart';
+import 'package:meera_ui/meera_ui.dart';
+
+import '../app.dart';
+import '../core/api.dart';
+import '../core/app_state.dart';
+import '../core/catalog.dart';
+import '../core/fare.dart';
+import '../core/nav.dart';
+import '../core/ui.dart';
+import '../widgets/area_picker.dart';
+import '../widgets/page_header.dart';
+import '../widgets/route_parts.dart';
+
+/// Ride module: pick bike / CNG / car, choose pickup and destination, fetch
+/// the real distance from the Worker `/v1/route` endpoint and show an
+/// estimated fare. Booking is honestly marked as coming soon because the
+/// Worker has no ride-booking endpoint yet.
+class RideScreen extends StatefulWidget {
+  const RideScreen({super.key});
+
+  @override
+  State<RideScreen> createState() => _RideScreenState();
+}
+
+class _RideScreenState extends State<RideScreen> {
+  String? _pickupId;
+  String? _dropId;
+  String _vehicleId = 'bike';
+  RouteEstimate? _route;
+  bool _loading = false;
+  String? _error;
+  int _seq = 0;
+  bool _initialised = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialised) return;
+    _initialised = true;
+    final state = AppScope.read(context);
+    final homeArea = state.areaId;
+    if (homeArea != null && state.catalog.area(homeArea) != null) {
+      _pickupId = homeArea;
+    }
+  }
+
+  MfArea? _area(String? id) {
+    if (id == null) return null;
+    return AppScope.read(context).catalog.area(id);
+  }
+
+  List<MfVehicle> _vehicles(AppState state) => state.catalog.vehicles;
+
+  MfVehicle? _selectedVehicle(AppState state) {
+    final list = _vehicles(state);
+    for (final v in list) {
+      if (v.id == _vehicleId) return v;
+    }
+    return list.isEmpty ? null : list.first;
+  }
+
+  Future<void> _openPicker({required bool pickup}) async {
+    final state = AppScope.read(context);
+    final selected = await pickMfArea(
+      context,
+      selectedId: pickup ? _pickupId : _dropId,
+      title: state.t(pickup ? 'pickupLabel' : 'dropLabel'),
+      accent: MfColors.ride,
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      if (pickup) {
+        _pickupId = selected;
+      } else {
+        _dropId = selected;
+      }
+    });
+    _estimate();
+  }
+
+  void _swap() {
+    setState(() {
+      final tmp = _pickupId;
+      _pickupId = _dropId;
+      _dropId = tmp;
+    });
+    _estimate();
+  }
+
+  Future<void> _estimate() async {
+    final state = AppScope.read(context);
+    final pickup = _area(_pickupId);
+    final drop = _area(_dropId);
+    final seq = ++_seq;
+    if (pickup == null || drop == null || pickup.id == drop.id) {
+      setState(() {
+        _route = null;
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+      _route = null;
+    });
+    try {
+      final route = await state.api.route(
+        fromLat: pickup.lat,
+        fromLng: pickup.lng,
+        toLat: drop.lat,
+        toLng: drop.lng,
+      );
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        _route = route;
+        _loading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        _loading = false;
+        _route = null;
+        _error = routeErrorText(state, e);
+      });
+    }
+  }
+
+  int _minutesFor(MfVehicle vehicle, double km) {
+    final routeMin = _route?.minutes ?? 0;
+    if (routeMin > 0) return routeMin;
+    return mfFallbackRideMinutes(vehicle.speed, km);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final isBn = state.isBn;
+    final pickup = _area(_pickupId);
+    final drop = _area(_dropId);
+    final vehicle = _selectedVehicle(state);
+    final sameArea = pickup != null && drop != null && pickup.id == drop.id;
+    final both = pickup != null && drop != null && !sameArea;
+    final route = _route;
+    final km = route == null ? null : mfRoundKm(route.km);
+    final fare = (route != null && km != null && vehicle != null)
+        ? mfRideFare(base: vehicle.base, perKm: vehicle.perKm, km: km)
+        : null;
+    final minutes = (route != null && km != null && vehicle != null) ? _minutesFor(vehicle, km) : null;
+
+    return Scaffold(
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.zero,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MfBandHeader(
+                    title: state.t('rideTitle'),
+                    subtitle: state.t('rideSub'),
+                    accent: MfColors.ride,
+                    trailing: MfIconButton(
+                      icon: Icons.history_rounded,
+                      foreground: Colors.white,
+                      background: Colors.white.withValues(alpha: 0.16),
+                      tooltip: state.t('rideHistory'),
+                      size: 44,
+                      onPressed: () => _openHistory(context),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MfRoutePickers(
+                          pickup: pickup,
+                          drop: drop,
+                          pickupLabel: state.t('pickupLabel'),
+                          dropLabel: state.t('dropLabel'),
+                          isBn: isBn,
+                          accent: MfColors.ride,
+                          swapTooltip: state.t('swap'),
+                          onPickPickup: () => _openPicker(pickup: true),
+                          onPickDrop: () => _openPicker(pickup: false),
+                          onSwap: _swap,
+                        ),
+                        const SizedBox(height: 12),
+                        if (sameArea)
+                          MfNoticeBanner(
+                            message: state.t('rideSameArea'),
+                            icon: Icons.error_outline_rounded,
+                            color: MfColors.danger,
+                          )
+                        else if (!both)
+                          MfNoticeBanner(
+                            message: state.t('chooseDestHint'),
+                            icon: Icons.route_rounded,
+                            color: MfColors.ride,
+                          ),
+                        if (_loading) ...[
+                          if (both) const SizedBox(height: 12),
+                          MfEstimateLoading(label: state.t('calculating'), accent: MfColors.ride),
+                        ],
+                        if (_error != null) ...[
+                          const SizedBox(height: 12),
+                          MfNoticeBanner(
+                            message: _error!,
+                            icon: Icons.wifi_off_rounded,
+                            color: MfColors.danger,
+                            actionLabel: state.t('retry'),
+                            onAction: _estimate,
+                          ),
+                        ],
+                        const SizedBox(height: 18),
+                        MfSectionHeader(title: state.t('vehicleLabel')),
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (var i = 0; i < _vehicles(state).length; i++) ...[
+                              if (i > 0) const SizedBox(width: 10),
+                              Expanded(
+                                child: _VehicleCard(
+                                  vehicle: _vehicles(state)[i],
+                                  selected: _vehicles(state)[i].id == (vehicle?.id ?? _vehicleId),
+                                  isBn: isBn,
+                                  km: km,
+                                  onTap: () => setState(() => _vehicleId = _vehicles(state)[i].id),
+                                  strings: state.t,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        if (route != null && km != null && vehicle != null && fare != null)
+                          MfEstimateCard(
+                            accent: MfColors.ride,
+                            totalLabel: state.t('estFare'),
+                            total: moneyFor(isBn, fare),
+                            distance: kmFor(isBn, km),
+                            time: minFor(isBn, minutes ?? 0),
+                            baseLabel: state.t('baseFare'),
+                            baseValue: moneyFor(isBn, vehicle.base),
+                            distanceLabel:
+                                '${state.t('distanceFare')} (${kmFor(isBn, km)} × ${moneyFor(isBn, vehicle.perKm)})',
+                            distanceValue: moneyFor(isBn, fare - vehicle.base),
+                            note: state.t('fareNote'),
+                          ),
+                        const SizedBox(height: 8),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () => _openHistory(context),
+                            icon: const Icon(Icons.history_rounded, size: 18),
+                            label: Text(state.t('rideHistory')),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          MfBookingBar(
+            label: state.t('estFare'),
+            value: fare == null ? '—' : moneyFor(isBn, fare),
+            actionLabel: state.t('bookRide'),
+            icon: Icons.two_wheeler_rounded,
+            accent: MfColors.ride,
+            onAction: fare == null
+                ? null
+                : () => showComingSoonSheet(
+                      context,
+                      title: state.t('rideBookingSoonTitle'),
+                      message: state.t('rideBookingSoonMsg'),
+                      closeLabel: state.t('close'),
+                      icon: Icons.two_wheeler_rounded,
+                      accent: MfColors.ride,
+                      note: '${state.t('estFare')}: ${moneyFor(isBn, fare)}',
+                    ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openHistory(BuildContext context) {
+    final state = AppScope.read(context);
+    return showMfHistorySheet(
+      context,
+      title: state.t('rideHistory'),
+      emptyTitle: state.t('noRides'),
+      emptyMessage: state.t('noRidesMsg'),
+      accent: MfColors.ride,
+      icon: Icons.two_wheeler_rounded,
+    );
+  }
+}
+
+class _VehicleCard extends StatelessWidget {
+  const _VehicleCard({
+    required this.vehicle,
+    required this.selected,
+    required this.isBn,
+    required this.km,
+    required this.onTap,
+    required this.strings,
+  });
+
+  final MfVehicle vehicle;
+  final bool selected;
+  final bool isBn;
+  final double? km;
+  final VoidCallback onTap;
+  final String Function(String key) strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final fare = km == null ? null : mfRideFare(base: vehicle.base, perKm: vehicle.perKm, km: km!);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: vehicle.label(isBn),
+      child: Material(
+        color: selected ? MfColors.ride.withValues(alpha: context.isDark ? 0.24 : 0.08) : context.mfSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MfRadii.l),
+          side: BorderSide(color: selected ? MfColors.ride : context.mfLine, width: selected ? 2 : 1.1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+            child: Column(
+              children: [
+                Text(vehicle.emoji, style: const TextStyle(fontSize: 28, height: 1.1)),
+                const SizedBox(height: 4),
+                Text(
+                  vehicle.label(isBn),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.mfText.titleMedium?.copyWith(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${digitsFor(isBn, vehicle.seats)} ${strings('seatsLabel')}',
+                  maxLines: 1,
+                  style: context.mfText.labelSmall?.copyWith(fontSize: 10.5),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  vehicle.tag(isBn),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.mfText.bodySmall?.copyWith(fontSize: 10, height: 1.25, color: context.mfMuted),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  fare == null ? '—' : moneyFor(isBn, fare),
+                  maxLines: 1,
+                  style: context.mfText.titleSmall?.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? MfColors.ride : context.mfInk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,568 @@
+{
+  "data": {
+    "screen": "module.grocery",
+    "version": 2,
+    "schema": 1,
+    "sections": [
+      {
+        "id": "module_header",
+        "type": "header_search",
+        "variant": "module",
+        "appearance": {
+          "background": "#15803D",
+          "padding_top": 6,
+          "padding_bottom": 4,
+          "texture": "relief"
+        },
+        "data": {
+          "title": "@@mGrocery",
+          "show_address": true,
+          "show_search": true,
+          "accent": "#15803D"
+        }
+      },
+      {
+        "id": "module_promo",
+        "type": "promo_block",
+        "appearance": {
+          "padding_top": 16,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@groceryPromoTitle",
+          "subtitle": "@@groceryPromoSub",
+          "cta": "@@groceryPromoCta",
+          "tone": "#15803D",
+          "image": "assets/art/module_grocery.png",
+          "action": {
+            "type": "module",
+            "ref": "grocery"
+          }
+        }
+      },
+      {
+        "id": "module_categories",
+        "type": "category_grid",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@groceryCatsTitle",
+          "columns": 4,
+          "items": [
+            {
+              "id": "grocery",
+              "label": {
+                "bn": "মুদি",
+                "en": "Grocery"
+              },
+              "emoji": "🛒",
+              "action": {
+                "type": "module",
+                "ref": "grocery",
+                "params": {
+                  "category": "grocery"
+                }
+              }
+            },
+            {
+              "id": "dairy",
+              "label": {
+                "bn": "দুধ ও ডিম",
+                "en": "Dairy & Eggs"
+              },
+              "emoji": "🥛",
+              "action": {
+                "type": "module",
+                "ref": "grocery",
+                "params": {
+                  "category": "dairy"
+                }
+              }
+            },
+            {
+              "id": "veggies",
+              "label": {
+                "bn": "সবজি",
+                "en": "Vegetables"
+              },
+              "emoji": "🥬",
+              "action": {
+                "type": "module",
+                "ref": "grocery",
+                "params": {
+                  "category": "veggies"
+                }
+              }
+            },
+            {
+              "id": "fruits",
+              "label": {
+                "bn": "ফল",
+                "en": "Fruits"
+              },
+              "emoji": "🍎",
+              "action": {
+                "type": "module",
+                "ref": "grocery",
+                "params": {
+                  "category": "fruits"
+                }
+              }
+            },
+            {
+              "id": "meat",
+              "label": {
+                "bn": "মাছ ও মাংস",
+                "en": "Meat & Fish"
+              },
+              "emoji": "🍗",
+              "action": {
+                "type": "module",
+                "ref": "grocery",
+                "params": {
+                  "category": "meat"
+                }
+              }
+            },
+            {
+              "id": "drinks",
+              "label": {
+                "bn": "পানীয়",
+                "en": "Drinks"
+              },
+              "emoji": "🥤",
+              "action": {
+                "type": "module",
+                "ref": "grocery",
+                "params": {
+                  "category": "drinks"
+                }
+              }
+            },
+            {
+              "id": "snacks",
+              "label": {
+                "bn": "স্ন্যাকস",
+                "en": "Snacks"
+              },
+              "emoji": "🍿",
+              "action": {
+                "type": "module",
+                "ref": "grocery",
+                "params": {
+                  "category": "snacks"
+                }
+              }
+            },
+            {
+              "id": "home",
+              "label": {
+                "bn": "হোম কেয়ার",
+                "en": "Home Care"
+              },
+              "emoji": "🧴",
+              "action": {
+                "type": "module",
+                "ref": "grocery",
+                "params": {
+                  "category": "home"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "module_best",
+        "type": "product_rail",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@groceryBestTitle",
+          "accent": "#15803D",
+          "items": [
+            {
+              "id": "fb-7",
+              "title": {
+                "bn": "হিমসাগর আম ১ কেজি",
+                "en": "Himsagar Mango 1kg"
+              },
+              "subtitle": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "price": 120,
+              "old_price": 140,
+              "emoji": "🥭",
+              "image": "assets/img/products/fruits.jpg",
+              "badge": "@@badgeBest",
+              "action": {
+                "type": "product",
+                "ref": "fb-7"
+              }
+            },
+            {
+              "id": "fb-1",
+              "title": {
+                "bn": "মিনিকেট চাল ৫ কেজি",
+                "en": "Miniket Rice 5kg"
+              },
+              "subtitle": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "price": 620,
+              "old_price": 730,
+              "emoji": "🌾",
+              "image": "assets/img/products/staples.jpg",
+              "action": {
+                "type": "product",
+                "ref": "fb-1"
+              }
+            },
+            {
+              "id": "fb-2",
+              "title": {
+                "bn": "সয়াবিন তেল",
+                "en": "Soybean Oil"
+              },
+              "subtitle": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "price": 185,
+              "old_price": 220,
+              "emoji": "🫗",
+              "image": "assets/img/products/oil.jpg",
+              "action": {
+                "type": "product",
+                "ref": "fb-2"
+              }
+            },
+            {
+              "id": "fb-3",
+              "title": {
+                "bn": "ফার্মের ডিম ১২ পিস",
+                "en": "Farm Eggs 12pcs"
+              },
+              "subtitle": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "price": 150,
+              "old_price": 175,
+              "emoji": "🥚",
+              "image": "assets/img/products/dairy.jpg",
+              "action": {
+                "type": "product",
+                "ref": "fb-3"
+              }
+            },
+            {
+              "id": "fb-4",
+              "title": {
+                "bn": "তাজা দুধ ১ লিটার",
+                "en": "Fresh Milk 1L"
+              },
+              "subtitle": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "price": 95,
+              "emoji": "🥛",
+              "image": "assets/img/products/dairy.jpg",
+              "action": {
+                "type": "product",
+                "ref": "fb-4"
+              }
+            },
+            {
+              "id": "fb-5",
+              "title": {
+                "bn": "পেঁয়াজ ১ কেজি",
+                "en": "Onion 1kg"
+              },
+              "subtitle": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "price": 65,
+              "emoji": "🧅",
+              "image": "assets/img/products/vegetables.jpg",
+              "action": {
+                "type": "product",
+                "ref": "fb-5"
+              }
+            },
+            {
+              "id": "fb-6",
+              "title": {
+                "bn": "আলু ১ কেজি",
+                "en": "Potato 1kg"
+              },
+              "subtitle": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "price": 45,
+              "emoji": "🥔",
+              "image": "assets/img/products/vegetables.jpg",
+              "action": {
+                "type": "product",
+                "ref": "fb-6"
+              }
+            },
+            {
+              "id": "fb-8",
+              "title": {
+                "bn": "কাঁচা মরিচ ২৫০ গ্রাম",
+                "en": "Green Chilli 250g"
+              },
+              "subtitle": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "price": 40,
+              "emoji": "🌶️",
+              "image": "assets/img/products/vegetables.jpg",
+              "action": {
+                "type": "product",
+                "ref": "fb-8"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "module_stores",
+        "type": "store_list",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@groceryStoresTitle",
+          "subtitle": "@@groceryStoresSub",
+          "items": [
+            {
+              "id": "fresh-bazar",
+              "name": {
+                "bn": "ফ্রেশ বাজার",
+                "en": "Fresh Bazar"
+              },
+              "subtitle": {
+                "bn": "চাল · তেল · সবজি",
+                "en": "Rice · Oil · Vegetables"
+              },
+              "tone": "#083D2E",
+              "rating": 4.6,
+              "reviews": 730,
+              "eta_min": 20,
+              "eta_max": 30,
+              "fee": 30,
+              "emoji": "🥬",
+              "open": true,
+              "badge": {
+                "bn": "৳৮০০+ এ ৳৪০ সাশ্রয়",
+                "en": "Save ৳40 on ৳800+"
+              },
+              "image": "assets/img/stores/fresh-bazar.jpg",
+              "action": {
+                "type": "store",
+                "ref": "fresh-bazar"
+              }
+            },
+            {
+              "id": "daily-shop",
+              "name": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "subtitle": {
+                "bn": "নিত্যপ্রয়োজনীয় · স্ন্যাকস · হোম",
+                "en": "Essentials · Snacks · Home"
+              },
+              "tone": "#0B4F3C",
+              "rating": 4.4,
+              "reviews": 290,
+              "eta_min": 25,
+              "eta_max": 35,
+              "fee": 35,
+              "emoji": "🛒",
+              "open": true,
+              "badge": null,
+              "image": "assets/img/stores/daily-shop.jpg",
+              "action": {
+                "type": "store",
+                "ref": "daily-shop"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "module_more",
+        "type": "product_rail",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 24
+        },
+        "data": {
+          "title": "@@groceryMoreTitle",
+          "accent": "#15803D",
+          "items": [
+            {
+              "id": "ds-9",
+              "title": {
+                "bn": "ইনস্ট্যান্ট নুডলস ৮ পিস",
+                "en": "Instant Noodles 8pcs"
+              },
+              "subtitle": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "price": 160,
+              "old_price": 190,
+              "emoji": "🍜",
+              "image": "assets/img/products/snacks.jpg",
+              "action": {
+                "type": "product",
+                "ref": "ds-9"
+              }
+            },
+            {
+              "id": "ds-8",
+              "title": {
+                "bn": "টিস্যু বক্স",
+                "en": "Tissue Box"
+              },
+              "subtitle": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "price": 70,
+              "emoji": "🧻",
+              "action": {
+                "type": "product",
+                "ref": "ds-8"
+              }
+            },
+            {
+              "id": "ds-7",
+              "title": {
+                "bn": "শ্যাম্পু ৩৭৫ মিলি",
+                "en": "Shampoo 375ml"
+              },
+              "subtitle": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "price": 420,
+              "old_price": 495,
+              "emoji": "🧴",
+              "action": {
+                "type": "product",
+                "ref": "ds-7"
+              }
+            },
+            {
+              "id": "ds-6",
+              "title": {
+                "bn": "টুথপেস্ট ১০০ গ্রাম",
+                "en": "Toothpaste 100g"
+              },
+              "subtitle": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "price": 95,
+              "emoji": "🪥",
+              "action": {
+                "type": "product",
+                "ref": "ds-6"
+              }
+            },
+            {
+              "id": "ds-5",
+              "title": {
+                "bn": "ডিশওয়াশ লিকুইড ৫০০ মিলি",
+                "en": "Dishwashing Liquid 500ml"
+              },
+              "subtitle": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "price": 110,
+              "old_price": 130,
+              "emoji": "🧴",
+              "action": {
+                "type": "product",
+                "ref": "ds-5"
+              }
+            },
+            {
+              "id": "ds-4",
+              "title": {
+                "bn": "লন্ড্রি ডিটারজেন্ট",
+                "en": "Laundry Detergent"
+              },
+              "subtitle": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "price": 165,
+              "old_price": 195,
+              "emoji": "🧺",
+              "action": {
+                "type": "product",
+                "ref": "ds-4"
+              }
+            },
+            {
+              "id": "ds-3",
+              "title": {
+                "bn": "ক্রিম বিস্কুট",
+                "en": "Cream Biscuits"
+              },
+              "subtitle": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "price": 120,
+              "old_price": 140,
+              "emoji": "🍪",
+              "image": "assets/img/products/snacks.jpg",
+              "action": {
+                "type": "product",
+                "ref": "ds-3"
+              }
+            },
+            {
+              "id": "ds-2",
+              "title": {
+                "bn": "প্রিমিয়াম চা ৪০০ গ্রাম",
+                "en": "Premium Tea 400g"
+              },
+              "subtitle": {
+                "bn": "ডেইলি শপ",
+                "en": "Daily Shop"
+              },
+              "price": 240,
+              "old_price": 285,
+              "emoji": "🍵",
+              "image": "assets/img/products/staples.jpg",
+              "action": {
+                "type": "product",
+                "ref": "ds-2"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
