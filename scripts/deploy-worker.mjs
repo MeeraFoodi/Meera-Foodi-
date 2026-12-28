@@ -12,7 +12,9 @@
  *   SMSGATE_USERNAME, SMSGATE_PASSWORD, SMSGATE_BASE_URL, SMSGATE_DEVICE_ID, SMSGATE_SIM_NUMBER,
  *   RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO,
  *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, ORS_API_KEY,
- *   ALLOWED_ORIGINS, APP_SCHEME, TOKEN_SECRET
+ *   ALLOWED_ORIGINS, APP_SCHEME, TOKEN_SECRET,
+ *   ADMIN_HOST (private admin console host), ADMIN_ORIGIN, ADMIN_BOOTSTRAP_TOKEN (single-use first-run secret),
+ *   ADMIN_TRUST_TTL (default 259200 = 72 h), ADMIN_SESSION_TTL (default 43200 = 12 h)
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -102,14 +104,14 @@ if (!tokenSecret) {
 }
 
 /* 3. Upload worker module + bindings */
-// The Cloudflare module upload uses a single main module, so the deployed bundle is app.mjs
-// (which is also what src/worker.mjs re-exports for local `wrangler deploy`).
+// Multi-module Worker upload: worker.mjs (entry) imports app.mjs, which imports admin.mjs.
+const workerSrc = fs.readFileSync(path.join(WORKER_DIR, "src/worker.mjs"), "utf8");
 const appSrc = fs.readFileSync(path.join(WORKER_DIR, "src/app.mjs"), "utf8");
-const bundled = appSrc.replace(/export default \{ fetch: \(req, env\) => handleRequest\(req, env\) \};?\s*$/, "") +
-  "\nexport default { fetch: (req, env) => handleRequest(req, env) };\n";
+const adminSrc = fs.readFileSync(path.join(WORKER_DIR, "src/admin.mjs"), "utf8");
 
-const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY"];
-const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME"];
+const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN"];
+const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME",
+  "ADMIN_HOST", "ADMIN_ORIGIN", "ADMIN_TRUST_TTL", "ADMIN_SESSION_TTL", "ADMIN_RP_NAME", "ADMIN_MAX_FAILS", "ADMIN_FAIL_WINDOW"];
 
 const bindings = [{ type: "kv_namespace", name: "KV", namespace_id: kvId }];
 for (const k of SECRET_KEYS) {
@@ -128,7 +130,9 @@ const metadata = {
 
 const form = new FormData();
 form.append("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }), "metadata");
-form.append("worker.mjs", new Blob([bundled], { type: "application/javascript+module" }), "worker.mjs");
+form.append("worker.mjs", new Blob([workerSrc], { type: "application/javascript+module" }), "worker.mjs");
+form.append("app.mjs", new Blob([appSrc], { type: "application/javascript+module" }), "app.mjs");
+form.append("admin.mjs", new Blob([adminSrc], { type: "application/javascript+module" }), "admin.mjs");
 
 let up = await api("PUT", `/accounts/${ACCOUNT}/workers/scripts/${WORKER_NAME}`, form, true);
 if (!up.ok) {

@@ -74,7 +74,9 @@ var AUTH = {
   /* registration: customer picks SMS or email OTP, account is created only after the code is verified */
   signupMethod: "sms",
   draft: { name: "", phone: "", email: "", password: "" },
-  pending: null
+  pending: null,
+  /* forgot password: SMS OTP / email OTP / recovery code */
+  forgot: { method: "sms", target: "", phone: "", email: "", resendAt: 0, busy: false }
 };
 var AUTH_TIMER = null;
 
@@ -153,7 +155,7 @@ function viewLogin(params, query) {
         '<div class="success-badge">' + ic("check", "ic-lg") + '</div>' +
         '<div class="h1">' + MF.L("অ্যাকাউন্ট তৈরি হয়েছে!", "Your account is ready!") + '</div>' +
         '<p class="small muted mt-1" style="line-height:1.6">' + MF.L("স্বাগতম, <b>" + MF.esc(meNow ? meNow.name : "") + "</b>। আপনার ওয়ালেটে <b>৳১০০ স্বাগতম বোনাস</b> যোগ হয়েছে।", "Welcome, <b>" + MF.esc(meNow ? meNow.name : "") + "</b>. A <b>৳100 welcome bonus</b> has been added to your wallet.") + '</p>' +
-        '<div class="alert alert-warn mt-3" style="text-align:left"><span aria-hidden="true">' + ic("shield", "ic-sm") + '</span><div>' + MF.L("নিচের <b>রিকভারি কোড</b>টি এখনই কপি করে নিরাপদ জায়গায় রেখে দিন। পাসওয়ার্ড ভুলে গেলে এই কোড ছাড়া অ্যাকাউন্টে ঢোকা যাবে না, আর কোডটি পরে আর দেখানো হবে না।", "Copy and save the <b>recovery code</b> below right now. If you forget your password you will need this code, and it will not be shown again.") + '</div></div>' +
+        '<div class="alert alert-warn mt-3" style="text-align:left"><span aria-hidden="true">' + ic("shield", "ic-sm") + '</span><div>' + MF.L("নিচের <b>রিকভারি কোড</b>টি এখনই কপি করে নিরাপদ জায়গায় রেখে দিন — এটি পরে আর দেখানো হবে না। পাসওয়ার্ড ভুলে গেলে রিকভারি কোড, অথবা রেজিস্টার্ড মোবাইলে SMS OTP / ইমেইলে OTP দিয়েও রিসেট করা যাবে।", "Copy and save the <b>recovery code</b> below right now — it will not be shown again. If you forget your password you can reset it with this code, or with an SMS OTP on your registered mobile / an OTP sent to your email.") + '</div></div>' +
         '<div class="recovery-code" id="recoveryCode">' + MF.esc(AUTH.newCode) + '</div>' +
         '<button class="btn btn-outline btn-block" data-act="copy-recovery">' + ic("copy", "ic-sm") + MF.L("কোড কপি করুন", "Copy code") + '</button>' +
         '<button class="btn btn-primary btn-lg btn-block mt-2" data-act="auth-done">' + (hasEmail ? MF.L("ইমেইল যাচাই করুন", "Verify email") : MF.L("এগিয়ে যান", "Continue")) + ' ' + ic("right", "ic-sm") + '</button>' +
@@ -251,20 +253,67 @@ function viewLogin(params, query) {
         '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("check", "ic-sm") + MF.L("যাচাই করে অ্যাকাউন্ট খুলুন", "Verify & create account") + '</button>' +
       '</form>' +
       '<button class="text-btn btn-block center mt-2" data-act="signup-resend" data-resend-at="' + (sp.resendAt || 0) + '">' + MF.L("কোড পাননি? আবার পাঠান", "Didn't get it? Resend OTP") + '</button>';
-  } else {
-    // forgot password — recovery code route
-    panel += '<button class="text-btn" data-act="auth-mode" data-v="login" style="margin-bottom:6px">' + ic("back", "ic-xs") + MF.L("লগইনে ফিরুন", "Back to login") + '</button>' +
-      '<div class="h2" style="margin-bottom:4px">' + MF.L("পাসওয়ার্ড রিসেট করুন", "Reset your password") + '</div>' +
-      '<p class="small muted" style="margin-bottom:12px;line-height:1.6">' + MF.L("অ্যাকাউন্ট খোলার সময় পাওয়া ৮ অক্ষরের রিকভারি কোড ও মোবাইল নম্বর দিয়ে নতুন পাসওয়ার্ড সেট করুন।", "Set a new password with the 8-character recovery code you received when you signed up.") + '</p>' +
-      '<form class="form" data-form="auth" autocomplete="off" novalidate>' +
-        authPhoneField(AUTH.lastPhone) +
-        '<div class="field"><label for="af-code">' + MF.L("রিকভারি কোড", "Recovery code") + '</label><div class="input-wrap">' + ic("shield", "ic-sm") +
-          '<input class="input num" id="af-code" name="code" type="text" autocapitalize="characters" autocomplete="off" maxlength="14" placeholder="MF-XXXX-XXXX" style="padding-left:44px;text-transform:uppercase;letter-spacing:.06em"></div></div>' +
+  } else if (AUTH.mode === "forgot-otp") {
+    var fo = AUTH.forgot || {};
+    var foEmail = fo.method === "email";
+    var foTarget = fo.target || "";
+    panel =
+      '<button class="text-btn" data-act="forgot-back" style="margin-bottom:6px">' + ic("back", "ic-xs") + MF.L("নম্বর/ইমেইল বদলান", "Change number/email") + '</button>' +
+      '<div class="authx-icon">' + ic(foEmail ? "mail" : "phone", "ic-lg") + '</div>' +
+      '<div class="h2" style="margin-bottom:4px">' + MF.L("OTP দিয়ে যাচাই করুন", "Verify with OTP") + '</div>' +
+      '<p class="small muted" style="margin-bottom:12px;line-height:1.6">' + (foEmail
+        ? MF.L("<b>" + MF.esc(foTarget) + "</b>-এ ৬ সংখ্যার রিসেট কোড পাঠানো হয়েছে (Resend ইমেইল সার্ভিস)। কোডটি যাচাই হলে নতুন পাসওয়ার্ড দিতে পারবেন।", "A 6-digit reset code was sent to <b>" + MF.esc(foTarget) + "</b> via the Resend email service. Once verified you can set a new password.")
+        : MF.L("<b>" + MF.locDigits(foTarget) + "</b> নম্বরে ৬ সংখ্যার রিসেট কোড SMS-এ পাঠানো হয়েছে (SMS Gate)। কোডটি যাচাই হলে নতুন পাসওয়ার্ড দিতে পারবেন।", "A 6-digit reset code was sent by SMS to <b>" + MF.locDigits(foTarget) + "</b> via the SMS Gate gateway. Once verified you can set a new password.")) + '</p>' +
+      (fo.busy ? '<div class="authx-busy"><span class="spinner"></span> ' + MF.L("সার্ভারের সাথে কথা বলছে…", "Talking to the server…") + '</div>' : "") +
+      authInfoHTML() + authErrHTML() +
+      '<form class="form" data-form="forgot-otp" autocomplete="off" novalidate>' +
+        '<div class="otp-target">' + ic(foEmail ? "mail" : "phone", "ic-xs") + ' ' + MF.esc(foEmail ? foTarget : MF.locDigits(foTarget)) + ' <button type="button" class="link" data-act="forgot-back">' + MF.L("বদলান", "Change") + '</button></div>' +
+        otpField("code", "af-fcode") +
+        '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("check", "ic-sm") + MF.L("যাচাই করুন", "Verify") + '</button>' +
+      '</form>' +
+      '<button class="text-btn btn-block center mt-2" data-act="forgot-resend" data-resend-at="' + (fo.resendAt || 0) + '">' + MF.L("কোড পাননি? আবার পাঠান", "Didn't get it? Resend code") + '</button>';
+  } else if (AUTH.mode === "forgot-reset") {
+    panel =
+      '<div class="authx-icon">' + ic("lock", "ic-lg") + '</div>' +
+      '<div class="h2" style="margin-bottom:4px">' + MF.L("নতুন পাসওয়ার্ড দিন", "Set a new password") + '</div>' +
+      '<p class="small muted" style="margin-bottom:12px;line-height:1.6">' + MF.L("OTP যাচাই সম্পন্ন হয়েছে। এখন আপনার অ্যাকাউন্টের জন্য একটি নতুন পাসওয়ার্ড ঠিক করুন (কমপক্ষে ৬ অক্ষর)।", "OTP verification is complete. Now choose a new password for your account (at least 6 characters).") + '</p>' +
+      authErrHTML() +
+      '<form class="form" data-form="forgot-reset" autocomplete="off" novalidate>' +
         authPwField("password", MF.L("নতুন পাসওয়ার্ড", "New password"), MF.L("কমপক্ষে ৬ অক্ষর", "At least 6 characters"), "new-password") +
         authPwField("password2", MF.L("নতুন পাসওয়ার্ড আবার লিখুন", "Confirm new password"), MF.L("একই পাসওয়ার্ড আবার লিখুন", "Re-enter the same password"), "new-password") +
-        authErrHTML() +
         '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("check", "ic-sm") + MF.L("পাসওয়ার্ড পরিবর্তন করুন", "Change password") + '</button>' +
       '</form>';
+  } else {
+    // forgot password — choose SMS OTP, email OTP or the recovery code
+    var fg = AUTH.forgot || { method: "sms" };
+    var fMethod = fg.method === "email" ? "email" : (fg.method === "code" ? "code" : "sms");
+    panel += '<button class="text-btn" data-act="auth-mode" data-v="login" style="margin-bottom:6px">' + ic("back", "ic-xs") + MF.L("লগইনে ফিরুন", "Back to login") + '</button>' +
+      '<div class="h2" style="margin-bottom:4px">' + MF.L("পাসওয়ার্ড রিসেট করুন", "Reset your password") + '</div>' +
+      '<p class="small muted" style="margin-bottom:12px;line-height:1.6">' + MF.L("OTP দিয়ে রিসেট করলে আপনার রেজিস্টার্ড মোবাইল নম্বর বা ইমেইলে পাঠানো ৬ সংখ্যার কোড যাচাই হবে। চাইলে আগের ৮ অক্ষরের রিকভারি কোডও ব্যবহার করতে পারেন।", "With OTP reset, a 6-digit code sent to your registered mobile number or email is verified. You can still use your 8-character recovery code instead.") + '</p>' +
+      '<div class="pick-two" role="radiogroup" aria-label="' + MF.L("রিসেটের মাধ্যম", "Reset method") + '">' +
+        '<button type="button" class="pick-opt' + (fMethod === "sms" ? " on" : "") + '" role="radio" aria-checked="' + (fMethod === "sms") + '" data-act="forgot-method" data-v="sms">' + ic("phone", "ic-sm") + '<span><b>' + MF.L("মোবাইল SMS OTP", "Mobile SMS OTP") + '</b><small>' + MF.L("নম্বরে ৬ সংখ্যার কোড", "6-digit code by SMS") + '</small></span></button>' +
+        '<button type="button" class="pick-opt' + (fMethod === "email" ? " on" : "") + '" role="radio" aria-checked="' + (fMethod === "email") + '" data-act="forgot-method" data-v="email">' + ic("mail", "ic-sm") + '<span><b>' + MF.L("ইমেইল OTP", "Email OTP") + '</b><small>' + MF.L("ইমেইলে ৬ সংখ্যার কোড", "6-digit code by email") + '</small></span></button>' +
+        '<button type="button" class="pick-opt wide' + (fMethod === "code" ? " on" : "") + '" role="radio" aria-checked="' + (fMethod === "code") + '" data-act="forgot-method" data-v="code">' + ic("shield", "ic-sm") + '<span><b>' + MF.L("রিকভারি কোড", "Recovery code") + '</b><small>' + MF.L("অ্যাকাউন্ট খোলার সময় পাওয়া ৮ অক্ষরের কোড", "8-character code shown when you signed up") + '</small></span></button>' +
+      '</div>' +
+      (fg.busy ? '<div class="authx-busy" style="margin-top:12px"><span class="spinner"></span> ' + MF.L("সার্ভারের সাথে কথা বলছে…", "Talking to the server…") + '</div>' : "") +
+      authInfoHTML() + authErrHTML() +
+      (fMethod === "sms"
+        ? '<form class="form" data-form="forgot-send" autocomplete="off" novalidate>' + authPhoneField(fg.phone || AUTH.lastPhone) +
+          '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("shield", "ic-sm") + MF.L("SMS-এ OTP পাঠান", "Send OTP by SMS") + '</button>' +
+          '<div class="hint center">' + MF.L("OTP শুধু এই ডিভাইসে আগে রেজিস্টার্ড মোবাইল নম্বরেই পাঠানো যায়।", "OTP can only be sent to a mobile number registered on this device.") + '</div></form>'
+        : fMethod === "email"
+        ? '<form class="form" data-form="forgot-send" autocomplete="off" novalidate>' + authEmailField(fg.email || "", "af-femail", MF.L("রেজিস্টার্ড ইমেইল (Gmail)", "Registered email (Gmail)")) +
+          '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("mail", "ic-sm") + MF.L("ইমেইলে OTP পাঠান", "Send OTP by email") + '</button>' +
+          '<div class="hint center">' + MF.L("OTP শুধু এই ডিভাইসে আগে রেজিস্টার্ড ইমেইল ঠিকানাতেই পাঠানো যায়।", "OTP can only be sent to an email address registered on this device.") + '</div></form>'
+        : '<form class="form" data-form="auth" autocomplete="off" novalidate>' +
+          authPhoneField(AUTH.lastPhone || fg.phone || "") +
+          '<div class="field"><label for="af-code">' + MF.L("রিকভারি কোড", "Recovery code") + '</label><div class="input-wrap">' + ic("shield", "ic-sm") +
+            '<input class="input num" id="af-code" name="code" type="text" autocapitalize="characters" autocomplete="off" maxlength="14" placeholder="MF-XXXX-XXXX" style="padding-left:44px;text-transform:uppercase;letter-spacing:.06em"></div></div>' +
+          authPwField("password", MF.L("নতুন পাসওয়ার্ড", "New password"), MF.L("কমপক্ষে ৬ অক্ষর", "At least 6 characters"), "new-password") +
+          authPwField("password2", MF.L("নতুন পাসওয়ার্ড আবার লিখুন", "Confirm new password"), MF.L("একই পাসওয়ার্ড আবার লিখুন", "Re-enter the same password"), "new-password") +
+          '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("check", "ic-sm") + MF.L("পাসওয়ার্ড পরিবর্তন করুন", "Change password") + '</button>' +
+          '<div class="hint center">' + MF.L("রিকভারি কোড অ্যাকাউন্ট খোলার সময় একবার দেখানো হয় — নিরাপদে রাখুন।", "The recovery code is shown once when you create your account — keep it safe.") + '</div>' +
+        '</form>');
   }
 
   var html = '<div class="auth authx">' + authHeroHTML() +
@@ -279,6 +328,11 @@ function viewLogin(params, query) {
 window.__meeraAuthBack = function () {
   if (AUTH.mode === "email") { skipEmailStep(); return true; }
   if (AUTH.mode === "signup-otp") { backToSignup(); return true; }
+  if (AUTH.mode === "forgot-otp" || AUTH.mode === "forgot-reset") {
+    AUTH.mode = "forgot"; AUTH.err = ""; AUTH.info = "";
+    AUTH.forgot.target = ""; AUTH.forgot.busy = false; AUTH.forgot.resendAt = 0;
+    window.__meeraRender(); return true;
+  }
   if (AUTH.mode === "otp" || AUTH.mode === "forgot" || AUTH.mode === "signup") { AUTH.mode = "login"; AUTH.err = ""; AUTH.info = ""; window.__meeraRender(); return true; }
   if (AUTH.mode === "login" && AUTH.otp && AUTH.otp.sent) { AUTH.otp.sent = false; AUTH.err = ""; window.__meeraRender(); return true; }
   return false;
@@ -291,6 +345,7 @@ ACTS["auth-mode"] = function (el) {
   AUTH.mode = nextMode;
   AUTH.err = ""; AUTH.info = "";
   if (AUTH.mode === "otp") { AUTH.otp = { sent: false, phone: AUTH.lastPhone || "", resendAt: 0, busy: false }; }
+  if (AUTH.mode === "forgot") { AUTH.forgot.target = ""; AUTH.forgot.busy = false; AUTH.forgot.resendAt = 0; }
   window.__meeraRender();
 };
 function captureSignupDraft() {
@@ -630,6 +685,97 @@ FORMS["auth"] = function (form) {
     window.__meeraRender();
     return;
   }
+};
+
+/* ---------------- forgot password: SMS OTP / email OTP / recovery code ---------------- */
+ACTS["forgot-method"] = function (el) {
+  var v = el.getAttribute("data-v");
+  AUTH.forgot.method = v === "email" ? "email" : (v === "code" ? "code" : "sms");
+  AUTH.err = ""; AUTH.info = "";
+  window.__meeraRender();
+};
+ACTS["forgot-back"] = function () {
+  AUTH.mode = "forgot"; AUTH.err = ""; AUTH.info = "";
+  AUTH.forgot.target = ""; AUTH.forgot.busy = false; AUTH.forgot.resendAt = 0;
+  window.__meeraRender();
+};
+ACTS["forgot-resend"] = function (el) {
+  if (el.getAttribute("data-wait") === "1") return;
+  if (AUTH.forgot.busy) return;
+  requestForgotOtp(AUTH.forgot.method, AUTH.forgot.target, true);
+};
+function requestForgotOtp(method, rawTarget, isResend) {
+  var fo = AUTH.forgot;
+  var isEmail = method === "email";
+  fo.method = isEmail ? "email" : "sms";
+  var raw = String(rawTarget || "");
+  var target = isEmail ? raw.trim().toLowerCase() : MF.normalizePhone(raw);
+  if (isEmail) fo.email = raw; else fo.phone = raw;
+  if (isEmail && !MF.validEmail(target)) { AUTH.err = MFAuth.msg("invalid_email"); window.__meeraRender(); return; }
+  if (!isEmail && !MF.validPhone(target)) { AUTH.err = MFAuth.msg("invalid_phone"); window.__meeraRender(); return; }
+  /* accounts are stored on this device only — reset works only for an account already registered here */
+  var localUser = isEmail ? MF.findUserByEmail(target) : MF.state.users[target];
+  if (!localUser) {
+    AUTH.err = isEmail
+      ? MF.L("এই ইমেইলে এই ডিভাইসে কোনো রেজিস্টার্ড অ্যাকাউন্ট পাওয়া যায়নি।", "No registered account with this email was found on this device.")
+      : MF.L("এই নম্বরে এই ডিভাইসে কোনো রেজিস্টার্ড অ্যাকাউন্ট পাওয়া যায়নি। আগে রেজিস্টার করুন।", "No registered account with this number was found on this device. Please register first.");
+    window.__meeraRender(); return;
+  }
+  if (!localUser.phone || !MF.validPhone(localUser.phone)) {
+    AUTH.err = MF.L("এই অ্যাকাউন্টটি Google দিয়ে খোলা — Google দিয়ে লগইন করুন।", "This account was created with Google — please log in with Google.");
+    window.__meeraRender(); return;
+  }
+  AUTH.err = ""; AUTH.info = ""; fo.busy = true; fo.target = target;
+  window.__meeraRender();
+  MFAuth.config(true).then(function (cfg) {
+    if (cfg && cfg.offline) { fo.busy = false; AUTH.err = MFAuth.msg("network"); window.__meeraRender(); return; }
+    if (!cfg.capabilities || !cfg.capabilities[isEmail ? "email" : "sms"]) { fo.busy = false; AUTH.err = MFAuth.msg(isEmail ? "email_not_configured" : "sms_not_configured"); window.__meeraRender(); return; }
+    var call = isEmail ? MFAuth.sendEmail(target, "reset") : MFAuth.sendOtp(target, "reset");
+    return call.then(function (r) {
+      fo.busy = false;
+      if (!r.ok) { AUTH.err = MFAuth.msg(errKeyFor(r)); window.__meeraRender(); return; }
+      fo.resendAt = Date.now() + ((r.resendIn || 60) * 1000);
+      AUTH.mode = "forgot-otp";
+      var mins = Math.round((r.expiresIn || (isEmail ? 600 : 300)) / 60);
+      AUTH.info = MF.L("রিসেট কোড পাঠানো হয়েছে " + (isEmail ? MF.esc(target) + "-এ" : MF.locDigits(target) + " নম্বরে") + " · " + MF.locDigits(mins) + " মিনিট বৈধ" + (isResend ? " (আবার পাঠানো হয়েছে)" : ""),
+        "Reset code sent to " + (isEmail ? target : MF.locDigits(target)) + " · valid for " + MF.locDigits(mins) + " minutes" + (isResend ? " (resent)" : ""));
+      window.__meeraRender();
+    });
+  });
+}
+FORMS["forgot-send"] = function (form) {
+  var q = function (n) { var el = form.querySelector('[name="' + n + '"]'); return el ? el.value : ""; };
+  var method = AUTH.forgot.method === "email" ? "email" : "sms";
+  requestForgotOtp(method, method === "email" ? q("email") : q("phone"), false);
+};
+FORMS["forgot-otp"] = function (form) {
+  var fo = AUTH.forgot;
+  var el = form.querySelector('[name="code"]');
+  var code = String(el ? el.value : "").replace(/\D/g, "");
+  if (!/^\d{6}$/.test(code)) { AUTH.err = MFAuth.msg("code_invalid"); window.__meeraRender(); return; }
+  var isEmail = fo.method === "email";
+  AUTH.err = ""; AUTH.info = ""; fo.busy = true; window.__meeraRender();
+  var call = isEmail ? MFAuth.verifyEmail(fo.target, code) : MFAuth.verifyOtp(fo.target, code);
+  call.then(function (r) {
+    fo.busy = false;
+    if (!r.ok) { AUTH.err = MFAuth.msg(errKeyFor(r)); window.__meeraRender(); return; }
+    AUTH.mode = "forgot-reset"; AUTH.err = ""; AUTH.info = "";
+    window.__meeraRender();
+  });
+};
+FORMS["forgot-reset"] = function (form) {
+  var fo = AUTH.forgot;
+  var q = function (n) { var el = form.querySelector('[name="' + n + '"]'); return el ? el.value : ""; };
+  var pw = q("password");
+  if (pw !== q("password2")) { AUTH.err = MF.L("দুইবার লেখা নতুন পাসওয়ার্ড মিলছে না।", "The two new passwords do not match."); window.__meeraRender(); return; }
+  var r = MF.resetPasswordByVerified(fo.target, pw);
+  if (r.err) { AUTH.err = r.err; window.__meeraRender(); return; }
+  AUTH.forgot = { method: fo.method === "email" ? "email" : "sms", target: "", phone: fo.phone || "", email: fo.email || "", resendAt: 0, busy: false };
+  if (fo.method === "sms" || r.phone) AUTH.lastPhone = r.phone || fo.target;
+  AUTH.mode = "login"; AUTH.err = ""; AUTH.info = "";
+  MF.haptic(18);
+  MF.toast(MF.L("পাসওয়ার্ড পরিবর্তন হয়েছে — নতুন পাসওয়ার্ড দিয়ে লগইন করুন", "Password changed — log in with your new password"), "ok");
+  window.__meeraRender();
 };
 
 /* ------------- verification screens for signed-in customers ------------ */

@@ -152,8 +152,8 @@ var FAQS = [
     "হোম থেকে রাইড বেছে পিকআপ ও গন্তব্য ঠিক করে বাইক, সিএনজি বা কার নির্বাচন করুন; ভাড়া দেখে বুক করুন। পার্সেলের জন্য প্রেরক-প্রাপকের তথ্য ও পার্সেলের ধরন দিন, ভাড়া দেখে নিশ্চিত করুন। পেমেন্ট নগদ বা Meera Wallet দিয়ে করা যায়।",
     "Open Ride from Home, choose pickup and destination, select bike, CNG or car and book after seeing the fare. For parcels, add sender and receiver details, pick a parcel type and confirm after seeing the fare. Pay with cash or Meera Wallet."],
   ["পাসওয়ার্ড ভুলে গেলে?", "Forgot your password?",
-    "লগইন পেজের “পাসওয়ার্ড ভুলে গেছেন?” থেকে মোবাইল নম্বর, রিকভারি কোড ও নতুন পাসওয়ার্ড দিয়ে রিসেট করুন। রিকভারি কোড অ্যাকাউন্ট খোলার সময় একবার দেখানো হয় — নিরাপদে রাখুন।",
-    "Use Forgot password on the login page with your mobile number, recovery code and a new password. The recovery code is shown once when you create your account — keep it safe."],
+    "লগইন পেজের “পাসওয়ার্ড ভুলে গেছেন?” থেকে রেজিস্টার্ড মোবাইল নম্বরে SMS OTP অথবা ইমেইলে OTP যাচাই করে নতুন পাসওয়ার্ড সেট করুন। চাইলে অ্যাকাউন্ট খোলার সময় পাওয়া ৮ অক্ষরের রিকভারি কোডও ব্যবহার করা যায়। OTP শুধু এই ডিভাইসে থাকা অ্যাকাউন্টের জন্য কাজ করে।",
+    "Use Forgot password on the login page to verify a 6-digit OTP sent by SMS to your registered mobile number or by email, then set a new password. You can still use the 8-character recovery code shown when you created your account. OTP reset works for accounts stored on this device."],
   ["দোকানদার বা রাইডার হতে চাই?", "How do I become a merchant or rider?",
     "প্রোফাইল → সেটিংস → পার্টনার অংশ থেকে দোকানদার বা রাইডার আবেদন জমা দিন। আবেদনের অবস্থা সেখানেই দেখতে পাবেন; অনুমোদনের পর ওয়েবসাইটের পার্টনার পোর্টাল ব্যবহার করা যাবে।",
     "Go to Profile → Settings → Become a partner and submit a merchant or rider application. You can track its status there; after approval you can use the partner portals on our website."],
@@ -190,7 +190,7 @@ function viewAbout() {
   var html = subbarHTML(MF.L("আমাদের সম্পর্কে", "About us"), { back: "profile" }) +
     '<div class="pad" style="display:flex;flex-direction:column;gap:14px;padding-top:8px">' +
       '<div class="center"><div class="about-logo"><img src="brand/logo-full.png" alt="Meera Foodi"></div>' +
-        '<div class="h1">Meera Foodi</div><div class="tiny muted" style="font-family:var(--font-d);letter-spacing:.08em;margin-top:2px">SUPER APP · v1.3.1</div>' +
+        '<div class="h1">Meera Foodi</div><div class="tiny muted" style="font-family:var(--font-d);letter-spacing:.08em;margin-top:2px">SUPER APP · v1.3.2</div>' +
         '<p class="small muted mt-2" style="line-height:1.7;max-width:330px;margin-left:auto;margin-right:auto">' + MF.L("Meera Foodi একটি বাংলাদেশি সুপার অ্যাপ — খাবার, মুদি, শপিং, ঔষধ, রাইড, পার্সেল আর কাস্টম অর্ডার সব এক জায়গায়। সহজ ভাষা, স্বচ্ছ দাম আর নির্ভরযোগ্য সেবা আমাদের লক্ষ্য।", "Meera Foodi is a Bangladeshi super app bringing food, grocery, shopping, medicine, rides, parcels and custom requests together. Simple language, transparent prices and dependable service are our goal.") + '</p></div>' +
       '<div class="card card-pad"><div class="h3" style="margin-bottom:10px">' + MF.L("এক অ্যাপে যা যা পাবেন", "Everything in one app") + '</div>' +
         items.map(function (it) { return '<div class="txn-row" style="align-items:flex-start"><span class="party-ic">' + it[0] + '</span><div class="grow"><div class="txn-title">' + MF.esc(it[1]) + '</div><div class="txn-sub" style="line-height:1.55">' + MF.esc(it[2]) + '</div></div></div>'; }).join("") + '</div>' +

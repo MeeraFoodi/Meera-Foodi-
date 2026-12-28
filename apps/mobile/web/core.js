@@ -376,6 +376,28 @@
     save();
     return { ok: true };
   }
+  function findUserKey(u) { for (var k in state.users) if (state.users[k] === u) return k; return null; }
+  function findUserByEmail(email) {
+    email = String(email || "").trim().toLowerCase();
+    if (!email) return null;
+    for (var k in state.users) { var u = state.users[k]; if (u && u.email && String(u.email).toLowerCase() === email) return u; }
+    return null;
+  }
+  /* Sets a new password after the server verified an SMS/email reset OTP for this phone/email. */
+  function resetPasswordByVerified(identifier, pw) {
+    pw = String(pw || "");
+    var id = String(identifier || "").trim(), u = null, key = null, byEmail = id.indexOf("@") > 0;
+    if (byEmail) { u = findUserByEmail(id); key = u ? findUserKey(u) : null; }
+    else if (validPhone(id)) { key = normalizePhone(id); u = state.users[key] || null; }
+    if (!u) return { err: L("এই তথ্যে এই ডিভাইসে কোনো রেজিস্টার্ড অ্যাকাউন্ট পাওয়া যায়নি।", "No registered account was found on this device for this information.") };
+    if (!u.phone || !validPhone(u.phone)) return { err: L("এই অ্যাকাউন্টটি Google দিয়ে খোলা — Google দিয়ে লগইন করুন।", "This account was created with Google — please log in with Google.") };
+    if (pw.length < 6) return { err: L("নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।", "New password must be at least 6 characters.") };
+    u.salt = randomHex(16); u.hash = hashPass(u.salt, pw);
+    if (byEmail) u.emailVerified = true;
+    if (state.lock && state.lock.phone === u.phone) state.lock = { phone: null, tries: 0, until: 0 };
+    save();
+    return { ok: true, key: key, phone: u.phone };
+  }
   function changePassword(cur, next) {
     var u = me(); if (!u) return { err: "auth" };
     if (u.hash !== hashPass(u.salt, cur)) return { err: L("বর্তমান পাসওয়ার্ড সঠিক নয়।", "Current password is incorrect.") };
@@ -928,7 +950,7 @@
   window.MF = {
     D: D, state: state, save: save, L: L, isEn: isEn, num: num, money: money, pct: pct, esc: esc, locDigits: locDigits, fmtWhen: fmtWhen, fmtDuration: fmtDuration, clockStr: clockStr, pick: pick, itemName: itemName,
     sha256: sha256, haptic: haptic, toast: toast, openSheet: openSheet, closeSheet: closeSheet, sheetOpen: function () { return SHEET.open; }, dialog: dialog, closeDialog: closeDialog, dialogOpen: function () { return DIALOG.open; }, dialogOk: function () { var f = DIALOG.onOk; DIALOG.open = false; DIALOG.onOk = null; var layer = document.getElementById("layer"); if (layer && !SHEET.open) layer.innerHTML = ""; if (f) f(); },
-    me: me, isLoggedIn: isLoggedIn, normalizePhone: normalizePhone, validPhone: validPhone, validEmail: validEmail, signup: signup, login: login, loginByPhone: loginByPhone, googleAccount: googleAccount, markEmailVerified: markEmailVerified, markPhoneVerified: markPhoneVerified, pendingEmailVerification: pendingEmailVerification, setOnboarded: setOnboarded, resetPassword: resetPassword, changePassword: changePassword, logout: logout, deleteAccount: deleteAccount, lockRemaining: lockRemaining,
+    me: me, isLoggedIn: isLoggedIn, normalizePhone: normalizePhone, validPhone: validPhone, validEmail: validEmail, signup: signup, login: login, loginByPhone: loginByPhone, googleAccount: googleAccount, markEmailVerified: markEmailVerified, markPhoneVerified: markPhoneVerified, pendingEmailVerification: pendingEmailVerification, setOnboarded: setOnboarded, resetPassword: resetPassword, resetPasswordByVerified: resetPasswordByVerified, findUserByEmail: findUserByEmail, changePassword: changePassword, logout: logout, deleteAccount: deleteAccount, lockRemaining: lockRemaining,
     storeById: storeById, prodById: prodById, areaById: areaById, areaName: areaName, offerByCode: offerByCode, productsOf: productsOf, catName: catName, unitPrice: unitPrice, variantText: variantText,
     cartStore: cartStore, cartLines: cartLines, cartCount: cartCount, cartSubtotal: cartSubtotal, addToCart: addToCart, setQty: setQty, removeLine: removeLine, clearCart: clearCart, lineQty: lineQty,
     calcBill: calcBill, applyCoupon: applyCoupon, removeCoupon: removeCoupon,

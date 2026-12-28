@@ -1161,6 +1161,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .pick-opt.on { border-color: var(--red); background: var(--red-soft); }
 .pick-opt.on .ic { color: var(--red); }
 .pick-opt:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.pick-opt.wide { grid-column: 1 / -1; }
 .otp-target { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; color: var(--ink); background: var(--green-soft); border-radius: 14px; padding: 10px 12px; }
 .otp-target .link { margin-left: auto; background: none; padding: 4px 2px; }
 .otp-input { letter-spacing: 0.32em; font-family: var(--font-d); font-weight: 700; font-size: 18px; }

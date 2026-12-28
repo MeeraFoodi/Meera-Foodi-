@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 /**
- * Deploy the static Next.js export (apps/web/out) to Cloudflare Pages
+ * Deploy a static directory (by default the Next.js export apps/web/out) to Cloudflare Pages
  * using the Cloudflare REST API directly (no Wrangler CLI required —
  * Wrangler does not run on Android/arm64).
  *
  * Usage:
  *   node scripts/deploy-pages.mjs [--skip-build] [--no-domains] [--project=meera-foodi]
+ *   node scripts/deploy-pages.mjs --dir=apps/console/public --project=<private-project> --domains=<private-host> --skip-build
+ *
+ *   --dir=<path>       static directory to upload (default apps/web/out; build is skipped for any other dir)
+ *   --domains=a,b      custom hostnames to attach (default PAGE_DOMAIN + www.PAGE_DOMAIN)
+ *   --project=<name>   Pages project (default PAGES_PROJECT or meera-foodi)
  *
  * Reads credentials from (in order):
  *   1. existing process.env (CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID)
@@ -24,7 +29,6 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
-const OUT_DIR = path.join(ROOT, "apps", "web", "out");
 const API = "https://api.cloudflare.com/client/v4";
 
 const args = process.argv.slice(2);
@@ -52,6 +56,8 @@ function loadEnvFile(file) {
   }
 }
 loadEnvFile(process.env.CLOUDFLARE_ENV_FILE || path.join(homedir(), ".config", "opencode", "secrets", "cloudflare.env"));
+// Worker local env (gitignored) may hold ADMIN_HOST / PAGES_CONSOLE_PROJECT for the private console deploy.
+loadEnvFile(path.join(ROOT, "services", "cloudflare-worker", ".env"));
 
 const TOKEN = process.env.CLOUDFLARE_API_TOKEN;
 const ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID;
@@ -60,7 +66,13 @@ const PROJECT = opt("project", process.env.PAGES_PROJECT || "meera-foodi");
 const PRODUCTION_BRANCH = process.env.PAGES_BRANCH || "main";
 const ROOT_DOMAIN = process.env.PAGE_DOMAIN || process.env.CLOUDFLARE_ZONE_NAME || "meerafoodi.xyz";
 const WWW_DOMAIN = process.env.PAGE_DOMAIN_WWW || `www.${ROOT_DOMAIN}`;
-const DOMAINS = [...new Set([ROOT_DOMAIN, WWW_DOMAIN])];
+const DIR_OPT = opt("dir", "");
+const OUT_DIR = DIR_OPT ? path.resolve(ROOT, DIR_OPT) : path.join(ROOT, "apps", "web", "out");
+const IS_DEFAULT_DIR = OUT_DIR === path.join(ROOT, "apps", "web", "out");
+const DOMAINS_OPT = opt("domains", "");
+const DOMAINS = DOMAINS_OPT
+  ? [...new Set(DOMAINS_OPT.split(",").map((d) => d.trim()).filter(Boolean))]
+  : [...new Set([ROOT_DOMAIN, WWW_DOMAIN])];
 
 if (!TOKEN || !ACCOUNT_ID) {
   console.error("Missing CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID.");
@@ -162,12 +174,12 @@ function gitInfo() {
 }
 
 // ---------- 1. build ----------
-if (!flag("skip-build")) {
+if (IS_DEFAULT_DIR && !flag("skip-build")) {
   log("▶ Building web app (next build --webpack)…");
   execSync("pnpm build:web", { cwd: ROOT, stdio: "inherit" });
 }
 if (!existsSync(path.join(OUT_DIR, "index.html"))) {
-  console.error(`Build output not found at ${OUT_DIR}. Run pnpm build:web first.`);
+  console.error(`Static output not found at ${OUT_DIR}.${IS_DEFAULT_DIR ? " Run pnpm build:web first." : ""}`);
   process.exit(1);
 }
 

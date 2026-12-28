@@ -14,6 +14,8 @@
  * Data (OTP challenges, OAuth state, Google tickets) lives in the KV namespace bound as `KV`.
  */
 
+import { handleAdminRoute, adminOrigin } from "./admin.mjs";
+
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
 const DEFAULTS = {
@@ -225,8 +227,11 @@ async function orsRoute(fetchImpl, env, profile, from, to) {
 /* ------------------------------- CORS ---------------------------------- */
 function corsOrigin(req, env) {
   const origin = req.headers.get("Origin") || "";
+  if (!origin) return "";
+  const adminO = adminOrigin(env);
+  if (adminO && origin === adminO) return origin;
   const allowed = cfg(env, "ALLOWED_ORIGINS").split(",").map(s => s.trim()).filter(Boolean);
-  if (origin && allowed.includes(origin)) return origin;
+  if (allowed.includes(origin)) return origin;
   return "";
 }
 function withCors(res, req, env) {
@@ -237,7 +242,7 @@ function withCors(res, req, env) {
     h.set("Vary", "Origin");
   }
   h.set("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  h.set("Access-Control-Allow-Headers", "Content-Type");
+  h.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
   h.set("Access-Control-Max-Age", "86400");
   return new Response(res.body, { status: res.status, headers: h });
 }
@@ -582,6 +587,13 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
 }
 
 async function route(req, env, fetchImpl, url, p, method) {
+  if (p.startsWith("/v1/admin/")) {
+    try {
+      return (await handleAdminRoute(req, env, p, method)) || json({ ok: false, error: "not_found" }, 404);
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
   if (method === "GET" && (p === "/" || p === "/v1" || p === "/v1/health")) {
     return json({ ok: true, service: "meera-foodi-api", version: "1.0.0", time: new Date().toISOString(), capabilities: capabilities(env) });
   }
