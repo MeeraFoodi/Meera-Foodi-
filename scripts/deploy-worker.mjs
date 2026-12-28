@@ -11,7 +11,7 @@
  * Optional env (or services/cloudflare-worker/.env, gitignored):
  *   SMSGATE_USERNAME, SMSGATE_PASSWORD, SMSGATE_BASE_URL, SMSGATE_DEVICE_ID, SMSGATE_SIM_NUMBER,
  *   RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO,
- *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI,
+ *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, GOOGLE_MAPS_API_KEY,
  *   ALLOWED_ORIGINS, APP_SCHEME, TOKEN_SECRET
  */
 import fs from "node:fs";
@@ -109,7 +109,7 @@ const bundled = appSrc.replace(/export default \{ fetch: \(req, env\) => handleR
   "\nexport default { fetch: (req, env) => handleRequest(req, env) };\n";
 
 const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO"];
-const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME"];
+const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "GOOGLE_MAPS_API_KEY", "ALLOWED_ORIGINS", "APP_SCHEME"];
 
 const bindings = [{ type: "kv_namespace", name: "KV", namespace_id: kvId }];
 for (const k of SECRET_KEYS) {

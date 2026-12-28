@@ -52,7 +52,7 @@ cp services/cloudflare-worker/.env.example services/cloudflare-worker/.env   # f
 node scripts/deploy-worker.mjs                                 # deploy to api.meerafoodi.xyz
 ```
 
-**Honest status:** the Worker is deployed and reachable. **Resend email verification is enabled** (`email:true`, sender `Meera Foodi <no-reply@meerafoodi.xyz>`; test send to `delivered@resend.dev` accepted, wrong code rejected as `code_invalid`). SMSGate and Google OAuth secrets are not configured yet, so `/v1/config` returns `{sms:false,email:true,google:false}` and the app tells the user that those specific services are not enabled yet. The in-app login/registration (phone + password, optional email) works fully offline on-device; bKash/Nagad/Card payments remain disabled (“শীঘ্রই আসছে”).
+**Honest status:** the Worker is deployed and reachable. **Resend email verification is enabled** (`email:true`, sender `Meera Foodi <no-reply@meerafoodi.xyz>`; test sends accepted, wrong code rejected as `code_invalid`). **SMSGate is configured** (`sms:true`, Cloud device active, SIM 2 chosen, GSM-7 English OTP text); one test SMS was Delivered, but OTP sends fail on the phone modem with `RESULT_RIL_MODEM_ERR`, so real OTP delivery is not verified yet. **Google Sign-In** (`google:false`) and the optional **Google Maps Static API** background (`maps.enabled=false`) are not configured yet; the app shows the honest "not enabled yet" message for Google Sign-In and uses its bundled OpenStreetMap mosaic for maps. The in-app login/registration (phone + password, optional email) works fully offline on-device; bKash/Nagad/Card payments remain disabled (“শীঘ্রই আসছে”).
 
 ## Status
 

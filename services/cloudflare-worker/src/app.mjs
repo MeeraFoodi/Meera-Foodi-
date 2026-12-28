@@ -362,7 +362,9 @@ async function sendChallenge(env, fetchImpl, kind, target, purpose) {
   };
   let sent;
   if (isSms) {
-    const text = "Meera Foodi: আপনার যাচাইকরণ কোড " + code + "। " + Math.max(1, Math.round(ttl / 60)) + " মিনিটে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।";
+    // GSM-7 (ASCII) only: some Android modems fail Unicode/Bangla SMS with RESULT_RIL_MODEM_ERR.
+    const what = purpose === "reset" ? "password reset" : "verification";
+    const text = "Meera Foodi: Your " + what + " code is " + code + ". Valid for " + Math.max(1, Math.round(ttl / 60)) + " minutes. Do not share it with anyone.";
     sent = await sendSms(env, fetchImpl, target, text);
   } else {
     sent = await sendEmail(env, fetchImpl, target, code, purpose);
@@ -483,10 +485,12 @@ async function route(req, env, fetchImpl, url, p, method) {
   }
   if (method === "GET" && p === "/v1/config") {
     const caps = capabilities(env);
+    const mapsKey = env.GOOGLE_MAPS_API_KEY || "";
     return json({
       ok: true, apiVersion: "1", capabilities: caps,
       google: { enabled: caps.google, startUrl: caps.google ? "/v1/auth/google/start" : null },
-      sms: { enabled: caps.sms }, email: { enabled: caps.email, from: caps.email ? cfg(env, "EMAIL_FROM") : null }
+      sms: { enabled: caps.sms }, email: { enabled: caps.email, from: caps.email ? cfg(env, "EMAIL_FROM") : null },
+      maps: { enabled: !!mapsKey, key: mapsKey || null }
     });
   }
 

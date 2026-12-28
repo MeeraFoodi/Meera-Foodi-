@@ -57,9 +57,47 @@ var MEDIA = (function () {
     { img: "img/onboarding/3.jpg", title: ["নিরাপদ লগইন ও ওয়ালেট", "Secure login & wallet"], text: ["মোবাইল বা Google দিয়ে সাইন-ইন করুন, ওয়ালেটে ক্যাশব্যাক জমিয়ে রাখুন।", "Sign in with mobile or Google and collect cashback in your wallet."] },
     { img: "img/onboarding/4.jpg", title: ["হাজারো পণ্য, এক ট্যাপ দূরে", "Thousands of picks, one tap away"], text: ["বাছাই করা দোকান, তাজা বাজার আর প্রতিদিনের অফার — সব আপনার এলাকায়।", "Curated stores, fresh bazar and daily offers — all in your area."] }
   ];
-  /* OpenStreetMap Dhaka mosaic: lat/lon bounds of the 900x760 image. */
-  var MAP = { img: "img/map/dhaka.jpg", w: 900, h: 900, latTop: 23.889134, latBottom: 23.700493, lonLeft: 90.295944, lonRight: 90.50211 };
+  /* OpenStreetMap Dhaka mosaic: lat/lon bounds of the 900x900 image (offline fallback). */
+  var MAP_OSM = { img: "img/map/dhaka.jpg", w: 900, h: 900, latTop: 23.889134, latBottom: 23.700493, lonLeft: 90.295944, lonRight: 90.50211 };
+  var MAP = { img: MAP_OSM.img, w: MAP_OSM.w, h: MAP_OSM.h, latTop: MAP_OSM.latTop, latBottom: MAP_OSM.latBottom, lonLeft: MAP_OSM.lonLeft, lonRight: MAP_OSM.lonRight };
   var DEFAULT_LL = { lat: 23.7461, lng: 90.3742 }; // Dhanmondi
+
+  /* Google Maps Static API base layer (when the Worker config supplies GOOGLE_MAPS_API_KEY).
+   * Fixed 640x640 logical (scale=2 -> 1280px) view at zoom 12 centred on Dhaka; MAP bounds are
+   * recomputed for that exact window so our SVG route, pins and rider line up with the tiles. */
+  var GMAP = { centerLat: 23.7948, centerLng: 90.3990, zoom: 12, size: 640 };
+  var googleKey = "";
+  function gLatToY(lat, world) {
+    var r = lat * Math.PI / 180;
+    return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * world;
+  }
+  function gYToLat(y, world) {
+    var n = Math.PI - 2 * Math.PI * y / world;
+    return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+  }
+  function setGoogleMaps(key) {
+    key = String(key || "").trim();
+    if (key === googleKey) return false;
+    googleKey = key;
+    if (key) {
+      var world = 256 * Math.pow(2, GMAP.zoom);
+      var span = 360 * GMAP.size / world;
+      var cy = gLatToY(GMAP.centerLat, world);
+      MAP.lonLeft = GMAP.centerLng - span / 2;
+      MAP.lonRight = GMAP.centerLng + span / 2;
+      MAP.latTop = gYToLat(cy - GMAP.size / 2, world);
+      MAP.latBottom = gYToLat(cy + GMAP.size / 2, world);
+    } else {
+      MAP.latTop = MAP_OSM.latTop; MAP.latBottom = MAP_OSM.latBottom;
+      MAP.lonLeft = MAP_OSM.lonLeft; MAP.lonRight = MAP_OSM.lonRight;
+    }
+    return true;
+  }
+  function googleMapUrl(lang) {
+    return "https://maps.googleapis.com/maps/api/staticmap?center=" + GMAP.centerLat + "," + GMAP.centerLng +
+      "&zoom=" + GMAP.zoom + "&size=" + GMAP.size + "x" + GMAP.size + "&scale=2&maptype=roadmap&region=BD&language=" +
+      (lang === "en" ? "en" : "bn") + "&key=" + encodeURIComponent(googleKey);
+  }
 
   function storeCover(id) { return STORE_IMG[id] || "img/stores/meera-kitchen.jpg"; }
   function svcImg(id) { return SERVICE_IMG[id] || "img/banners/food.jpg"; }
@@ -149,8 +187,14 @@ var MEDIA = (function () {
     var labelFrom = window.MF ? MF.L("পিকআপ", "Pickup") : "Pickup";
     var labelTo = window.MF ? MF.L("গন্তব্য", "Drop") : "Drop";
     if (opts.kind === "order") { labelFrom = window.MF ? MF.L("দোকান", "Store") : "Store"; labelTo = window.MF ? MF.L("ডেলিভারি", "Delivery") : "Delivery"; }
+    var lang = window.MF && MF.state && MF.state.lang === "en" ? "en" : "bn";
+    var imgUrl = googleKey ? googleMapUrl(lang) : MAP.img;
+    /* data-keep lets app.js keep the same <img> node across 1-second live re-renders,
+     * so the (billed) Google Static Maps image is fetched once per view, not every tick. */
+    var keepKey = "mapimg:" + (googleKey ? "g" : "o") + ":" + MAP.latTop.toFixed(3) + ":" + MAP.lonLeft.toFixed(3) + ":" + lang;
+    var fallbackOnError = googleKey ? ' onerror="this.onerror=null;this.setAttribute(\'data-gmap-failed\',\'1\');this.src=\'img/map/dhaka.jpg\';var c=this.parentNode&&this.parentNode.querySelector(\'.map-credit\');if(c)c.textContent=\'© OpenStreetMap contributors\';"' : "";
     return '<div class="live-map' + (live ? " is-live" : "") + (opts.done ? " is-done" : "") + '" role="img" aria-label="' + (window.MF ? MF.esc(MF.L("লাইভ ম্যাপ — ", "Live map — ") + (opts.fromLabel || "") + " → " + (opts.toLabel || "")) : "Live map") + '">' +
-      '<img class="map-img" src="' + MAP.img + '" alt="" draggable="false">' +
+      '<img class="map-img' + (googleKey ? " gmap" : "") + '" data-keep="' + MF.esc(keepKey) + '" src="' + MF.esc(imgUrl) + '" alt="" draggable="false"' + fallbackOnError + '>' +
       '<div class="map-shade"></div>' +
       '<svg class="map-svg" viewBox="0 0 ' + MAP.w + ' ' + MAP.h + '" preserveAspectRatio="none" aria-hidden="true">' +
         '<path class="map-route-shadow" d="' + geo.d + '"/>' +
@@ -163,8 +207,8 @@ var MEDIA = (function () {
       (showRider ? '<div class="map-rider' + (live ? " moving" : " arrived") + '" id="mapRider" style="left:' + (rp.x / MAP.w * 100).toFixed(2) + '%;top:' + (rp.y / MAP.h * 100).toFixed(2) + '%">' +
         '<span class="rider-pulse"></span><span class="rider-ic">' + emoji + '</span></div>' : '<div class="map-wait">' + (window.MF ? MF.L("রাইডার নিয়োগ হলেই ম্যাপে দেখা যাবে", "Rider appears here once assigned") : "") + '</div>') +
       info +
-      '<span class="map-credit">© OpenStreetMap contributors</span>' +
+      '<span class="map-credit">' + (googleKey ? "© Google" : "© OpenStreetMap contributors") + '</span>' +
     '</div>';
   }
-  return { PRODUCT_IMG: PRODUCT_IMG, STORE_IMG: STORE_IMG, BANNERS: BANNERS, ONBOARDING: ONBOARDING, MAP: MAP, storeCover: storeCover, storeImg: storeImg, svcImg: svcImg, prodImg: prodImg, llOf: llOf, project: project, kmBetween: kmBetween, mapHTML: mapHTML };
+  return { PRODUCT_IMG: PRODUCT_IMG, STORE_IMG: STORE_IMG, BANNERS: BANNERS, ONBOARDING: ONBOARDING, MAP: MAP, setGoogleMaps: setGoogleMaps, googleMapsOn: function () { return !!googleKey; }, storeCover: storeCover, storeImg: storeImg, svcImg: svcImg, prodImg: prodImg, llOf: llOf, project: project, kmBetween: kmBetween, mapHTML: mapHTML };
 })();

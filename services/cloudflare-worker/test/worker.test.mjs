@@ -64,6 +64,10 @@ test("health + config report capabilities honestly", async () => {
   data = await res.json();
   assert.deepEqual(data.capabilities, { sms: true, email: true, google: true });
   assert.equal(data.google.startUrl, "/v1/auth/google/start");
+  assert.deepEqual(data.maps, { enabled: false, key: null });
+  res = await call({ KV: makeKV(), ...BASE_ENV, GOOGLE_MAPS_API_KEY: "AIzaTestKey" }, "GET", "/v1/config");
+  data = await res.json();
+  assert.deepEqual(data.maps, { enabled: true, key: "AIzaTestKey" });
 });
 
 test("SMS OTP: not configured is honest 503, wrong code counted, right code verified", async () => {
@@ -88,6 +92,8 @@ test("SMS OTP: not configured is honest 503, wrong code counted, right code veri
   assert.equal((await res.json()).channel, "sms");
   const code = sentText.match(/(\d{6})/)[1];
   assert.ok(/Meera Foodi/.test(sentText));
+  assert.ok(/^[\x20-\x7E]+$/.test(sentText), "SMS must be GSM-7 ASCII: " + sentText);
+  assert.ok(sentText.includes("verification code is " + code));
   assert.ok(rec[0].url.endsWith("/3rdparty/v1/messages"));
 
   // resend inside 60 s is rate limited
