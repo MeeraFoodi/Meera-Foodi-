@@ -25,7 +25,9 @@ const DEFAULTS = {
   OTP_TTL: "300",
   EMAIL_TTL: "600",
   OTP_RESEND_SEC: "60",
-  MAX_VERIFY_TRIES: "5"
+  MAX_VERIFY_TRIES: "5",
+  SMSGATE_STATUS_WAIT_MS: "6000",
+  SMSGATE_STATUS_POLL_MS: "500"
 };
 
 function cfg(env, key) { return (env && env[key] !== undefined && env[key] !== "") ? env[key] : DEFAULTS[key]; }
@@ -259,7 +261,36 @@ async function sendSms(env, fetchImpl, phoneE164, text) {
   });
   let data = null;
   try { data = await res.json(); } catch (e) {}
-  return { ok: res.ok, status: res.status, id: data && data.id ? String(data.id) : null };
+  const id = data && data.id ? String(data.id) : null;
+  if (!res.ok || !id) return { ok: res.ok, status: res.status, id };
+  // SMSGate queues to the phone asynchronously. Poll briefly so an immediate handset failure
+  // (for example a missing SEND_SMS permission on the gateway phone) is reported honestly
+  // instead of telling the customer the OTP was sent. Still-Pending after the wait = queued.
+  let waitMs = parseInt(cfg(env, "SMSGATE_STATUS_WAIT_MS"), 10);
+  if (!(waitMs > 0)) waitMs = 0;
+  const pollMs = Math.max(10, parseInt(cfg(env, "SMSGATE_STATUS_POLL_MS"), 10) || 500);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const deadline = Date.now() + waitMs;
+  while (waitMs > 0) {
+    await sleep(Math.min(pollMs, Math.max(0, deadline - Date.now())) || pollMs);
+    let st = null;
+    try {
+      const gr = await fetchImpl(base + "/messages/" + encodeURIComponent(id), {
+        method: "GET",
+        headers: { "Authorization": auth, "Accept": "application/json" }
+      });
+      if (gr.ok) st = await gr.json();
+    } catch (e) {}
+    const state = st && st.state ? String(st.state) : "";
+    if (state === "Failed") {
+      const rec = (st.recipients && st.recipients[0]) || {};
+      const why = String(rec.error || st.error || "sms_failed");
+      return { ok: false, status: 502, id, code: /SEND_SMS/i.test(why) ? "sms_permission_missing" : "sms_send_failed", reason: why.slice(0, 200) };
+    }
+    if (state === "Sent" || state === "Delivered") return { ok: true, status: res.status, id };
+    if (Date.now() >= deadline) break;
+  }
+  return { ok: true, status: res.status, id };
 }
 
 /* ------------------------------- Resend -------------------------------- */
@@ -439,7 +470,9 @@ async function sendChallenge(env, fetchImpl, kind, target, purpose) {
     sent = await sendEmail(env, fetchImpl, target, code, purpose);
   }
   if (!sent.ok) {
-    return json({ ok: false, error: isSms ? "sms_send_failed" : "email_send_failed", providerStatus: sent.status }, 502);
+    // Let the customer retry immediately once the gateway problem is fixed.
+    try { await env.KV.delete("rl:" + kind + ":" + target); } catch (e) {}
+    return json({ ok: false, error: isSms ? (sent.code || "sms_send_failed") : "email_send_failed", providerStatus: sent.status }, 502);
   }
   await env.KV.put("ch:" + rec.kind + ":" + target, JSON.stringify(rec), { expirationTtl: ttl + 30 });
   return json({ ok: true, channel: isSms ? "sms" : "email", expiresIn: ttl, resendIn: resendSec });

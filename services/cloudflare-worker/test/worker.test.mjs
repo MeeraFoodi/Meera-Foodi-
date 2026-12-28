@@ -21,7 +21,8 @@ const BASE_ENV = {
   EMAIL_FROM: "Meera Foodi <no-reply@meerafoodi.xyz>",
   GOOGLE_CLIENT_ID: "test-client-id.apps.googleusercontent.com",
   GOOGLE_CLIENT_SECRET: "test-secret",
-  ALLOWED_ORIGINS: "https://appassets.androidplatform.net,http://127.0.0.1:4175"
+  ALLOWED_ORIGINS: "https://appassets.androidplatform.net,http://127.0.0.1:4175",
+  SMSGATE_STATUS_WAIT_MS: "0"
 };
 
 function fakeFetch(recorder, handlers) {
@@ -156,6 +157,35 @@ test("SMS OTP: five wrong attempts burn the code; provider failure returns 502",
   res = await call(env, "POST", "/v1/otp/send", { phone: "01912345678" }, {}, ff);
   assert.equal(res.status, 502);
   assert.equal((await res.json()).error, "sms_send_failed");
+});
+
+test("SMS OTP: an immediate handset failure (missing SEND_SMS permission) is reported, not hidden", async () => {
+  const env = { KV: makeKV(), ...BASE_ENV, SMSGATE_STATUS_WAIT_MS: "150", SMSGATE_STATUS_POLL_MS: "20" };
+  const ff = fakeFetch([], [["api.sms-gate.app", (url, init) => {
+    if (init.method === "POST") return new Response(JSON.stringify({ id: "msg-fail-1", state: "Pending" }), { status: 202 });
+    return new Response(JSON.stringify({
+      id: "msg-fail-1", state: "Failed",
+      recipients: [{ phoneNumber: "+8801712345678", state: "Failed", error: "send: Sending SMS message: uid 10878 does not have android.permission.SEND_SMS." }]
+    }), { status: 200 });
+  }]]);
+  const res = await call(env, "POST", "/v1/otp/send", { phone: "01712345678" }, {}, ff);
+  assert.equal(res.status, 502);
+  const data = await res.json();
+  assert.equal(data.error, "sms_permission_missing");
+  assert.equal(data.providerStatus, 502);
+  // No challenge is stored, so a code can never be verified for an SMS that failed.
+  assert.equal(await env.KV.get("ch:sms:+8801712345678"), null);
+});
+
+test("SMS OTP: a message that is still Pending after the wait is accepted as queued", async () => {
+  const env = { KV: makeKV(), ...BASE_ENV, SMSGATE_STATUS_WAIT_MS: "60", SMSGATE_STATUS_POLL_MS: "15" };
+  const ff = fakeFetch([], [["api.sms-gate.app", (url, init) => {
+    if (init.method === "POST") return new Response(JSON.stringify({ id: "msg-pending-1", state: "Pending" }), { status: 202 });
+    return new Response(JSON.stringify({ id: "msg-pending-1", state: "Pending", recipients: [] }), { status: 200 });
+  }]]);
+  const res = await call(env, "POST", "/v1/otp/send", { phone: "01712345679" }, {}, ff);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).ok, true);
 });
 
 test("Email verification via Resend", async () => {

@@ -35,7 +35,7 @@ if [ -z "$PLATFORM_JAR" ] || [ ! -f "$PLATFORM_JAR" ]; then
   exit 1
 fi
 
-VERSION_NAME="${VERSION_NAME:-1.3.0}"
+VERSION_NAME="${VERSION_NAME:-1.3.1}"
 VERSION_CODE="${VERSION_CODE:-3}"
 BUILD="$HERE/build"
 OUT="$BUILD/MeeraFoodi-v$VERSION_NAME.apk"

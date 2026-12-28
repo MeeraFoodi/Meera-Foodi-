@@ -90,6 +90,7 @@ var MFAuth = (function () {
       invalid_phone: ["সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (যেমন ০১৭XXXXXXXX)।", "Enter a valid 11-digit mobile number (e.g. 017XXXXXXXX)."],
       invalid_email: ["সঠিক ইমেইল ঠিকানা লিখুন (যেমন name@gmail.com)।", "Enter a valid email address (e.g. name@gmail.com)."],
       sms_send_failed: ["SMS পাঠানো যায়নি। সার্ভারের SMS গেটওয়ে সংযোগ বা ব্যালেন্স দেখুন।", "The SMS could not be sent. Check the SMS gateway connection or balance on the server."],
+      sms_permission_missing: ["SMS পাঠানো যায়নি — গেটওয়ে ফোনের SMSGate অ্যাপে SMS পাঠানোর অনুমতি দেওয়া নেই। ফোনের Settings → Apps → SMSGate → Permissions → SMS → Allow করুন, তারপর আবার চেষ্টা করুন।", "The SMS could not be sent because the SMSGate app on the gateway phone does not have SMS permission. Allow it in Settings → Apps → SMSGate → Permissions → SMS, then try again."],
       email_send_failed: ["ইমেইল পাঠানো যায়নি। সার্ভারের Resend কী ও প্রেরকের ডোমেইন যাচাই করুন।", "The email could not be sent. Check the server's Resend key and verified sender domain."],
       google_failed: ["Google সাইন-ইন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।", "Google sign-in could not be completed. Please try again."],
       access_denied: ["Google অনুমতি দেওয়া হয়নি। আবার চেষ্টা করুন।", "Google permission was not granted. Please try again."],

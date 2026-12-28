@@ -24,6 +24,7 @@ const ERROR_TEXT: Record<string, [string, string]> = {
   invalid_phone: ["Enter a valid 11-digit mobile number (e.g. 01712345678).", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)।"],
   invalid_email: ["Enter a valid email address (e.g. name@gmail.com).", "সঠিক ইমেইল ঠিকানা লিখুন (যেমন name@gmail.com)।"],
   sms_send_failed: ["The SMS could not be sent. Check the SMS gateway connection on the server.", "SMS পাঠানো যায়নি। সার্ভারের SMS গেটওয়ে সংযোগ দেখুন।"],
+  sms_permission_missing: ["The SMS could not be sent because the SMSGate app on the gateway phone does not have SMS permission. Allow SMS for SMSGate in Android Settings, then try again.", "SMS পাঠানো যায়নি — গেটওয়ে ফোনের SMSGate অ্যাপে SMS পাঠানোর অনুমতি দেওয়া নেই। ফোনের Settings → Apps → SMSGate → Permissions → SMS → Allow করুন, তারপর আবার চেষ্টা করুন।"],
   email_send_failed: ["The email could not be sent. Check the server's email configuration.", "ইমেইল পাঠানো যায়নি। সার্ভারের ইমেইল সেটআপ দেখুন।"],
   server_error: ["The server had a problem. Please try again shortly.", "সার্ভারে সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।"],
 };

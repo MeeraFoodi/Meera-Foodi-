@@ -190,7 +190,7 @@ function viewAbout() {
   var html = subbarHTML(MF.L("আমাদের সম্পর্কে", "About us"), { back: "profile" }) +
     '<div class="pad" style="display:flex;flex-direction:column;gap:14px;padding-top:8px">' +
       '<div class="center"><div class="about-logo"><img src="brand/logo-full.png" alt="Meera Foodi"></div>' +
-        '<div class="h1">Meera Foodi</div><div class="tiny muted" style="font-family:var(--font-d);letter-spacing:.08em;margin-top:2px">SUPER APP · v1.3.0</div>' +
+        '<div class="h1">Meera Foodi</div><div class="tiny muted" style="font-family:var(--font-d);letter-spacing:.08em;margin-top:2px">SUPER APP · v1.3.1</div>' +
         '<p class="small muted mt-2" style="line-height:1.7;max-width:330px;margin-left:auto;margin-right:auto">' + MF.L("Meera Foodi একটি বাংলাদেশি সুপার অ্যাপ — খাবার, মুদি, শপিং, ঔষধ, রাইড, পার্সেল আর কাস্টম অর্ডার সব এক জায়গায়। সহজ ভাষা, স্বচ্ছ দাম আর নির্ভরযোগ্য সেবা আমাদের লক্ষ্য।", "Meera Foodi is a Bangladeshi super app bringing food, grocery, shopping, medicine, rides, parcels and custom requests together. Simple language, transparent prices and dependable service are our goal.") + '</p></div>' +
       '<div class="card card-pad"><div class="h3" style="margin-bottom:10px">' + MF.L("এক অ্যাপে যা যা পাবেন", "Everything in one app") + '</div>' +
         items.map(function (it) { return '<div class="txn-row" style="align-items:flex-start"><span class="party-ic">' + it[0] + '</span><div class="grow"><div class="txn-title">' + MF.esc(it[1]) + '</div><div class="txn-sub" style="line-height:1.55">' + MF.esc(it[2]) + '</div></div></div>'; }).join("") + '</div>' +
