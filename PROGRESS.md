@@ -19,3 +19,18 @@
 - SMS/email sending (SMSGate / Resend credentials + DNS).
 - bKash / Nagad / SSLCommerz payments and Google login.
 - Merchant / rider dashboards inside the mobile app (applications are submitted from the app; portals are on the website).
+
+## v1.1.0 — design, media, live map, mandatory login, auth gateway
+
+### Done and verified
+- **Onboarding + mandatory customer login:** 4-slide onboarding on first launch, then login/registration is required before any route; guest mode removed from the app; logged-out users are redirected to `#/login?next=…`. Tested in the browser at 392 px: onboarding → login gate → signup with email → recovery code → email step → skip, login by phone/password, profile email/mobile verification screens, honest “service not enabled yet” alerts from the live Worker (`/v1/config` = `false/false/false`), Google button message, no guest button, no console errors, no horizontal overflow (bn + en, light + dark).
+- **Auth gateway Worker:** `services/cloudflare-worker` live at `https://api.meerafoodi.xyz` (Worker route + DNS, KV namespace, `TOKEN_SECRET` outside git); 9/9 unit tests pass; `/v1/health` and `/v1/config` verified live.
+- **Media:** 58 free-licensed photos (Wikimedia Commons, attribution in `img/CREDITS.md`; 3.3 MB) for banners, service tiles, store covers, products, order items, onboarding and auth heroes; app uses them on home, stores, store detail, product sheet, cart, checkout, order lists, tracking and login. Verified natural sizes and zero broken images across routes.
+- **Live tracking map:** bundled OpenStreetMap Dhaka mosaic (900×900, 205 KB, © OpenStreetMap contributors) with SVG route, pins, moving rider marker, “LIVE” chip, status, ETA and remaining-km text on order, ride and parcel tracking; dark-mode variant; place labels kept inside the frame. Verified in browser on active order/ride/parcel (live rider position, ETA, distance, 900 px map image loaded) and after completion.
+- **Website redesign:** `apps/web` home uses a photo hero, photo service tiles, a 6-slide photo banner rail, photo vertical cards, photo store covers and product thumbnails (mirrored `/img/` from the app bundle, credits included); store page has a photo hero. `pnpm lint` + `pnpm build:web` pass; deployed to Cloudflare Pages; `https://meerafoodi.xyz/`, `/stores/`, `/admin/`, `/merchant/`, `/rider/` and `/img/...` assets return HTTP 200.
+- **Android shell (v1.1.0, manifest versionCode 2; CI passes run number as versionCode):** `INTERNET` permission, `meerafoodi://oauth` intent filter, OAuth intent capture/delivery via `window.__meeraOAuth` (also on warm start via `onNewIntent`), non-asset requests handled by the network; build script + workflow defaults updated to `1.1.0`.
+
+### Pending verification / not configured
+- Real SMSGate, Resend and Google OAuth traffic is **not** configured in production yet (no provider secrets), so real SMS delivery, real verification emails and real Google sign-in have not been end-to-end tested. Setup steps: `services/cloudflare-worker/README.md`.
+- v1.1.0 APK: compiled and signed by GitHub Actions; install/run on a physical device or emulator is still not possible in this environment.
+- Rider/parcel positions on the map come from the on-device timeline (no live GPS dispatch backend yet).

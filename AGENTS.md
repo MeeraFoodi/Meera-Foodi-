@@ -8,10 +8,14 @@
 
 ## Layout
 - `apps/web` — Next.js website (static export) → Cloudflare Pages `meerafoodi.xyz`.
-- `apps/mobile/web` — mobile app source (HTML/CSS/JS). `index.html` loads `data.js`, `icons.js`, `core.js`, `views-home.js`, `views-services.js`, `views-account.js`, `views-auth.js`, `views-settings.js`, `views-info.js`, `app.js`.
+- `apps/mobile/web` — mobile app source (HTML/CSS/JS). `index.html` loads `data.js`, `icons.js`, `core.js`, `media.js`, `auth.js`, `views-home.js`, `views-services.js`, `views-account.js`, `views-auth.js`, `views-settings.js`, `views-info.js`, `app.js`.
+- `apps/mobile/web/auth.js` — `MFAuth` client for the auth Worker (base `https://api.meerafoodi.xyz`, override `localStorage["meerafoodi.apiBase"]`), capability cache, Bengali/English error messages.
+- `apps/mobile/web/media.js` — `MEDIA` photo maps (`img/products`, `img/stores`, `img/banners`, `img/onboarding`) and `MEDIA.mapHTML()` live OpenStreetMap tracker. Images and credits live in `apps/mobile/web/img/` (do not remove credits).
+- `services/cloudflare-worker` — auth gateway Worker (`src/app.mjs`, tests in `test/worker.test.mjs`); deployed by `scripts/deploy-worker.mjs` to `api.meerafoodi.xyz`; see its `README.md`.
 - `apps/android` — Android shell (`src/xyz/meerafoodi/app/MainActivity.java`, `res/`, `AndroidManifest.xml`, `build-apk.sh`). The build copies `apps/mobile/web` into `assets/web`; never edit files under `apps/android/build/`.
 - `.github/workflows/android.yml` — builds the APK, uploads the artifact and publishes the GitHub Release.
 - `scripts/deploy-pages.mjs` — Cloudflare Pages deploy (`node scripts/deploy-pages.mjs --skip-build`).
+- `scripts/deploy-worker.mjs` — auth Worker deploy (KV namespace, `TOKEN_SECRET` kept outside git, provider bindings from `services/cloudflare-worker/.env`).
 
 ## Conventions
 - Mobile views: plain ES5 in IIFEs; register handlers on `ACTS`, `FORMS`, `INPUTS`, `CHANGES` (declared in `views-home.js`); always escape text with `MF.esc`, use `MF.L(bn, en)` for copy, `MF.money()` / `MF.num()` for numbers, `ic()` for icons, and the CSS variables in `app.css`.
@@ -23,4 +27,5 @@
 1. `for f in apps/mobile/web/*.js; do node --check "$f"; done`
 2. Open `apps/mobile/web` on a local server and sweep all routes for console errors and horizontal overflow.
 3. `pnpm build:web` when the website changed.
-4. Push to `main`; watch `gh run list --workflow android.yml` and confirm the Release asset exists.
+4. `node --test services/cloudflare-worker/test/worker.test.mjs` when the Worker changed.
+5. Push to `main`; watch `gh run list --workflow android.yml` and confirm the Release asset exists.

@@ -70,6 +70,7 @@
     var now = Date.now();
     var u = {
       phone: phone, name: name, salt: salt, hash: hash, recoveryHash: recoveryHash, createdAt: now,
+      email: "", emailVerified: false, phoneVerified: false, googleSub: null, authProvider: "password", avatar: "",
       addresses: [], favorites: [], orders: [], rides: [], parcels: [], requests: [], applications: [],
       wallet: { balance: 0, txns: [] },
       notifications: [], prefs: { push: true }
@@ -78,7 +79,7 @@
   }
   function defaultState() {
     return {
-      v: 1, lang: "bn", theme: "light", session: null, guest: false, users: {},
+      v: 1, lang: "bn", theme: "light", session: null, users: {}, onboardingSeen: false,
       cart: { storeId: null, items: [] }, coupon: null, recent: [], areaId: "dhanmondi", seq: 1000,
       lock: { phone: null, tries: 0, until: 0 }, lastRoute: ""
     };
@@ -250,26 +251,91 @@
   function isLoggedIn() { return !!me(); }
   function nextId(prefix) { state.seq = (state.seq || 1000) + 1; return prefix + state.seq; }
 
+  function validEmail(e) { return /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/i.test(String(e || "").trim()); }
+  function welcomeNewUser(u, name) {
+    walletCredit(100, ["স্বাগতম বোনাস", "Welcome bonus"], "JOIN" + state.seq, true);
+    u.notifications.unshift({
+      id: nextId("N"), title: [L("স্বাগতম, " + name + "!", "Welcome, " + name + "!"), "Welcome, " + name + "!"],
+      body: [L("আপনার ওয়ালেটে ৳১০০ স্বাগতম বোনাস যোগ হয়েছে। উপভোগ করুন Meera Foodi!", "৳100 welcome bonus has been added to your wallet. Enjoy Meera Foodi!"), "৳100 welcome bonus has been added to your wallet. Enjoy Meera Foodi!"],
+      at: Date.now(), read: false, route: "wallet"
+    });
+  }
   function signup(d) {
     var name = String(d.name || "").trim(), phone = normalizePhone(d.phone), pw = String(d.password || "");
+    var email = String(d.email || "").trim().toLowerCase();
     if (name.length < 2) return { err: L("আপনার পূর্ণ নাম লিখুন।", "Please enter your full name.") };
     if (!validPhone(phone)) return { err: L("সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (যেমন ০১৭XXXXXXXX)।", "Enter a valid 11-digit mobile number (e.g. 017XXXXXXXX).") };
+    if (email && !validEmail(email)) return { err: L("সঠিক ইমেইল ঠিকানা লিখুন (যেমন name@gmail.com)।", "Enter a valid email address (e.g. name@gmail.com).") };
     if (pw.length < 6) return { err: L("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।", "Password must be at least 6 characters.") };
     if (state.users[phone]) return { err: L("এই নম্বরে ইতিমধ্যে একটি অ্যাকাউন্ট আছে। লগইন করুন।", "An account already exists with this number. Please log in.") };
     var salt = randomHex(16), code = randomCode();
     var u = freshUser(phone, name, salt, hashPass(salt, pw), sha256(code + ":recovery"));
     u.recoveryIssue = Date.now();
+    if (email) u.email = email;
     state.users[phone] = u;
-    state.session = phone; state.guest = false; state.lastRoute = "";
-    walletCredit(100, ["স্বাগতম বোনাস", "Welcome bonus"], "JOIN" + state.seq, true);
-    state.users[phone].notifications.unshift({
-      id: nextId("N"), title: [L("স্বাগতম, " + name + "!", "Welcome, " + name + "!"), "Welcome, " + name + "!"],
-      body: [L("আপনার ওয়ালেটে ৳১০০ স্বাগতম বোনাস যোগ হয়েছে। উপভোগ করুন Meera Foodi!", "৳100 welcome bonus has been added to your wallet. Enjoy Meera Foodi!"), "৳100 welcome bonus has been added to your wallet. Enjoy Meera Foodi!"],
-      at: Date.now(), read: false, route: "wallet"
-    });
+    state.session = phone; state.lastRoute = "";
+    welcomeNewUser(u, name);
     save();
-    return { ok: true, code: code, phone: phone };
+    return { ok: true, code: code, phone: phone, email: email };
   }
+  /* Signs in an existing password account after the server verified the phone OTP or Google identity. */
+  function loginByPhone(phone) {
+    phone = normalizePhone(phone);
+    var u = state.users[phone];
+    if (!u) return { err: L("এই নম্বরে কোনো অ্যাকাউন্ট নেই। আগে রেজিস্টার করুন।", "No account exists with this number. Please register first.") };
+    state.lock = { phone: null, tries: 0, until: 0 };
+    state.session = phone; state.lastRoute = "";
+    save();
+    return { ok: true, key: phone };
+  }
+  /* Creates or links the local account for a Google profile returned by the auth gateway. */
+  function googleAccount(profile) {
+    profile = profile || {};
+    var sub = String(profile.sub || "");
+    if (!sub) return { err: L("Google প্রোফাইলটি সঠিক নয়।", "The Google profile is not valid.") };
+    var email = String(profile.email || "").trim().toLowerCase();
+    var key = null, u = null, k;
+    for (k in state.users) { if (state.users[k] && state.users[k].googleSub === sub) { key = k; u = state.users[k]; break; } }
+    if (!u && email) {
+      for (k in state.users) { var y = state.users[k]; if (y && y.email && y.email === email) { key = k; u = y; break; } }
+    }
+    var created = false;
+    if (!u) {
+      key = "g:" + sub;
+      var nm = String(profile.name || "").trim() || email.split("@")[0] || "Customer";
+      u = freshUser("", nm, randomHex(16), randomHex(32), randomHex(32));
+      u.key = key; u.googleSub = sub; u.email = email; u.emailVerified = !!profile.emailVerified;
+      u.authProvider = "google"; u.avatar = profile.picture || "";
+      state.users[key] = u;
+      state.session = key;
+      welcomeNewUser(u, nm);
+      created = true;
+    } else {
+      u.googleSub = sub;
+      if (email) { u.email = email; u.emailVerified = !!profile.emailVerified; }
+      if (profile.picture && !u.avatar) u.avatar = profile.picture;
+      if (!u.key) u.key = key;
+    }
+    state.session = key; state.lastRoute = "";
+    save();
+    return { ok: true, created: created, key: key };
+  }
+  function markEmailVerified(email) {
+    var u = me(); if (!u) return false;
+    if (email) u.email = String(email).trim().toLowerCase();
+    u.emailVerified = true; save(); return true;
+  }
+  function markPhoneVerified(phone) {
+    var u = me(); if (!u) return false;
+    phone = normalizePhone(phone || u.phone);
+    if (validPhone(phone)) { u.phone = phone; u.phoneVerified = true; save(); return true; }
+    return false;
+  }
+  function pendingEmailVerification(email) {
+    var u = me(); if (!u) return false;
+    u.pendingEmail = String(email || "").trim().toLowerCase(); save(); return true;
+  }
+  function setOnboarded() { state.onboardingSeen = true; save(); }
   function lockRemaining(phone) {
     if (state.lock && state.lock.phone === phone && state.lock.until > Date.now()) return Math.ceil((state.lock.until - Date.now()) / 1000);
     return 0;
@@ -289,7 +355,7 @@
     }
     if (!pw) return { err: L("পাসওয়ার্ড লিখুন।", "Enter your password.") };
     state.lock = { phone: null, tries: 0, until: 0 };
-    state.session = phone; state.guest = false; state.lastRoute = "";
+    state.session = phone; state.lastRoute = "";
     save();
     return { ok: true };
   }
@@ -312,13 +378,12 @@
     return { ok: true };
   }
   function logout() {
-    state.session = null; state.guest = false; state.cart = { storeId: null, items: [] }; state.coupon = null; state.lastRoute = "";
+    state.session = null; state.cart = { storeId: null, items: [] }; state.coupon = null; state.lastRoute = "";
     save();
   }
-  function enterGuest() { state.session = null; state.guest = true; save(); }
   function deleteAccount() {
     var u = me(); if (!u) return;
-    delete state.users[u.phone]; state.session = null; state.guest = false; state.cart = { storeId: null, items: [] }; state.coupon = null; save();
+    delete state.users[state.session]; state.session = null; state.cart = { storeId: null, items: [] }; state.coupon = null; save();
   }
 
   /* ------------------------------------------------------------------ *
@@ -857,7 +922,7 @@
   window.MF = {
     D: D, state: state, save: save, L: L, isEn: isEn, num: num, money: money, pct: pct, esc: esc, locDigits: locDigits, fmtWhen: fmtWhen, fmtDuration: fmtDuration, clockStr: clockStr, pick: pick, itemName: itemName,
     sha256: sha256, haptic: haptic, toast: toast, openSheet: openSheet, closeSheet: closeSheet, sheetOpen: function () { return SHEET.open; }, dialog: dialog, closeDialog: closeDialog, dialogOpen: function () { return DIALOG.open; }, dialogOk: function () { var f = DIALOG.onOk; DIALOG.open = false; DIALOG.onOk = null; var layer = document.getElementById("layer"); if (layer && !SHEET.open) layer.innerHTML = ""; if (f) f(); },
-    me: me, isLoggedIn: isLoggedIn, normalizePhone: normalizePhone, validPhone: validPhone, signup: signup, login: login, resetPassword: resetPassword, changePassword: changePassword, logout: logout, enterGuest: enterGuest, deleteAccount: deleteAccount, lockRemaining: lockRemaining,
+    me: me, isLoggedIn: isLoggedIn, normalizePhone: normalizePhone, validPhone: validPhone, validEmail: validEmail, signup: signup, login: login, loginByPhone: loginByPhone, googleAccount: googleAccount, markEmailVerified: markEmailVerified, markPhoneVerified: markPhoneVerified, pendingEmailVerification: pendingEmailVerification, setOnboarded: setOnboarded, resetPassword: resetPassword, changePassword: changePassword, logout: logout, deleteAccount: deleteAccount, lockRemaining: lockRemaining,
     storeById: storeById, prodById: prodById, areaById: areaById, areaName: areaName, offerByCode: offerByCode, productsOf: productsOf, catName: catName, unitPrice: unitPrice, variantText: variantText,
     cartStore: cartStore, cartLines: cartLines, cartCount: cartCount, cartSubtotal: cartSubtotal, addToCart: addToCart, setQty: setQty, removeLine: removeLine, clearCart: clearCart, lineQty: lineQty,
     calcBill: calcBill, applyCoupon: applyCoupon, removeCoupon: removeCoupon,

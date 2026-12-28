@@ -7,6 +7,7 @@ import { formatTaka, PAYMENT_LABELS } from "@/lib/format";
 import { pick } from "@/lib/hooks";
 import { Rating } from "./ui";
 import type { Product, Store } from "@/lib/types";
+import { productImage, storeImage } from "@/lib/media";
 
 export function StoreCard({ store }: { store: Store }) {
   const { state } = useApp();
@@ -14,8 +15,10 @@ export function StoreCard({ store }: { store: Store }) {
   const open = store.open;
   return (
     <Link href={`/store/?id=${store.id}`} className="store-card" aria-label={pick(locale, store.name, store.nameBn)}>
-      <div className="store-cover" style={{ background: store.gradient }}>
-        <span className="em" aria-hidden>{store.emoji}</span>
+      <div className="store-cover store-cover-photo" style={{ background: store.gradient }}>
+        <img className="cover-img" src={storeImage(store.id)} alt="" loading="lazy" />
+        <span className="cover-shade" aria-hidden />
+        <span className="em em-chip" aria-hidden>{store.emoji}</span>
         {store.promo ? <span className="promo">{pick(locale, store.promo, store.promoBn ?? store.promo)}</span> : null}
         {!open ? <div className="closed-veil">{pick(locale, "Currently closed", "এখন বন্ধ")}</div> : null}
       </div>
@@ -62,8 +65,9 @@ export function ProductCard({ product, store, disabled }: { product: Product; st
 
   return (
     <article className="product-card">
-      <div className="product-thumb" style={{ background: store.gradient }}>
-        <span aria-hidden>{product.emoji}</span>
+      <div className="product-thumb product-thumb-photo" style={{ background: store.gradient }}>
+        <img className="cover-img" src={productImage(product.id, product.storeId)} alt="" loading="lazy" />
+        <span className="thumb-chip" aria-hidden>{product.emoji}</span>
         {product.unit ? <span className="unit">{pick(locale, product.unit, product.unitBn ?? product.unit)}</span> : null}
         {product.popular ? <span className="hot">{pick(locale, "Popular", "জনপ্রিয়")}</span> : null}
       </div>

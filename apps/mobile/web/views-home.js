@@ -5,6 +5,12 @@ var ACTS = {}, FORMS = {}, INPUTS = {}, CHANGES = {};
 function artHTML(cls, c1, c2, emoji) {
   return '<div class="art ' + (cls || "") + '" style="--g1:' + c1 + ';--g2:' + c2 + '"><span class="art-emoji">' + emoji + '</span></div>';
 }
+function photoArt(uri, cls, emoji, alt) {
+  return '<div class="art art-photo ' + (cls || "") + '"><img src="' + uri + '" alt="' + MF.esc(alt || "") + '" loading="lazy" draggable="false"><span class="art-emoji">' + emoji + '</span></div>';
+}
+function storePhoto(s, cls, alt) {
+  return '<div class="art art-photo store-photo ' + (cls || "") + '"><img src="' + MEDIA.storeImg(s) + '" alt="' + MF.esc(alt || MF.pick([s.bn, s.en])) + '" loading="lazy" draggable="false"><span class="art-emoji">' + s.emoji + '</span></div>';
+}
 function etaText(s) { return MF.locDigits(s.eta[0] + "–" + s.eta[1]) + " " + MF.L("মিনিট", "min"); }
 function tagLabel(tag) {
   return tag === "best" ? MF.L("বেস্টসেলার", "Bestseller") : tag === "popular" ? MF.L("জনপ্রিয়", "Popular") : tag === "new" ? MF.L("নতুন", "New") : "";
@@ -38,6 +44,8 @@ function storeCardHTML(s) {
   var nm = MF.pick([s.bn, s.en]), promo = MF.pick([s.promoBn, s.promoEn]);
   return '<div class="store-card" role="button" tabindex="0" data-act="go" data-to="store/' + s.id + '">' +
     '<div class="store-cover" style="--g1:' + s.c1 + ';--g2:' + s.c2 + '">' +
+      '<img src="' + MEDIA.storeImg(s) + '" alt="' + MF.esc(nm) + '" loading="lazy" draggable="false">' +
+      '<span class="store-shade"></span>' +
       '<span class="store-rating">' + icf("star", "ic-xs") + ' ' + MF.num(s.rating) + '</span>' +
       '<span class="store-emoji">' + s.emoji + '</span>' +
       (promo ? '<span class="store-promo">' + MF.esc(promo) + '</span>' : '') +
@@ -51,7 +59,7 @@ function storeCardHTML(s) {
 function storeRowHTML(s) {
   var promo = MF.pick([s.promoBn, s.promoEn]);
   return '<div class="store-row" role="button" tabindex="0" data-act="go" data-to="store/' + s.id + '">' +
-    artHTML("", s.c1, s.c2, s.emoji) +
+    storePhoto(s, "", "") +
     '<div class="store-row-body">' +
       '<div class="store-row-name">' + MF.esc(MF.pick([s.bn, s.en])) + '</div>' +
       '<div class="store-row-sub">' + MF.esc((MF.isEn() ? s.tagsEn : s.tagsBn).join(" · ")) + ' · ' + MF.esc(MF.pick([s.areaBn, s.areaEn])) + '</div>' +
@@ -64,7 +72,7 @@ function prodCardHTML(p) {
   var pal = prodPalette(p), nm = MF.pick([p.bn, p.en]);
   var flag = p.tag === "best" ? '<span class="prod-flag best">' + tagLabel("best") + '</span>' : p.tag === "popular" ? '<span class="prod-flag">' + tagLabel("popular") + '</span>' : p.tag === "new" ? '<span class="prod-flag new">' + tagLabel("new") + '</span>' : "";
   return '<div class="prod-card" role="button" tabindex="0" data-act="open-product" data-id="' + p.id + '">' +
-    '<div class="prod-art" style="--c1:' + pal[0] + ';--c2:' + pal[1] + '">' + flag + '<span class="em">' + p.emoji + '</span></div>' +
+    '<div class="prod-art" style="--c1:' + pal[0] + ';--c2:' + pal[1] + '"><img src="' + MEDIA.prodImg(p) + '" alt="' + MF.esc(nm) + '" loading="lazy" draggable="false">' + flag + '</div>' +
     '<div class="prod-body"><div class="prod-name">' + MF.esc(nm) + '</div>' +
     '<div class="prod-unit">' + MF.esc(unitLabel(p)) + '</div>' +
     '<div class="prod-foot"><span class="price">' + MF.money(p.price) + (p.variants ? ' <small class="from">' + MF.L("থেকে", "on") + '</small>' : '') + '</span>' + addBtnHTML(p) + '</div></div></div>';
@@ -74,7 +82,7 @@ function prodRowHTML(p, showStore) {
   var s = MF.storeById(p.storeId);
   var sub = showStore && s ? MF.pick([s.bn, s.en]) + ' · ' : "";
   return '<div class="prod-row" role="button" tabindex="0" data-act="open-product" data-id="' + p.id + '">' +
-    '<div class="art" style="--g1:' + pal[0] + ';--g2:' + pal[1] + '"><span class="art-emoji">' + p.emoji + '</span></div>' +
+    photoArt(MEDIA.prodImg(p), "", p.emoji, nm) +
     '<div class="prod-row-info"><div class="prod-row-name">' + MF.esc(nm) + (p.tag ? ' <span class="mini-tag gold">' + tagLabel(p.tag) + '</span>' : '') + '</div>' +
       '<div class="prod-row-desc">' + MF.esc(sub + MF.pick([p.descBn, p.descEn])) + '</div>' +
       '<div class="prod-row-foot"><span class="price">' + MF.money(p.price) + (p.variants ? ' <small class="from">' + MF.L("থেকে", "on") + '</small>' : '') + '</span>' + addBtnHTML(p) + '</div></div></div>';
@@ -116,18 +124,39 @@ function timelineHTML(steps, base, elapsed, kind, cancelled) {
     return '<div class="tl-step ' + cls + '"><div class="tl-dot">' + ic(icon) + '</div><div class="grow"><div class="tl-label">' + MF.esc(MF.stepLabel(s[0], kind)) + '</div><div class="tl-time">' + MF.esc(timeTxt) + '</div></div></div>';
   }).join("") + '</div>';
 }
-function trackMapHTML(fromTxt, toTxt, etaTxt, moving) {
-  var d = "M 40 172 C 95 150, 88 92, 150 98 S 240 160, 262 104 S 300 52, 322 44";
-  return '<div class="track-map"><div class="grid-lines"></div>' +
-    '<svg class="route" viewBox="0 0 360 210" preserveAspectRatio="none" aria-hidden="true">' +
-      '<path id="mroute" d="' + d + '" fill="none" stroke="rgba(8,61,46,.18)" stroke-width="8" stroke-linecap="round"/>' +
-      '<path d="' + d + '" fill="none" stroke="#D62839" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="3 10"/>' +
-      (moving ? '<circle r="8" fill="#fff" stroke="#D62839" stroke-width="3.5"><animateMotion dur="7s" repeatCount="indefinite" rotate="auto"><mpath href="#mroute"/></animateMotion></circle>' : "") +
-      '<circle cx="40" cy="172" r="9" fill="#0E5A44" stroke="#fff" stroke-width="3.5"/><circle cx="322" cy="44" r="9" fill="#D62839" stroke="#fff" stroke-width="3.5"/>' +
-    '</svg>' +
-    (etaTxt ? '<div class="map-eta">' + MF.esc(etaTxt) + '</div>' : "") +
-    '<div class="map-label from"><span class="dot"></span>' + MF.esc(fromTxt) + '</div>' +
-    '<div class="map-label to"><span class="dot"></span>' + MF.esc(toTxt) + '</div></div>';
+/* Rider position along the pickup → destination route, derived from the live step timeline. */
+function rideFraction(r, pr) {
+  var el = MF.elapsedOf(r);
+  if (pr.cancelled) return null;
+  if (pr.done) return 1;
+  if (el < 8) return null;                               // searching for a rider
+  if (el < 18) return -0.25 + 0.2 * (el - 8) / 10;        // rider heading to pickup
+  if (el < 30) return -0.05 + 0.05 * (el - 18) / 12;      // arriving
+  if (el < 40) return 0;                                  // at pickup
+  return 0.04 + 0.96 * Math.min(1, (el - 40) / 32);       // trip to destination
+}
+function parcelFraction(p, pr) {
+  var el = MF.elapsedOf(p);
+  if (pr.cancelled) return null;
+  if (pr.done) return 1;
+  if (el < 20) return null;                               // rider not assigned yet
+  if (el < 34) return -0.25 + 0.25 * (el - 20) / 14;      // rider heading to pickup
+  if (el < 46) return 0.04 + 0.16 * (el - 34) / 12;       // picked up
+  return 0.2 + 0.8 * Math.min(1, (el - 46) / 29);         // on the way → delivered
+}
+function orderFraction(o, pr) {
+  var el = MF.elapsedOf(o);
+  if (pr.cancelled) return null;
+  if (pr.done) return 1;
+  if (el < 45) return null;                               // still preparing at the store
+  if (el < 55) return -0.25 + 0.25 * (el - 45) / 10;      // rider heading to store
+  if (el < 68) return 0;                                  // waiting at pickup
+  if (el < 78) return 0.03 + 0.12 * (el - 68) / 10;       // picked up
+  return 0.15 + 0.85 * Math.min(1, (el - 78) / 42);       // on the way → delivered
+}
+/* Real OpenStreetMap mosaic (img/map/dhaka.jpg) with live rider marker, route and distance chip. */
+function trackMapHTML(opts) {
+  return MEDIA.mapHTML(opts);
 }
 function ratingPickerHTML(id, kind, current, comment) {
   // kind: 'order' | 'ride' | 'parcel'
@@ -175,7 +204,7 @@ function openProductSheet(pid) {
   var pal = prodPalette(p);
   var fav = MF.isFav(pid);
   var html =
-    '<div class="pd-art" style="--c1:' + pal[0] + ';--c2:' + pal[1] + '"><span class="em">' + p.emoji + '</span>' +
+    '<div class="pd-art" style="--c1:' + pal[0] + ';--c2:' + pal[1] + '"><img src="' + MEDIA.prodImg(p) + '" alt="' + MF.esc(MF.pick([p.bn, p.en])) + '" draggable="false"><span class="pd-emoji">' + p.emoji + '</span>' +
       (p.tag ? '<span class="prod-flag' + (p.tag === "best" ? " best" : p.tag === "new" ? " new" : "") + '" style="top:12px;left:12px">' + tagLabel(p.tag) + '</span>' : "") +
       '<button class="icon-btn pd-fav' + (fav ? " on" : "") + '" data-act="toggle-fav" data-id="' + p.id + '" aria-label="' + MF.L("পছন্দের তালিকা", "Favourites") + '">' + icf("heart") + '</button></div>' +
     '<div class="h2">' + MF.esc(MF.pick([p.bn, p.en])) + '</div>' +
@@ -253,7 +282,7 @@ function activeJobHTML(j) {
 }
 function viewHome() {
   var u = MF.me(), st = MF.state;
-  var name = u ? u.name.split(" ")[0] : MF.L("অতিথি", "Guest");
+  var name = u ? u.name.split(" ")[0] : "";
   var hour = new Date().getHours();
   var greet = hour < 6 ? MF.L("শুভ রাত্রি", "Good night") : hour < 12 ? MF.L("শুভ সকাল", "Good morning") : hour < 16 ? MF.L("শুভ দুপুর", "Good afternoon") : hour < 19 ? MF.L("শুভ সন্ধ্যা", "Good evening") : MF.L("শুভ রাত্রি", "Good night");
   var unread = MF.unreadCount();
@@ -275,25 +304,26 @@ function viewHome() {
       '<span class="go">' + ic("right", "ic-sm") + '</span></button>';
 
   var svc = '<div class="svc-grid">' + MF.D.SERVICES.map(function (s) {
-    return '<button class="svc" data-act="go" data-to="' + s.route.replace(/^#\//, "") + '" style="--c1:' + s.c1 + ';--c2:' + s.c2 + ';--d1:' + s.dark1 + ';--d2:' + s.dark2 + '">' +
-      '<span class="svc-art">' + s.emoji + '</span><span><span class="svc-name">' + MF.esc(MF.isEn() ? s.en : s.bn) + '</span><span class="svc-en">' + MF.esc(MF.isEn() ? s.bn : s.en) + '</span></span></button>';
+    return '<button class="svc svc-photo" data-act="go" data-to="' + s.route.replace(/^#\//, "") + '" style="--c1:' + s.c1 + ';--c2:' + s.c2 + ';--d1:' + s.dark1 + ';--d2:' + s.dark2 + '">' +
+      '<img src="' + MEDIA.svcImg(s.id) + '" alt="" loading="lazy" draggable="false"><span class="svc-shade"></span>' +
+      '<span class="svc-art">' + s.emoji + '</span><span class="svc-txt"><span class="svc-name">' + MF.esc(MF.isEn() ? s.en : s.bn) + '</span><span class="svc-en">' + MF.esc(MF.isEn() ? s.bn : s.en) + '</span></span></button>';
   }).join("") + '</div>';
 
-  var promos = MF.D.OFFERS.map(function (o) {
-    return '<button class="promo-slide" data-act="use-offer" data-code="' + o.code + '" style="--g1:' + o.c1 + ';--g2:' + o.c2 + '">' +
-      '<div><span class="promo-kicker">' + ic("spark", "ic-xs") + ' ' + MF.L("সীমিত সময়ের অফার", "Limited time offer") + '</span>' +
-      '<div class="promo-title">' + MF.esc(MF.isEn() ? o.titleEn : o.titleBn) + '</div>' +
-      '<div class="promo-sub">' + MF.esc(MF.isEn() ? o.descEn : o.descBn) + '</div></div>' +
-      '<div class="promo-foot"><span class="promo-code">' + o.code + '</span><span class="promo-cta">' + MF.L("এখনই ব্যবহার করুন", "Use now") + ' ' + ic("right", "ic-xs") + '</span></div>' +
-      '<span class="pe">' + o.emoji + '</span></button>';
+  var promos = MEDIA.BANNERS.map(function (b) {
+    return '<button class="banner-slide" data-act="go" data-to="' + b.to + '" style="--tone:' + b.tone + '">' +
+      '<img src="' + b.img + '" alt="" loading="lazy" draggable="false"><span class="banner-shade"></span>' +
+      '<span class="banner-body"><span class="banner-kicker">' + ic("spark", "ic-xs") + ' ' + MF.esc(MF.pick(b.kicker)) + '</span>' +
+      '<span class="banner-title">' + MF.esc(MF.pick(b.title)) + '</span>' +
+      '<span class="banner-sub">' + MF.esc(MF.pick(b.sub)) + '</span>' +
+      '<span class="banner-cta">' + MF.esc(MF.pick(b.cta)) + ' ' + ic("right", "ic-xs") + '</span></span></button>';
   }).join("");
-  var promoSec = '<div class="promo-rail" id="promoRail">' + promos + '</div><div class="dots" id="promoDots">' + MF.D.OFFERS.map(function (_, i) { return '<i class="' + (i === 0 ? "on" : "") + '"></i>'; }).join("") + '</div>';
+  var promoSec = '<div class="promo-rail banner-rail" id="promoRail">' + promos + '</div><div class="dots" id="promoDots">' + MEDIA.BANNERS.map(function (_, i) { return '<i class="' + (i === 0 ? "on" : "") + '"></i>'; }).join("") + '</div>';
 
   var reorderSec = "";
   if (u && u.orders.length) {
     var cards = u.orders.slice(0, 4).map(function (o) {
       var s = MF.storeById(o.storeId); if (!s) return "";
-      return '<div class="reorder-card"><div class="row">' + artHTML("art-sm", s.c1, s.c2, s.emoji) +
+      return '<div class="reorder-card"><div class="row">' + storePhoto(s, "art-sm", "") +
         '<div class="grow"><div class="store-row-name">' + MF.esc(MF.pick([s.bn, s.en])) + '</div><div class="tiny muted" style="margin-top:2px">' + MF.esc(MF.orderItemsText(o)) + '</div></div></div>' +
         '<div class="row-between" style="margin-top:10px"><span class="price">' + MF.money(o.total) + ' <small class="from" style="margin-left:4px">' + MF.esc(MF.fmtWhen(o.createdAt).split(",")[0]) + '</small></span>' +
         '<button class="btn btn-sm btn-green-soft" data-act="reorder" data-id="' + o.id + '">' + ic("refresh", "ic-xs") + MF.L("আবার অর্ডার", "Reorder") + '</button></div></div>';
@@ -528,7 +558,7 @@ function viewCart() {
   var s = b.store;
   var items = b.lines.map(function (l, idx) {
     var pal = prodPalette(l.product);
-    return '<div class="cart-item"><div class="art" style="--g1:' + pal[0] + ';--g2:' + pal[1] + '"><span class="art-emoji">' + l.product.emoji + '</span></div>' +
+    return '<div class="cart-item"><div class="art art-photo"><img src="' + MEDIA.prodImg(l.product) + '" alt="" loading="lazy" draggable="false"><span class="art-emoji">' + l.product.emoji + '</span></div>' +
       '<div class="grow"><div class="cart-item-name">' + MF.esc(MF.pick([l.product.bn, l.product.en])) + '</div>' +
       (l.variant ? '<div class="cart-item-var">' + MF.esc(l.variant) + ' · ' + MF.money(l.unit) + '</div>' : '<div class="cart-item-var">' + MF.esc(MF.catName(l.product.cat)) + '</div>') +
       '<div class="cart-item-foot"><span class="price">' + MF.money(l.line) + '</span>' + stepperHTML(l.pid, l.vi, l.qty) + '</div></div>' +
@@ -536,14 +566,14 @@ function viewCart() {
   }).join("");
   var html = head +
     '<div class="pad" style="display:flex;flex-direction:column;gap:12px">' +
-      '<a class="card-soft card-pad row" href="#/store/' + s.id + '" style="text-decoration:none">' + artHTML("art-sm", s.c1, s.c2, s.emoji) +
+      '<a class="card-soft card-pad row" href="#/store/' + s.id + '" style="text-decoration:none">' + storePhoto(s, "art-sm", "") +
         '<span class="grow"><span class="store-row-name" style="display:block">' + MF.esc(MF.pick([s.bn, s.en])) + '</span><span class="tiny muted">' + MF.esc(MF.pick([s.areaBn, s.areaEn])) + ' · ' + MF.L("ডেলিভারি " + etaText(s), etaText(s) + " delivery") + '</span></span>' +
         '<span class="pill pill-green">' + ic("clock", "ic-xs") + ' ' + etaText(s) + '</span></a>' +
       '<div class="vlist">' + items + '</div>' +
       '<a class="text-btn" href="#/store/' + s.id + '">' + ic("plus", "ic-xs") + MF.L("এই দোকান থেকে আরও যোগ করুন", "Add more from this store") + '</a>' +
       '<div class="card card-pad"><div class="h3" style="margin-bottom:10px;display:flex;align-items:center;gap:6px">' + ic("tag", "ic-sm") + MF.L("কুপন ও ছাড়", "Coupons & offers") + '</div>' + couponBlockHTML(b) + '</div>' +
       '<div class="card card-pad"><div class="h3" style="margin-bottom:10px;display:flex;align-items:center;gap:6px">' + ic("receipt", "ic-sm") + MF.L("বিলের বিবরণ", "Bill details") + '</div>' + billHTML(b) + '</div>' +
-      '<div class="hint" style="display:flex;gap:8px;align-items:flex-start">' + ic("shield", "ic-sm") + '<span>' + MF.L("আপনার অর্ডার নিশ্চিত করতে লগইন প্রয়োজন হবে। অতিথি হিসেবে কার্ট সাজিয়ে রাখতে পারেন।", "You will need to log in to confirm your order. You can keep building your cart as a guest.") + '</span></div>' +
+      '<div class="hint" style="display:flex;gap:8px;align-items:flex-start">' + ic("shield", "ic-sm") + '<span>' + MF.L("কার্ট ও ওয়ালেট আপনার অ্যাকাউন্টের সাথে সেভ থাকে। পেমেন্ট ক্যাশ অন ডেলিভারি অথবা Meera Wallet দিয়ে করতে পারবেন।", "Your cart and wallet stay saved with your account. Pay by cash on delivery or with Meera Wallet.") + '</span></div>' +
     '</div>' +
     '<div class="sticky-cta"><div class="cta-total"><span>' + MF.L("সর্বমোট", "Total") + '</span><b>' + MF.money(b.total) + '</b></div>' +
       '<button class="btn btn-primary btn-lg" data-act="go-checkout">' + MF.L("চেকআউটে যান", "Proceed to checkout") + ' ' + ic("right", "ic-sm") + '</button></div>';
@@ -681,7 +711,12 @@ function viewOrder(params) {
       '<div class="small" style="color:rgba(255,255,255,.8);margin-top:4px">' + MF.esc(MF.pick([s.bn, s.en])) + ' · ' + MF.L("মোট ", "Total ") + MF.money(o.total) + '</div>' +
       '<div class="mini-progress" style="background:rgba(255,255,255,.2);margin-top:12px"><i style="width:' + pr.pct + '%"></i></div></div>';
   }
-  var map = pr.cancelled ? "" : trackMapHTML(MF.pick([s.bn, s.en]), MF.areaName(o.address.areaId), active ? etaTxt : (pr.done ? MF.L("ডেলিভারি সম্পন্ন", "Delivered") : ""), active);
+  var mapT = orderFraction(o, pr);
+  var map = pr.cancelled ? "" : trackMapHTML({
+    kind: "order", from: s.areaEn || s.areaBn, to: o.address.areaId, fromLabel: MF.pick([s.bn, s.en]), toLabel: MF.areaName(o.address.areaId),
+    t: mapT === null ? -9 : mapT, eta: active ? MF.fmtDuration(pr.remaining) : "", status: MF.stepLabel(statusKey, "order"),
+    active: active, done: pr.done, emoji: "🛵"
+  });
   var otp = "";
   if (active && pr.idx >= 4) {
     otp = '<div class="otp-box"><div><div class="small b">' + MF.L("ডেলিভারি ওটিপি", "Delivery OTP") + '</div><div class="tiny muted">' + MF.L("রাইডার পৌঁছালে এই কোডটি বলবেন", "Share this code with the rider on arrival") + '</div></div><div class="code">' + MF.locDigits(o.otp) + '</div></div>';
@@ -696,7 +731,7 @@ function viewOrder(params) {
   var items = '<div class="card card-pad"><div class="h3" style="margin-bottom:10px">' + MF.L("অর্ডারের পণ্য", "Items in this order") + '</div>' +
     o.items.map(function (it) {
       var p = MF.prodById(it.pid), nm = p ? MF.pick([p.bn, p.en]) : it.pid, vr = MF.isEn() ? it.variantEn : it.variantBn;
-      return '<div class="txn-row"><div class="art art-sm" style="--g1:var(--surface-2);--g2:var(--surface-3);width:44px;height:44px;border-radius:13px"><span style="font-size:22px">' + it.emoji + '</span></div><div class="grow"><div class="txn-title">' + MF.esc(nm) + '</div><div class="txn-sub">' + (vr ? MF.esc(vr) + " · " : "") + MF.num(it.qty) + ' × ' + MF.money(it.unit) + '</div></div><span class="price">' + MF.money(it.unit * it.qty) + '</span></div>';
+      return '<div class="txn-row"><div class="art art-photo art-sm"><img src="' + (p ? MEDIA.prodImg(p) : MEDIA.storeImg(s)) + '" alt="" loading="lazy" draggable="false"><span class="art-emoji">' + it.emoji + '</span></div><div class="grow"><div class="txn-title">' + MF.esc(nm) + '</div><div class="txn-sub">' + (vr ? MF.esc(vr) + " · " : "") + MF.num(it.qty) + ' × ' + MF.money(it.unit) + '</div></div><span class="price">' + MF.money(it.unit * it.qty) + '</span></div>';
     }).join("") + '</div>';
   var timeline = pr.cancelled
     ? '<div class="card card-pad"><div class="h3" style="margin-bottom:12px">' + MF.L("অর্ডারের ধাপ", "Order progress") + '</div>' + timelineHTML(MF.D.ORDER_STEPS, o.createdAt, el, "order", true) + '</div>'
@@ -727,7 +762,7 @@ function viewOrder(params) {
       (actions ? '<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">' + actions + '</div>' : "") + '</div>';
   return {
     html: html, plain: true,
-    live: function () { var p = MF.orderProgress(o); return "order:" + o.id + ":" + (p.cancelled ? "c" : p.key) + ":" + (o.rating || 0) + ":" + (o.rider ? "r" : "-"); }
+    live: function () { var p = MF.orderProgress(o); return "order:" + o.id + ":" + (p.cancelled ? "c" : p.key) + ":" + (p.cancelled || p.done ? "x" : Math.floor(MF.elapsedOf(o))) + ":" + (o.rating || 0) + ":" + (o.rider ? "r" : "-"); }
   };
 }
 ACTS["share-order"] = function (el) {
@@ -794,7 +829,7 @@ function orderCardHTML(o) {
   var pr = MF.orderProgress(o);
   var pillCls = pr.cancelled ? "pill-danger" : pr.done ? "pill-green" : (pr.idx >= 4 ? "pill-blue" : "pill-amber");
   return '<div class="order-card" role="button" tabindex="0" data-act="go" data-to="order/' + o.id + '">' +
-    '<div class="order-top">' + artHTML("art-sm", s.c1, s.c2, s.emoji) +
+    '<div class="order-top">' + storePhoto(s, "art-sm", "") +
       '<div class="grow" style="min-width:0"><div class="row-between"><span class="order-id">#' + MF.esc(o.id) + '</span><span class="pill ' + pillCls + '">' + MF.esc(MF.stepLabel(pr.cancelled ? "cancelled" : pr.key, "order")) + '</span></div>' +
       '<div class="order-store" style="margin-top:4px">' + MF.esc(MF.pick([s.bn, s.en])) + '</div><div class="order-items">' + MF.esc(MF.orderItemsText(o)) + '</div></div></div>' +
     (!pr.cancelled && !pr.done ? '<div class="mini-progress"><i style="width:' + pr.pct + '%"></i></div>' : "") +

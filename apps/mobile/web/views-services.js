@@ -60,7 +60,7 @@ function viewRide() {
 
   var html = head + '<div class="pad" style="display:flex;flex-direction:column;gap:12px;padding-top:4px">' + picker + (!both ? '<div class="hint" style="text-align:center">' + MF.L("গন্তব্য বেছে নিলে ভাড়া ও সময় দেখা যাবে।", "Choose a destination to see fare and time.") + '</div>' : "") + '</div>' + vehs +
     (sum ? '<div class="pad" style="padding-top:14px;display:flex;flex-direction:column;gap:12px">' + sum + note + '</div>' : '<div class="pad" style="padding-top:14px">' + note + '</div>') + cta;
-  return { html: html, sticky: true, live: function () { return "rideform:" + from + ":" + to + ":" + veh + ":" + RIDEFORM.payment + ":" + (u ? u.wallet.balance + ":" + u.addresses.length : "guest"); } };
+  return { html: html, sticky: true, live: function () { return "rideform:" + from + ":" + to + ":" + veh + ":" + RIDEFORM.payment + ":" + (u ? u.wallet.balance + ":" + u.addresses.length : ""); } };
 }
 ACTS["ride-area"] = function (el) {
   var which = el.getAttribute("data-which");
@@ -121,7 +121,11 @@ function viewRideTrack(params) {
         '<div class="h3">' + MF.L("আপনার কাছের রাইডার খোঁজা হচ্ছে…", "Looking for a nearby rider…") + '</div>' +
         '<p class="small muted mt-1">' + MF.L("কাছের উপলব্ধ রাইডারদের কাছে আপনার অনুরোধ পাঠানো হয়েছে। কয়েক সেকেন্ডের মধ্যেই রাইডার গ্রহণ করবেন।", "Your request has been sent to nearby available riders. A rider will accept within a few seconds.") + '</p></div>';
     } else {
-      body += trackMapHTML(MF.areaName(r.from), MF.areaName(r.to), etaTxt, true);
+      var rf = rideFraction(r, pr);
+      body += trackMapHTML({
+        kind: "ride", from: r.from, to: r.to, fromLabel: MF.areaName(r.from), toLabel: MF.areaName(r.to),
+        t: rf === null ? -9 : rf, eta: MF.fmtDuration(pr.remaining), status: statusLabel, active: true, done: false, emoji: v.emoji, tripKm: r.km
+      });
       if (r.driver) body += driverCardHTML(r.driver, MF.L("আপনার রাইডার", "Your rider"));
     }
     if (pr.idx >= 2) {
@@ -135,7 +139,10 @@ function viewRideTrack(params) {
   }
   if (pr.cancelled || pr.done) {
     if (!pr.cancelled) {
-      body += trackMapHTML(MF.areaName(r.from), MF.areaName(r.to), MF.L("সম্পন্ন", "Complete"), false);
+      body += trackMapHTML({
+        kind: "ride", from: r.from, to: r.to, fromLabel: MF.areaName(r.from), toLabel: MF.areaName(r.to),
+        t: 1, eta: "", status: MF.L("সম্পন্ন", "Complete"), active: false, done: true, emoji: v.emoji, tripKm: r.km
+      });
       if (r.driver) body += driverCardHTML(r.driver, MF.L("আপনার রাইডার", "Your rider"));
     }
     var breakdown = '<div class="card card-pad"><div class="h3" style="margin-bottom:10px">' + MF.L("রাইডের রসিদ", "Ride receipt") + '</div><dl class="kv">' +
@@ -159,7 +166,7 @@ function viewRideTrack(params) {
   return {
     html: html, plain: true,
     onMount: function () { RATE.tmp = 0; RATE.text = ""; },
-    live: function () { var p = MF.rideProgress(r); return "ride:" + r.id + ":" + (p.cancelled ? "c" : p.key) + ":" + (r.rating || 0); }
+    live: function () { var p = MF.rideProgress(r); return "ride:" + r.id + ":" + (p.cancelled ? "c" : p.key) + ":" + (p.cancelled || p.done ? "x" : Math.floor(MF.elapsedOf(r))) + ":" + (r.rating || 0); }
   };
 }
 ACTS["share-ride"] = function (el) {
@@ -268,7 +275,7 @@ function viewParcel() {
     '<div style="display:grid;place-items:center;margin:-4px 0"><span class="swap-badge">' + ic("down", "ic-sm") + '</span></div>' +
     party("to", MF.L("প্রাপকের তথ্য", "Receiver details") + " · " + MF.L("ডেলিভারি", "Delivery"), "📥") + '</div>' + types +
     '<div class="pad" style="padding-top:14px;display:flex;flex-direction:column;gap:12px">' + (sum || '<div class="alert alert-info"><span aria-hidden="true">' + ic("info", "ic-sm") + '</span><div>' + MF.L("প্রেরক ও প্রাপকের এলাকা বেছে নিলে পার্সেলের ভাড়া ও আনুমানিক সময় দেখা যাবে।", "Choose pickup and delivery areas to see the parcel fare and estimated time.") + '</div></div>') + note + '</div>' + cta;
-  return { html: html, sticky: true, live: function () { return "pf:" + PF.type + ":" + PF.payment + ":" + PF.from.areaId + ":" + PF.to.areaId + ":" + (u ? u.wallet.balance : "guest"); } };
+  return { html: html, sticky: true, live: function () { return "pf:" + PF.type + ":" + PF.payment + ":" + PF.from.areaId + ":" + PF.to.areaId + ":" + (u ? u.wallet.balance : ""); } };
 }
 INPUTS["pf"] = function (el) { var sc = el.getAttribute("data-scope"), fl = el.getAttribute("data-field"); if (PF[sc] && fl) PF[sc][fl] = el.value; };
 INPUTS["pf-note"] = function (el) { PF.note = el.value; };
@@ -313,7 +320,14 @@ function viewParcelTrack(params) {
       '<div class="mini-progress" style="background:rgba(255,255,255,.2);margin-top:12px"><i style="width:' + pr.pct + '%"></i></div></div>';
   }
   var body = "";
-  if (!pr.cancelled) body += trackMapHTML(MF.areaName(p.from.areaId), MF.areaName(p.to.areaId), etaTxt, active);
+  if (!pr.cancelled) {
+    var pf = parcelFraction(p, pr);
+    body += trackMapHTML({
+      kind: "parcel", from: p.from.areaId, to: p.to.areaId, fromLabel: MF.areaName(p.from.areaId), toLabel: MF.areaName(p.to.areaId),
+      t: pf === null ? -9 : pf, eta: active ? MF.fmtDuration(pr.remaining) : "", status: MF.stepLabel(key, "parcel"),
+      active: active, done: pr.done, emoji: "🛵", tripKm: p.km
+    });
+  }
   if (p.rider && pr.idx >= 2 && !pr.cancelled) body += driverCardHTML(p.rider, MF.L("আপনার ডেলিভারি রাইডার", "Your delivery rider"));
   if (active && pr.idx >= 1) body += '<div class="otp-box"><div><div class="small b">' + MF.L("ডেলিভারি ওটিপি", "Delivery OTP") + '</div><div class="tiny muted">' + MF.L("পার্সেল হস্তান্তরের সময় প্রাপককে এই কোডটি বলুন", "Share this code with the receiver at handover") + '</div></div><div class="code">' + MF.locDigits(p.otp) + '</div></div>';
   body += '<div class="card card-pad"><div class="h3" style="margin-bottom:12px">' + MF.L("পার্সেলের ধাপ", "Parcel progress") + '</div>' + timelineHTML(MF.D.PARCEL_STEPS, p.createdAt, el, "parcel", pr.cancelled) + '</div>';
@@ -341,7 +355,7 @@ function viewParcelTrack(params) {
   return {
     html: html, plain: true,
     onMount: function () { RATE.tmp = 0; RATE.text = ""; },
-    live: function () { var x = MF.parcelProgress(p); return "parcel:" + p.id + ":" + (x.cancelled ? "c" : x.key) + ":" + (p.rating || 0); }
+    live: function () { var x = MF.parcelProgress(p); return "parcel:" + p.id + ":" + (x.cancelled ? "c" : x.key) + ":" + (x.cancelled || x.done ? "x" : Math.floor(MF.elapsedOf(p))) + ":" + (p.rating || 0); }
   };
 }
 ACTS["share-parcel"] = function (el) {

@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="xyz.meerafoodi.app"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="2"
+    android:versionName="1.1.0">
 
-    <!-- Offline-first app: the whole experience is bundled in assets/web and served
-         locally through a virtual https origin. No INTERNET permission is requested. -->
+    <!-- The app itself is bundled offline in assets/web and served from a virtual https origin.
+         INTERNET is used only for:
+           - account verification / Google sign-in through https://api.meerafoodi.xyz (the auth gateway)
+           - opening external links (maps, share targets) in the user's browser -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
@@ -30,6 +33,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Google sign-in completes with meerafoodi://oauth?ticket=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="meerafoodi" android:host="oauth" />
             </intent-filter>
         </activity>
     </application>

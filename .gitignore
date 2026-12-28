@@ -22,3 +22,6 @@ ios/Pods/
 apps/android/build/
 *.keystore
 *.jks
+
+# TypeScript incremental build info
+*.tsbuildinfo

@@ -819,3 +819,128 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* ==========================================================================
+   v1.1 design refresh — photo hero, photo tiles, banner rail, store/product photos
+   ========================================================================== */
+.cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+/* hero with photo backdrop */
+.hero-card-photo { background: #0A3B2D; }
+.hero-card-photo::after { display: none; }
+.hero-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; transform: scale(1.02); }
+.hero-photo-shade {
+  position: absolute; inset: 0; z-index: 0;
+  background: linear-gradient(180deg, rgba(5, 22, 16, 0.62) 0%, rgba(5, 22, 16, 0.2) 38%, rgba(5, 22, 16, 0.86) 100%);
+}
+.hero-card-photo > *:not(.hero-photo):not(.hero-photo-shade) { position: relative; z-index: 1; }
+.hero-card-photo .hero-ticket-photo { background: rgba(6, 24, 18, 0.62); border-color: rgba(255, 255, 255, 0.18); }
+.hero-ticket-row .hero-thumb { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; flex: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); }
+
+/* service tiles: photo */
+.service-tile-photo {
+  min-height: 128px; justify-content: flex-end; align-items: flex-start; text-align: left; gap: 2px;
+  padding: 12px 13px 12px; color: #fff; border: 0; background: #0A3B2D;
+  box-shadow: 0 12px 26px -14px rgba(8, 30, 22, 0.4);
+}
+.service-tile-photo:hover { box-shadow: 0 18px 34px -14px rgba(8, 30, 22, 0.5); border: 0; }
+.service-tile-photo .cover-img { transition: transform 0.5s ease; }
+.service-tile-photo:hover .cover-img { transform: scale(1.07); }
+.tile-shade { position: absolute; inset: 0; background: linear-gradient(185deg, rgba(6, 18, 14, 0.05) 15%, rgba(6, 18, 14, 0.82) 100%); }
+.service-tile-photo .tile-chip {
+  position: absolute; top: 10px; left: 10px; width: 34px; height: 34px; border-radius: 11px; font-size: 18px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
+}
+.service-tile-photo:hover .tile-chip { transform: scale(1.06) rotate(-4deg); }
+.service-tile-photo b { position: relative; font-size: 14.5px; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); }
+.service-tile-photo .tile-desc { position: relative; font-size: 11.5px; color: rgba(255, 255, 255, 0.82); line-height: 1.35; display: block; }
+
+/* offer / feature photo banner rail */
+.photo-rail {
+  display: flex; gap: 16px; overflow-x: auto; padding: 4px 2px 14px; scroll-snap-type: x mandatory;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.photo-rail::-webkit-scrollbar { display: none; }
+.photo-banner {
+  position: relative; flex: 0 0 min(440px, 82%); min-height: 216px; border-radius: 26px; overflow: hidden;
+  scroll-snap-align: start; color: #fff; background: #0A3B2D; box-shadow: 0 22px 44px -22px rgba(8, 30, 22, 0.55);
+  transition: transform 0.2s ease;
+}
+.photo-banner:hover { transform: translateY(-3px); }
+.photo-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s ease; }
+.photo-banner:hover img { transform: scale(1.04); }
+.photo-banner-shade { position: absolute; inset: 0; background: linear-gradient(92deg, rgba(5, 20, 14, 0.9) 0%, rgba(5, 20, 14, 0.66) 46%, rgba(5, 20, 14, 0.12) 100%); }
+.photo-banner-body { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 6px; min-height: 216px; padding: 22px; }
+.photo-banner-kicker {
+  display: inline-flex; align-items: center; font-family: var(--font-display); font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase; padding: 4px 10px; border-radius: 99px;
+  background: rgba(255, 255, 255, 0.17); border: 1px solid rgba(255, 255, 255, 0.24); backdrop-filter: blur(6px);
+}
+.photo-banner b { font-family: var(--font-display); font-size: clamp(19px, 2vw, 24px); line-height: 1.22; letter-spacing: -0.02em; max-width: 82%; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35); }
+.photo-banner-sub { font-size: 13px; color: rgba(255, 255, 255, 0.86); max-width: 82%; line-height: 1.45; }
+.photo-banner-cta {
+  display: inline-flex; align-items: center; gap: 3px; margin-top: 8px; background: #fff; color: #14241D;
+  font-weight: 700; font-size: 13px; padding: 8px 14px; border-radius: 99px; box-shadow: 0 10px 22px rgba(0, 0, 0, 0.25);
+}
+.photo-banner-cta svg { color: var(--red); }
+
+/* vertical cards with photo top */
+.vertical-card-photo { padding: 0; overflow: hidden; gap: 0; }
+.vertical-media { position: relative; display: block; height: 136px; overflow: hidden; background: #0A3B2D; }
+.vertical-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s ease; }
+.vertical-card-photo:hover .vertical-media img { transform: scale(1.05); }
+.vertical-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5, 20, 14, 0.05) 30%, rgba(5, 20, 14, 0.62) 100%); }
+.vertical-media .vertical-icon { position: absolute; left: 16px; bottom: 14px; width: 44px; height: 44px; border-radius: 14px; font-size: 22px; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25); }
+.vertical-copy { display: flex; flex-direction: column; gap: 9px; padding: 16px 20px 20px; flex: 1; }
+
+/* store card photo cover */
+.store-cover-photo { height: 172px; display: block; background: #0A3B2D; }
+.store-cover-photo .cover-img { transition: transform 0.5s ease; }
+.store-card:hover .store-cover-photo .cover-img { transform: scale(1.05); }
+.cover-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6, 20, 15, 0.02) 35%, rgba(6, 20, 15, 0.66) 100%); }
+.store-cover-photo .em-chip {
+  position: absolute; left: 12px; bottom: 12px; width: 42px; height: 42px; border-radius: 14px; font-size: 23px;
+  display: grid; place-items: center; background: rgba(255, 255, 255, 0.94); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25);
+  filter: none; transition: transform 0.25s; z-index: 1;
+}
+.store-card:hover .store-cover-photo .em-chip { transform: scale(1.06) rotate(-4deg); }
+.store-cover-photo .promo { left: 64px; bottom: 16px; z-index: 1; max-width: calc(100% - 76px); }
+
+/* product card photo thumb */
+.product-thumb-photo { height: 132px; display: block; background: #F3ECE6; }
+.product-thumb-photo .cover-img { transition: transform 0.45s ease; }
+.product-card:hover .product-thumb-photo .cover-img { transform: scale(1.06); }
+.product-thumb-photo .thumb-chip {
+  position: absolute; left: 8px; bottom: 8px; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center;
+  font-size: 16px; background: rgba(255, 255, 255, 0.93); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+}
+
+/* store hero photo */
+.store-hero-photo { background: #0A3B2D; min-height: 260px; align-items: flex-end; }
+.store-hero-photo::after { display: none; }
+.store-hero > .store-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
+.store-hero-shade { position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, rgba(5, 20, 14, 0.3) 0%, rgba(5, 20, 14, 0.86) 100%); }
+.store-hero-photo .em-chip {
+  width: 78px; height: 78px; border-radius: 22px; font-size: 42px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.94); box-shadow: 0 12px 26px rgba(0, 0, 0, 0.28); filter: none;
+}
+.store-hero-photo h1 { text-shadow: 0 2px 14px rgba(0, 0, 0, 0.4); }
+
+@media (max-width: 900px) {
+  .photo-banner { flex-basis: 86%; }
+}
+@media (max-width: 640px) {
+  .service-tile-photo { min-height: 106px; padding: 9px 9px 10px; align-items: flex-start; }
+  .service-tile-photo .tile-chip { width: 28px; height: 28px; font-size: 15px; top: 7px; left: 7px; border-radius: 9px; }
+  .service-tile-photo b { font-size: 12.5px; }
+  .service-tile-photo .tile-desc { display: none; }
+  .photo-banner, .photo-banner-body { min-height: 188px; }
+  .photo-banner { flex-basis: 88%; border-radius: 22px; }
+  .photo-banner-body { padding: 16px; }
+  .photo-banner b { max-width: 92%; }
+  .store-cover-photo { height: 140px; }
+  .product-thumb-photo { height: 100px; }
+  .vertical-media { height: 112px; }
+  .store-hero-photo { min-height: 210px; }
+  .store-hero-photo .em-chip { width: 60px; height: 60px; font-size: 32px; border-radius: 18px; }
+}

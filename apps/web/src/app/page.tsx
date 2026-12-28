@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, Search, ShieldCheck, Sparkles, Star, Timer, Wallet } from "lucide-react";
+import { ArrowRight, ChevronRight, Search, ShieldCheck, Sparkles, Star, Timer, Wallet } from "lucide-react";
 import { useApp } from "@/lib/store";
-import { offerBanners, serviceCatalog } from "@/lib/seed";
+import { serviceCatalog } from "@/lib/seed";
 import { pick } from "@/lib/hooks";
 import { StoreCard } from "@/components/cards";
 import { SectionHead } from "@/components/ui";
+import { PHOTO_BANNERS, serviceImage } from "@/lib/media";
 
 const verticals = [
   {
     href: "/ride/",
     service: "ride",
+    img: "/img/banners/ride.jpg",
     emoji: "🏍️",
     color: "#F4A300",
     soft: "#FFF3D6",
@@ -27,6 +29,7 @@ const verticals = [
   {
     href: "/parcel/",
     service: "parcel",
+    img: "/img/banners/parcel.jpg",
     emoji: "📦",
     color: "#0E7490",
     soft: "#E0F5FA",
@@ -40,6 +43,7 @@ const verticals = [
   {
     href: "/custom/",
     service: "custom",
+    img: "/img/banners/offer.jpg",
     emoji: "✍️",
     color: "#B45309",
     soft: "#FEF1DC",
@@ -137,7 +141,9 @@ export default function HomePage() {
           </div>
 
           <div className="hero-visual rise" aria-hidden="true">
-            <div className="hero-card">
+            <div className="hero-card hero-card-photo">
+              <img className="hero-photo" src="/img/banners/food.jpg" alt="" />
+              <div className="hero-photo-shade" />
               <div className="hero-card-top">
                 <img src="/brand/logo-full.png" alt="Meera Foodi" />
                 <div className="hero-eta">
@@ -145,9 +151,9 @@ export default function HomePage() {
                   <b>{t("28 min", "২৮ মিনিটে")}</b>
                 </div>
               </div>
-              <div className="hero-ticket">
+              <div className="hero-ticket hero-ticket-photo">
                 <div className="hero-ticket-row">
-                  <span className="em">🍛</span>
+                  <img className="hero-thumb" src="/img/products/kacchi.jpg" alt="" />
                   <div>
                     <b>{t("Kacchi Biryani + Borhani", "কাচ্চি বিরিয়ানি + বোরহানি")}</b>
                     <span>{t("Meera Kitchen · Dhanmondi", "মীরা কিচেন · ধানমন্ডি")}</span>
@@ -183,11 +189,13 @@ export default function HomePage() {
               <Link
                 key={s.key}
                 href={s.key === "ride" ? "/ride/" : s.key === "parcel" ? "/parcel/" : s.key === "custom" ? "/custom/" : `/stores/?service=${s.key}`}
-                className="service-tile"
+                className="service-tile service-tile-photo"
               >
-                <span className="icon-box" style={{ background: s.soft }} aria-hidden>{s.emoji}</span>
+                <img className="cover-img" src={serviceImage(s.key)} alt="" loading="lazy" />
+                <span className="tile-shade" aria-hidden />
+                <span className="icon-box tile-chip" style={{ background: "rgba(255,255,255,0.92)" }} aria-hidden>{s.emoji}</span>
                 <b>{t(s.en, s.bn)}</b>
-                <span>{t(s.descEn, s.descBn)}</span>
+                <span className="tile-desc">{t(s.descEn, s.descBn)}</span>
               </Link>
             ))}
           </div>
@@ -215,12 +223,17 @@ export default function HomePage() {
             subtitle={t("Apply the coupon at checkout — discounts come straight off your total.", "চেকআউটে কুপন বসান — ছাড় সরাসরি বিল থেকে কমবে।")}
             action={<Link href="/offers/" className="link small row">{t("All offers", "সব অফার")} <ArrowRight size={15} /></Link>}
           />
-          <div className="offer-rail">
-            {offerBanners.map((o) => (
-              <Link key={o.id} href="/offers/" className="offer-card" style={{ background: o.gradient }}>
-                <span className="em" aria-hidden>{o.emoji}</span>
-                <b>{t(o.titleEn, o.titleBn)}</b>
-                <span>{t(o.subtitleEn, o.subtitleBn)}</span>
+          <div className="photo-rail">
+            {PHOTO_BANNERS.map((b) => (
+              <Link key={b.img} href={b.to} className="photo-banner">
+                <img src={b.img} alt="" loading="lazy" />
+                <span className="photo-banner-shade" aria-hidden />
+                <span className="photo-banner-body">
+                  <span className="photo-banner-kicker">{t(b.kicker[0], b.kicker[1])}</span>
+                  <b>{t(b.title[0], b.title[1])}</b>
+                  <span className="photo-banner-sub">{t(b.sub[0], b.sub[1])}</span>
+                  <span className="photo-banner-cta">{t(b.cta[0], b.cta[1])} <ChevronRight size={14} /></span>
+                </span>
               </Link>
             ))}
           </div>
@@ -250,11 +263,17 @@ export default function HomePage() {
           />
           <div className="vertical-grid">
             {verticals.filter((v) => enabled(v.service)).map((v) => (
-              <Link key={v.href} href={v.href} className="vertical-card">
-                <span className="vertical-icon" style={{ background: v.soft }} aria-hidden>{v.emoji}</span>
-                <h3>{t(v.en, v.bn)}</h3>
-                <p>{t(v.descEn, v.descBn)}</p>
-                <span className="vertical-cta">{t(v.ctaEn, v.ctaBn)} <ArrowRight size={15} /></span>
+              <Link key={v.href} href={v.href} className="vertical-card vertical-card-photo">
+                <span className="vertical-media">
+                  <img src={v.img} alt="" loading="lazy" />
+                  <span className="vertical-shade" aria-hidden />
+                  <span className="vertical-icon" style={{ background: v.soft }} aria-hidden>{v.emoji}</span>
+                </span>
+                <span className="vertical-copy">
+                  <h3>{t(v.en, v.bn)}</h3>
+                  <p>{t(v.descEn, v.descBn)}</p>
+                  <span className="vertical-cta">{t(v.ctaEn, v.ctaBn)} <ArrowRight size={15} /></span>
+                </span>
               </Link>
             ))}
           </div>

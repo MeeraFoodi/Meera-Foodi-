@@ -111,6 +111,22 @@
     var hit = MF.resolve(parsed);
     var def, params = parsed.params || [];
     if (hit) { def = hit.def; params = hit.params; }
+
+    /* Mandatory auth gate (customer only): first launch shows onboarding, then every route
+       except the login screen requires a signed-in customer. There is no guest mode. */
+    var gateName = parsed.name || "home";
+    if (!MF.isLoggedIn()) {
+      if (!MF.state.onboardingSeen) {
+        if (gateName !== "onboarding") { MF.navigate("onboarding", true); return; }
+      } else if (gateName !== "login" && gateName !== "onboarding") {
+        MF.navigate("login?next=" + encodeURIComponent(currentNext()), true);
+        return;
+      }
+    } else if (gateName === "onboarding") {
+      MF.navigate("home", true);
+      return;
+    }
+
     MF.setCurrent({ name: parsed.name, params: params, query: parsed.query || {}, path: parsed.path });
 
     var res;
@@ -155,6 +171,11 @@
     if (MF.sheetOpen()) { MF.closeSheet(); afterLayerClose(); return "handled"; }
     if (MF.dialogOpen()) { MF.closeDialog(); return "handled"; }
     var cur = MF.current();
+    if (!MF.isLoggedIn()) {
+      if (cur && cur.name === "onboarding" && typeof window.__meeraOnbBack === "function") return window.__meeraOnbBack();
+      if (cur && cur.name === "login" && typeof window.__meeraAuthBack === "function" && window.__meeraAuthBack()) return "handled";
+      return "exit";
+    }
     if (cur && cur.name === "login" && typeof AUTH !== "undefined" && AUTH.mode === "done") {
       MF.toast(MF.L("রিকভারি কোডটি কপি করে “এগিয়ে যান” চাপুন।", "Copy your recovery code and tap Continue."), "info");
       return "handled";
@@ -433,6 +454,7 @@
 
   /* ------------------------------ routes --------------------------------- */
   var ROUTES = {
+    "onboarding": viewOnboarding,
     "home": viewHome,
     "search": viewSearch,
     "stores": viewStores,
@@ -453,6 +475,8 @@
     "custom": viewCustom,
     "requests": viewRequests,
     "profile": viewProfile,
+    "verify-email": viewVerifyEmail,
+    "verify-phone": viewVerifyPhone,
     "wallet": viewWallet,
     "addresses": viewAddresses,
     "settings": viewSettings,

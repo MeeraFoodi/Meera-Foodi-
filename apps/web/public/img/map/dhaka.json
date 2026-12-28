@@ -1,0 +1,38 @@
+{
+  "tiles": {
+    "provider": "OpenStreetMap standard tiles",
+    "zoom": 13,
+    "x": [
+      6150,
+      6155
+    ],
+    "y": [
+      3535,
+      3541
+    ],
+    "attribution": "© OpenStreetMap contributors (ODbL)"
+  },
+  "crop": {
+    "x": 188,
+    "y": 235,
+    "w": 1201,
+    "h": 1201
+  },
+  "bounds": {
+    "latTop": 23.889134,
+    "latBottom": 23.700493,
+    "lonLeft": 90.295944,
+    "lonRight": 90.50211,
+    "w": 900,
+    "h": 900
+  },
+  "view": {
+    "latTop": 23.889134,
+    "latBottom": 23.700493,
+    "lonLeft": 90.295944,
+    "lonRight": 90.50211,
+    "w": 900,
+    "h": 900
+  },
+  "attribution": "© OpenStreetMap contributors"
+}

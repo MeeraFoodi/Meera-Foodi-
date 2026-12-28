@@ -14,8 +14,13 @@ function viewProfile() {
   if (u) {
     var tripCount = u.rides.length + u.parcels.length;
     html += '<section class="profile-head">' +
-      '<div class="profile-top"><div class="avatar-lg">' + MF.esc(initialsOf(u.name)) + '</div>' +
-        '<div class="grow"><div class="profile-name">' + MF.esc(u.name) + '</div><div class="profile-phone">' + MF.locDigits(prettyPhone(u.phone)) + '</div>' +
+      '<div class="profile-top"><div class="avatar-lg">' + (u.avatar ? '<img src="' + MF.esc(u.avatar) + '" alt="" referrerpolicy="no-referrer">' : MF.esc(initialsOf(u.name))) + '</div>' +
+        '<div class="grow"><div class="profile-name">' + MF.esc(u.name) + '</div><div class="profile-phone">' + (u.phone ? MF.locDigits(prettyPhone(u.phone)) : MF.esc(u.email || "")) + '</div>' +
+          '<div class="profile-badges">' +
+            (u.phone ? (u.phoneVerified ? '<span class="pbadge on">' + ic("check", "ic-xs") + MF.L("মোবাইল যাচাইকৃত", "Mobile verified") + '</span>' : '<span class="pbadge">' + MF.L("মোবাইল অযাচাইকৃত", "Mobile unverified") + '</span>') : "") +
+            (u.email ? (u.emailVerified ? '<span class="pbadge on">' + ic("check", "ic-xs") + MF.L("ইমেইল যাচাইকৃত", "Email verified") + '</span>' : '<span class="pbadge">' + MF.L("ইমেইল অযাচাইকৃত", "Email unverified") + '</span>') : "") +
+            (u.authProvider === "google" ? '<span class="pbadge on g">' + MF.L("Google অ্যাকাউন্ট", "Google account") + '</span>' : "") +
+          '</div>' +
           '<div class="tiny" style="color:rgba(255,255,255,.65);margin-top:3px">' + ic("shield", "ic-xs") + ' ' + MF.L("সদস্য হয়েছেন ", "Member since ") + MF.esc(MF.fmtWhen(u.createdAt).split(",")[0]) + '</div></div>' +
         '<button class="icon-btn" data-act="go" data-to="wallet" aria-label="Meera Wallet" style="background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.22);color:#fff;box-shadow:none">' + ic("wallet", "ic-sm") + '</button></div>' +
       '<div class="profile-stats">' +
@@ -23,14 +28,7 @@ function viewProfile() {
         '<div class="pstat"><b>' + MF.num(tripCount) + '</b><span>' + MF.L("রাইড ও পার্সেল", "Rides & parcels") + '</span></div>' +
         '<div class="pstat"><b>' + MF.money(u.wallet.balance) + '</b><span>' + MF.L("ওয়ালেট", "Wallet") + '</span></div>' +
       '</div></section>';
-  } else {
-    html += '<section class="profile-head" style="padding-bottom:20px">' +
-      '<div class="profile-top"><div class="avatar-lg" style="background:rgba(255,255,255,.16)">' + ic("user", "ic-lg") + '</div>' +
-        '<div class="grow"><div class="profile-name">' + MF.L("অতিথি", "Guest") + '</div>' +
-          '<div class="profile-phone" style="line-height:1.5">' + MF.L("লগইন করলে অর্ডার, ওয়ালেট, ঠিকানা ও পছন্দের তালিকা সব সেভ থাকবে।", "Log in to keep your orders, wallet, addresses and favourites saved.") + '</div></div></div>' +
-      '<button class="btn btn-lg btn-block" data-act="go" data-to="login?next=profile" style="background:#fff;color:#0B3D2E;border-color:transparent;margin-top:14px;position:relative;z-index:1">' + ic("user", "ic-sm") + MF.L("লগইন / রেজিস্টার করুন", "Log in / Register") + '</button></section>';
   }
-
   var g1 = "";
   if (u) {
     g1 += menuItemHTML("orders", "bag", "red", MF.L("আমার অর্ডার", "My orders"), MF.L("চলমান ও আগের সব অর্ডার", "Live tracking and order history"));
@@ -39,14 +37,21 @@ function viewProfile() {
   g1 += menuItemHTML("wallet", "wallet", "green", MF.L("Meera Wallet", "Meera Wallet"), u ? MF.L("ব্যালেন্স " + MF.money(u.wallet.balance) + " · ২% ক্যাশব্যাক", "Balance " + MF.money(u.wallet.balance) + " · 2% cashback") : MF.L("ব্যালেন্স, ক্যাশব্যাক ও লেনদেন", "Balance, cashback and transactions"));
   if (u) g1 += menuItemHTML("addresses", "pin", "amber", MF.L("সংরক্ষিত ঠিকানা", "Saved addresses"), u.addresses.length ? MF.L(MF.num(u.addresses.length) + "টি ঠিকানা সংরক্ষিত", MF.num(u.addresses.length) + " saved addresses") : MF.L("ডেলিভারির ঠিকানা যোগ করুন", "Add your delivery addresses"));
 
+  if (u) {
+    g1 += menuItemHTML("verify-email", "mail", "blue", MF.L("ইমেইল (Gmail) যাচাই", "Email (Gmail) verification"),
+      u.email ? MF.esc(u.email) + (u.emailVerified ? " · " + MF.L("যাচাইকৃত", "verified") : " · " + MF.L("যাচাই করা বাকি", "not verified yet")) : MF.L("ইমেইল যোগ করে যাচাই করুন", "Add and verify your email"),
+      u.emailVerified ? '<span class="pill pill-green">' + ic("check", "ic-xs") + MF.L("যাচাইকৃত", "Verified") + '</span>' : '<span class="pill pill-amber">' + MF.L("যাচাই করুন", "Verify") + '</span>');
+    g1 += menuItemHTML("verify-phone", "phone", "green", MF.L("মোবাইল নম্বর যাচাই", "Mobile number verification"),
+      u.phone ? MF.locDigits(prettyPhone(u.phone)) + (u.phoneVerified ? " · " + MF.L("যাচাইকৃত", "verified") : " · SMS কোড দিয়ে যাচাই করুন") : MF.L("মোবাইল নম্বর যোগ করে যাচাই করুন", "Add and verify your mobile number"),
+      u.phoneVerified ? '<span class="pill pill-green">' + ic("check", "ic-xs") + MF.L("যাচাইকৃত", "Verified") + '</span>' : '<span class="pill pill-amber">' + MF.L("যাচাই করুন", "Verify") + '</span>');
+  }
+
   var g2 = "";
   if (u) {
     g2 += menuItemHTML("rides", "bike", "green", MF.L("রাইড হিস্ট্রি", "Ride history"), MF.L("আপনার সব রাইড ও রসিদ", "All your rides and receipts"));
     g2 += menuItemHTML("parcels", "box", "blue", MF.L("পার্সেল হিস্ট্রি", "Parcel history"), MF.L("পাঠানো পার্সেলের তালিকা", "Parcels you have sent"));
     g2 += menuItemHTML("requests", "spark", "purple", MF.L("কাস্টম অনুরোধ", "Custom requests"), u.requests.length ? MF.L(MF.num(u.requests.length) + "টি অনুরোধ", MF.num(u.requests.length) + " requests") : MF.L("বিশেষ কিছু লাগলে লিখে জানান", "Ask us for something special"));
     g2 += menuItemHTML("notifications", "bell", "red", MF.L("নোটিফিকেশন", "Notifications"), MF.L("অর্ডার, রাইড ও অফারের আপডেট", "Order, ride and offer updates"), unread ? '<span class="pill pill-red">' + MF.num(unread) + ' ' + MF.L("নতুন", "new") + '</span>' : "");
-  } else {
-    g2 += menuItemHTML("offers", "tag", "amber", MF.L("অফার ও কুপন", "Offers & coupons"), MF.L("ছাড় ও কুপন কোড দেখুন", "See discounts and coupon codes"));
   }
 
   var g3 = "";
@@ -61,11 +66,11 @@ function viewProfile() {
     (g2 ? '<div class="menu-group">' + g2 + '</div>' : "") +
     '<div class="menu-group">' + g3 + '</div>' +
     (u ? '<button class="btn btn-danger btn-block" data-act="logout">' + ic("logout", "ic-sm") + MF.L("লগআউট করুন", "Log out") + '</button>' : "") +
-    '<div class="home-copy">Meera Foodi · v1.0.0 · meerafoodi.xyz</div></div>';
+    '<div class="home-copy">Meera Foodi · v1.1.0 · meerafoodi.xyz</div></div>';
 
   return {
     html: html, tabs: true,
-    live: function () { return "profile:" + (u ? u.name + ":" + u.orders.length + ":" + u.rides.length + ":" + u.parcels.length + ":" + u.favorites.length + ":" + u.addresses.length + ":" + u.requests.length + ":" + u.wallet.balance : "guest") + ":" + unread + ":" + MF.state.theme + ":" + MF.state.lang; }
+    live: function () { return "profile:" + (u ? u.name + ":" + u.email + ":" + (u.emailVerified ? 1 : 0) + ":" + (u.phoneVerified ? 1 : 0) + ":" + u.orders.length + ":" + u.rides.length + ":" + u.parcels.length + ":" + u.favorites.length + ":" + u.addresses.length + ":" + u.requests.length + ":" + u.wallet.balance : "") + ":" + unread + ":" + MF.state.theme + ":" + MF.state.lang; }
   };
 }
 

@@ -7,6 +7,7 @@ import { useApp } from "@/lib/store";
 import { useQueryParam, pick } from "@/lib/hooks";
 import { formatTaka } from "@/lib/format";
 import { CartBar, ProductCard } from "@/components/cards";
+import { storeImage } from "@/lib/media";
 import { EmptyState, Rating } from "@/components/ui";
 
 function StorePageInner() {
@@ -65,8 +66,10 @@ function StorePageInner() {
         <Link href={`/stores/?service=${store.service}`} className="back-link"><ArrowLeft size={15} /> {t("Back to shops", "দোকানে ফিরুন")}</Link>
 
         {/* store hero */}
-        <section className="store-hero" style={{ background: store.gradient }}>
-          <span className="big-em" aria-hidden>{store.emoji}</span>
+        <section className="store-hero store-hero-photo" style={{ background: store.gradient }}>
+          <img className="store-hero-img" src={storeImage(store.id)} alt="" />
+          <span className="store-hero-shade" aria-hidden />
+          <span className="big-em em-chip" aria-hidden>{store.emoji}</span>
           <div className="grow" style={{ minWidth: 240 }}>
             <div className="row-wrap" style={{ marginBottom: 6 }}>
               {!store.open ? <span className="badge badge-red">{t("Closed now", "এখন বন্ধ")}</span> : <span className="badge badge-green">{t("Open now", "এখন খোলা")}</span>}

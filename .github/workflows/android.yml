@@ -21,7 +21,7 @@ jobs:
     name: Build signed release APK
     runs-on: ubuntu-latest
     env:
-      VERSION_NAME: 1.0.0
+      VERSION_NAME: 1.1.0
       VERSION_CODE: ${{ github.run_number }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
     steps:

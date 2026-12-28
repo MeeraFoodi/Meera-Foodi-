@@ -23,9 +23,9 @@ function viewSettings() {
       '<div class="sec-head" style="padding-top:16px"><div class="sec-title" style="font-size:14px;color:var(--ink-2)">' + MF.L("অ্যাকাউন্ট ও নিরাপত্তা", "Account & security") + '</div></div>' +
       '<div class="menu-group">' +
         menuItemHTML("wallet", "wallet", "green", MF.L("Meera Wallet", "Meera Wallet"), MF.L("ব্যালেন্স " + MF.money(u.wallet.balance), "Balance " + MF.money(u.wallet.balance))) +
-        '<button class="menu-item" data-act="open-change-pw"><span class="menu-ic amber">' + ic("lock", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block">' + MF.L("পাসওয়ার্ড পরিবর্তন করুন", "Change password") + '</span><span class="menu-sub" style="display:block">' + MF.L("নিয়মিত পাসওয়ার্ড বদলালে অ্যাকাউন্ট নিরাপদ থাকে", "Changing it regularly keeps your account safe") + '</span></span><span class="menu-arrow">' + ic("right", "ic-sm") + '</span></button>' +
+        (u.authProvider !== "google" || u.phone ? '<button class="menu-item" data-act="open-change-pw"><span class="menu-ic amber">' + ic("lock", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block">' + MF.L("পাসওয়ার্ড পরিবর্তন করুন", "Change password") + '</span><span class="menu-sub" style="display:block">' + MF.L("নিয়মিত পাসওয়ার্ড বদলালে অ্যাকাউন্ট নিরাপদ থাকে", "Changing it regularly keeps your account safe") + '</span></span><span class="menu-arrow">' + ic("right", "ic-sm") + '</span></button>' : "") +
         menuItemHTML("notifications", "bell", "red", MF.L("নোটিফিকেশন", "Notifications"), MF.L("অর্ডার, রাইড ও অফারের আপডেট", "Order, ride and offer updates")) +
-        '<button class="menu-item" data-act="logout"><span class="menu-ic red">' + ic("logout", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block">' + MF.L("লগআউট", "Log out") + '</span><span class="menu-sub" style="display:block">' + MF.esc(prettyPhone(u.phone)) + '</span></span><span class="menu-arrow">' + ic("right", "ic-sm") + '</span></button>' +
+        '<button class="menu-item" data-act="logout"><span class="menu-ic red">' + ic("logout", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block">' + MF.L("লগআউট", "Log out") + '</span><span class="menu-sub" style="display:block">' + MF.esc(u.phone ? prettyPhone(u.phone) : (u.email || "")) + '</span></span><span class="menu-arrow">' + ic("right", "ic-sm") + '</span></button>' +
       '</div>';
   } else {
     account =
@@ -50,16 +50,16 @@ function viewSettings() {
     '<div class="menu-group">' +
       menuItemHTML("help", "help", "blue", MF.L("সহায়তা ও প্রশ্নোত্তর", "Help & FAQ"), MF.L("সাধারণ প্রশ্নের উত্তর", "Answers to common questions")) +
       menuItemHTML("policies", "shield", "", MF.L("শর্তাবলী ও নীতিমালা", "Terms & policies"), MF.L("ব্যবহারের শর্ত, প্রাইভেসি ও রিফান্ড নীতি", "Terms of use, privacy and refund policy")) +
-      menuItemHTML("about", "info", "", MF.L("অ্যাপ সম্পর্কে", "About the app"), "Meera Foodi · v1.0.0") +
+      menuItemHTML("about", "info", "", MF.L("অ্যাপ সম্পর্কে", "About the app"), "Meera Foodi · v1.1.0") +
       '<button class="menu-item" data-act="reset-data"><span class="menu-ic red">' + ic("refresh", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block">' + MF.L("অ্যাপ ডেটা রিসেট করুন", "Reset app data") + '</span><span class="menu-sub" style="display:block">' + MF.L("এই ডিভাইসের সব অ্যাকাউন্ট, কার্ট ও অর্ডার মুছে ফেলুন", "Erase all accounts, cart and orders on this device") + '</span></span><span class="menu-arrow">' + ic("right", "ic-sm") + '</span></button>' +
       (u ? '<button class="menu-item" data-act="delete-account"><span class="menu-ic red">' + ic("trash", "ic-sm") + '</span><span class="menu-text"><span class="menu-title" style="display:block;color:var(--red)">' + MF.L("অ্যাকাউন্ট মুছে ফেলুন", "Delete account") + '</span><span class="menu-sub" style="display:block">' + MF.L("আপনার অ্যাকাউন্ট ও সংরক্ষিত তথ্য স্থায়ীভাবে মুছে যাবে", "Your account and saved data will be permanently removed") + '</span></span><span class="menu-arrow">' + ic("right", "ic-sm") + '</span></button>' : "") +
     '</div>';
 
   var html = head + '<div class="pad" style="padding-top:2px;display:flex;flex-direction:column;gap:0">' + appearance + account + partner + dataSec +
-    '<div class="home-copy" style="padding-top:18px">Meera Foodi v1.0.0 · meerafoodi.xyz<br>' + MF.L("ঢাকা, বাংলাদেশ", "Dhaka, Bangladesh") + '</div></div>';
+    '<div class="home-copy" style="padding-top:18px">Meera Foodi v1.1.0 · meerafoodi.xyz<br>' + MF.L("ঢাকা, বাংলাদেশ", "Dhaka, Bangladesh") + '</div></div>';
   return {
     html: html, plain: true,
-    live: function () { return "settings:" + MF.state.theme + ":" + MF.state.lang + ":" + (u ? u.phone + ":" + u.applications.length + ":" + u.wallet.balance : "guest"); }
+    live: function () { return "settings:" + MF.state.theme + ":" + MF.state.lang + ":" + (u ? u.phone + ":" + u.email + ":" + u.applications.length + ":" + u.wallet.balance : ""); }
   };
 }
 

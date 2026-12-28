@@ -35,8 +35,13 @@ import java.util.Map;
  *
  * A single-activity WebView that loads the bundled offline web app from assets/web
  * through the virtual https origin {@code https://appassets.androidplatform.net/}.
- * The app requests no INTERNET permission: every request to that host is answered
- * from the APK's assets and every other request is refused locally.
+ * Every request to that host is answered from the APK's assets. Network access
+ * (INTERNET permission, https only) is used for the auth gateway
+ * (https://api.meerafoodi.xyz) and nothing else; top-level navigations to other
+ * sites open in the user's browser instead of inside the app.
+ *
+ * Google sign-in returns through the custom scheme {@code meerafoodi://oauth?ticket=...}
+ * which is forwarded to the web app as {@code window.__meeraOAuth({ticket, state, error})}.
  */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
@@ -48,6 +53,8 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private long lastBackAt = 0L;
+    private boolean pageLoaded = false;
+    private String pendingOAuth = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -88,6 +95,50 @@ public class MainActivity extends Activity {
         } else {
             webView.loadUrl(START_URL);
         }
+        captureOAuthIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureOAuthIntent(intent);
+    }
+
+    /** Reads meerafoodi://oauth?ticket=...&state=...&error=... from an intent. */
+    private void captureOAuthIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        if (!"meerafoodi".equalsIgnoreCase(data.getScheme()) || !"oauth".equalsIgnoreCase(data.getHost())) return;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject();
+            String ticket = data.getQueryParameter("ticket");
+            String state = data.getQueryParameter("state");
+            String error = data.getQueryParameter("error");
+            if (ticket != null) o.put("ticket", ticket);
+            if (state != null) o.put("state", state);
+            if (error != null) o.put("error", error);
+            pendingOAuth = o.toString();
+            deliverOAuth();
+        } catch (Throwable ignored) {
+            // malformed oauth redirect: ignore rather than crash
+        }
+    }
+
+    private void deliverOAuth() {
+        if (pendingOAuth == null || webView == null || !pageLoaded) return;
+        final String payload = pendingOAuth;
+        pendingOAuth = null;
+        webView.post(new Runnable() {
+            @Override
+            public void run() {
+                if (webView == null) return;
+                webView.evaluateJavascript(
+                        "(function(){try{if(typeof window.__meeraOAuth==='function'){window.__meeraOAuth(" + payload + ");}}catch(e){}})()",
+                        null);
+            }
+        });
     }
 
     @Override
@@ -277,7 +328,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String getVersion() {
-            return "1.0.0";
+            return "1.1.0";
         }
     }
 
@@ -288,9 +339,16 @@ public class MainActivity extends Activity {
             if (uri != null && HOST.equals(uri.getHost())) {
                 return serve(uri.getPath());
             }
-            // The app is offline by design: refuse anything that is not bundled.
-            return new WebResourceResponse("text/plain", "utf-8", 403, "Offline", new HashMap<String, String>(),
-                    new ByteArrayInputStream(new byte[0]));
+            // Bundled app assets are answered locally above. Everything else (e.g. the
+            // https auth gateway) goes through the normal network stack; cleartext is off.
+            return null;
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            pageLoaded = true;
+            deliverOAuth();
         }
 
         @Override
