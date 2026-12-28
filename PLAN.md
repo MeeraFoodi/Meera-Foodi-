@@ -27,5 +27,5 @@ Meera Foodi is a super app for Dhaka: food delivery, grocery, shopping, rides (b
 - Deployed by `scripts/deploy-pages.mjs` through the Cloudflare Pages REST API.
 
 ## Not done / needs external inputs
-- Auth gateway Worker is live. **Email verification (Resend) is configured and enabled** (`email:true`; API accepted a test send). Real SMS (SMSGate credentials + gateway phone) and Google Sign-In (Google Cloud OAuth client) still need the provider secrets described in `services/cloudflare-worker/README.md`.
+- Auth gateway Worker is live. **Email verification (Resend)** (`email:true`) and **Google Sign-In** (`google:true`, verified end-to-end with `mdreanislam6@gmail.com`) are configured | **SMSGate** is configured (`sms:true`) but OTP delivery fails on the phone modem (`RESULT_RIL_MODEM_ERR`) pending owner SIM/modem checks. **Google Maps** key is on the Worker (`maps.enabled:true`), pending Google Cloud billing enablement before the app switches from the OSM fallback.
 - Real server sync (NestJS + PostgreSQL/PostGIS + Redis), payment gateways (bKash, Nagad, SSLCommerz), and a live GPS dispatch feed for riders — require credentials/hosting not available here. The APK is offline-first with on-device login data and marks bKash/Nagad/Card as “শীঘ্রই আসছে”.
