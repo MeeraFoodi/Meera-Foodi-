@@ -9,13 +9,13 @@ Meera Foodi is a super app for Dhaka: food delivery, grocery, shopping, rides (b
 | Customer website | `apps/web` → https://meerafoodi.xyz | Live (Cloudflare Pages) |
 | Merchant portal | https://meerafoodi.xyz/merchant | Live (web) |
 | Rider portal | https://meerafoodi.xyz/rider | Live (web) |
-| Admin | https://meerafoodi.xyz/admin | Live (web) |
-| Customer Android app | `apps/mobile/web` + `apps/android` → GitHub Release `v1.3.1` APK | Built in CI |
+| Admin | Private console (`apps/console`) on a separate, unguessable subdomain (hostname only in gitignored env + Cloudflare) | Live — passkey + Google Authenticator 2FA server-side in Worker; enrollment awaits the owner in a real browser |
+| Customer Android app | `apps/mobile/web` + `apps/android` → GitHub Release `v1.3.2` APK | Built in CI |
 | Auth gateway + map API | `services/cloudflare-worker` → https://api.meerafoodi.xyz | Live (SMSGate OTP verified `Delivered`; Resend email; Google sign-in; OpenRouteService routing live, OSRM fallback) |
 
-## Mobile app (v1.3.1)
+## Mobile app (v1.3.2)
 - **Shell:** single-activity Android app (`xyz.meerafoodi.app`), minSdk 23, targetSdk 34, portrait, `VIBRATE` + `INTERNET`, `meerafoodi://oauth` deep-link intent filter for the Google callback, `MeeraNative` JS bridge (`vibrate`, `setTheme`, `share`, `copy`, `openExternal`, `finishApp`, `getVersion`) + `window.__meeraOAuth({ticket,state,error})`, hardware back handled by `window.__meeraBack()` with double-back-to-exit.
-- **First launch:** 4-slide onboarding → mandatory customer login/registration (no guest mode). Signup = name, mobile, email (required if email OTP is chosen), password → the customer picks **SMS or email OTP** → the account (with recovery code) is created only after `/v1/otp/verify` or `/v1/email/verify` succeeds. Login = mobile/email + password, mobile OTP login (SMSGate via Worker), or Continue with Google (Worker OAuth → `meerafoodi://oauth`).
+- **First launch:** 4-slide onboarding → mandatory customer login/registration (no guest mode). Signup = name, mobile, email (required if email OTP is chosen), password → the customer picks **SMS or email OTP** → the account (with recovery code) is created only after `/v1/otp/verify` or `/v1/email/verify` succeeds. Login = mobile/email + password, mobile OTP login (SMSGate via Worker), or Continue with Google (Worker OAuth → `meerafoodi://oauth`). Forgot password = 6-digit OTP by SMS to the registered mobile or by email (Worker `purpose:"reset"`) → verify → new password, with the 8-character recovery code kept as a fallback; reset only works for accounts already registered on this device.
 - **Media:** 58 bundled photos (Wikimedia Commons, CC/PD; `img/CREDITS.md`) for banners, service tiles, store covers, product tiles, order items, onboarding/auth heroes.
 - **Branding:** adaptive launcher icon (white background + `ic_fg`), legacy `ic_launcher.png`, OS starting window with `logo-full.png` on white, in-app splash with `logo-full.png`.
 - **App:** 28 routes — home, search, stores, store, cart, checkout, order tracking, orders, favourites, offers, notifications, ride booking/tracking/history, parcel booking/tracking/history, custom request + list, profile, wallet, addresses, settings, help, about, policies, partner application, login (customer login/register/forgot password only).
@@ -25,6 +25,7 @@ Meera Foodi is a super app for Dhaka: food delivery, grocery, shopping, rides (b
 ## Website (already live)
 - Next.js static export with the brand fonts self-hosted, `/login` uses real Worker OTP (customer chooses SMS or email), demo wording removed, on-device generated recovery code instead of a fixed OTP, automatic ride/parcel progression.
 - Deployed by `scripts/deploy-pages.mjs` through the Cloudflare Pages REST API.
+- **Admin removed from the public website (v1.3.2):** `apps/web/src/app/admin/` deleted; `/admin` no longer listed in `_headers`/`robots.txt`; admin lives only in `apps/console` on its private subdomain. Website `/login` remains OTP/Google-only (browser-local accounts).
 - **Live map + rider GPS (v1.2.0):** `LiveMap` (vendored MapLibre GL JS `/vendor/maplibre-gl.js`, OSM tiles, Worker road route, rider GPS poll) on `/orders/track`, `/ride` and `/parcel`, with a copyable tracking-code row; rider portal `/rider` has a “Share live GPS” panel (active-task chips or manual code, `navigator.geolocation.watchPosition`, push every 5 s, permission/error status).
 
 ## Not done / needs external inputs

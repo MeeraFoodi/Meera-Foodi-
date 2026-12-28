@@ -111,6 +111,25 @@ node --test services/cloudflare-worker/test/worker.test.mjs
 - `ALLOWED_ORIGINS` — comma-separated CORS allowlist.
 - `APP_SCHEME` — deep-link scheme used in the Google callback (default `meerafoodi`).
 
+### 6. Private admin console security (passkey + Google Authenticator TOTP)
+Runs entirely in `src/admin.mjs` under `/v1/admin/*`; nothing is configured in the public repo.
+1. Bindings (in gitignored `services/cloudflare-worker/.env` and uploaded by `scripts/deploy-worker.mjs`):
+   ```
+   ADMIN_HOST=<unguessable subdomain host, never "admin">
+   ADMIN_ORIGIN=https://<same host>
+   ADMIN_BOOTSTRAP_TOKEN=<random 32+ byte hex token, generated once>
+   ADMIN_TRUST_TTL=259200      # 72 h trusted-device window (fixed, never refreshed)
+   ADMIN_SESSION_TTL=43200     # 12 h session cap
+   ADMIN_MAX_FAILS=10
+   ADMIN_FAIL_WINDOW=900
+   ADMIN_RP_NAME=Meera Foodi Admin
+   ```
+2. Deploy the Worker, deploy `apps/console/public` to its own Pages project on `ADMIN_HOST` (see `apps/console/README.md`).
+3. Enroll once in a real browser (Chrome/Safari with a screen lock) on the console host: enter the bootstrap token → create a platform passkey → scan/add the shown TOTP secret in Google Authenticator (or open the `otpauth://` link) → confirm a 6-digit code. After enrollment the bootstrap token no longer works.
+4. Login afterwards = passkey **or** Google Authenticator code; optional “trust this device” skips the prompt for at most 72 h and then locks out automatically. `GET /v1/admin/status` reports `configured/enrolled/methods/trustTtlSec/sessionTtlSec` without secrets.
+5. `GET/POST /v1/admin/ops/*` require `super_admin` server-side (403 otherwise); `GET/POST /v1/admin/ops/audit` reads the audit log. All admin responses are locked to `ADMIN_ORIGIN` (wrong `Origin` → 403 `bad_origin`).
+6. Keep the hostname out of public docs/commits. To recover from a lost authenticator/device, wipe the `adm:*` keys for that admin in KV and re-enroll with a rotated bootstrap token. KV free tier (~1,000 writes/day) is ample for admin logins + audit entries.
+
 ## Current production status (honest)
 As of the latest deploy, `/v1/config` returns `capabilities:{sms:true,email:true,google:true}`, `routing:{enabled:true,provider:"openrouteservice",fallback:"osrm"}`, `tracking:{enabled:true,minIntervalMs:4000}`, `map:{tiles:"openstreetmap",engine:"maplibre"}`.
 
@@ -121,3 +140,5 @@ As of the latest deploy, `/v1/config` returns `capabilities:{sms:true,email:true
 - **Road routing is live with OpenRouteService**: `ORS_API_KEY` (owner's HeiGIT account) is stored in the gitignored `.env` and uploaded as a Worker secret; `/v1/config` reports `routing.provider:"openrouteservice"`. Verified live via `api.meerafoodi.xyz` and `workers.dev`: 23.7509,90.3935 → 23.7806,90.4074 returned `{ok:true, provider:"openrouteservice", distanceM:5382, durationS:367, 101 points, cached:false}`; 23.7419,90.3803 → 23.7806,90.4074 returned `{ok:true, provider:"openrouteservice", distanceM:6383, durationS:502, 105 points}`. The earlier OSRM fallback test (9,905 m / 756 s, 187 points, then `cached:true`) still applies when ORS fails — covered by Worker tests.
 - **Rider tracking is live**: `POST /v1/track/push` with `TEST-TRACK-1` returned `{ok:true, saved:true, at}`; `GET /v1/track/get?code=test-track-1` returned the fix with `ageMs` and `stale:false`; an immediate second push returned `{ok:true, saved:false, throttled:true, at}`; CORS preflight from `https://meerafoodi.xyz` returned 204. The tracking code is not an auth secret (it is printed under the customer's map), it only lets a rider publish a position for that code; keys expire after 1 h.
 - **Google Maps was retired**: Google Cloud billing failed with `OR_BACR2_59` and the Static Maps API returned 403 “You must enable Billing”. `GOOGLE_MAPS_API_KEY`, the `maps` config field and all Google Maps code were removed; the map stack is now MapLibre GL JS 5.24.2 + OpenStreetMap tiles + `/v1/route` + `/v1/track/*`.
+
+- **Admin security is live but not yet enrolled (2026-12-28):** `GET /v1/admin/status` on both `api.meerafoodi.xyz` and `workers.dev` returns `{ok:true, configured:true, enrolled:false, methods:{passkey:false,totp:false}, trustTtlSec:259200, sessionTtlSec:43200}`. A `POST /v1/admin/login/totp` with a foreign `Origin` is rejected `403 bad_origin`; preflight from the console origin returns `access-control-allow-origin` = the console origin and `access-control-allow-headers: Content-Type, Authorization`. Worker tests: 24/24 pass (13 auth/map + 11 admin: synthetic ES256/RS256 passkey enrollment and login, tampering, TOTP replay, 72 h trusted device expiry + auto lock-out + re-login, logout/forget device, 10-failure lockout, role 403/401 and role-change invalidation, origin/CORS lockdown, audit). Enrollment of the real passkey + Google Authenticator and the console UI need the owner in a real browser on the private host (not possible in this terminal).

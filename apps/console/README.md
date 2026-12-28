@@ -20,15 +20,17 @@ No secrets live in this folder. Page/asset headers (`_headers`) send `noindex` +
 ## Deploy
 
 The private hostname and bootstrap token live only in gitignored files
-(`services/cloudflare-worker/.env`, `~/.config/opencode/secrets/meera-admin.env`) and Cloudflare:
+(`services/cloudflare-worker/.env`, `~/.config/opencode/secrets/meera-admin.env`) and Cloudflare — never put them in tracked files, docs, issues or commits.
 
-Deploy the Worker first (so `ADMIN_HOST` / `ADMIN_ORIGIN` / `ADMIN_BOOTSTRAP_TOKEN` are live), then:
+Deploy the Worker first (so `ADMIN_HOST` / `ADMIN_ORIGIN` / `ADMIN_BOOTSTRAP_TOKEN` are live). Then export only the two values the Pages deploy needs (`PAGES_CONSOLE_PROJECT`, `ADMIN_HOST`) from the env files and run:
 
 ```bash
-set -a; . services/cloudflare-worker/.env; set +a
+export $(grep -E '^(PAGES_CONSOLE_PROJECT|ADMIN_HOST)=' services/cloudflare-worker/.env | tr -d '\r')
 node scripts/deploy-pages.mjs --dir=apps/console/public \
   --project="$PAGES_CONSOLE_PROJECT" --domains="$ADMIN_HOST" --skip-build
 ```
+
+(`deploy-pages.mjs` also reads `services/cloudflare-worker/.env` itself as a non-overriding fallback, so `node scripts/deploy-pages.mjs --dir=apps/console/public --skip-build` works too once `PAGES_CONSOLE_PROJECT` is in that file.)
 
 The script creates the Pages project if needed, uploads the static files, attaches `ADMIN_HOST`
 as a custom domain and creates the proxied DNS CNAME to `<project>.pages.dev`.
