@@ -6,7 +6,9 @@ import { ArrowLeft, MapPin, Phone, ReceiptText } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { pick, useQueryParam } from "@/lib/hooks";
 import { formatDate, formatTaka, ORDER_FLOW, ORDER_STATUS_LABELS } from "@/lib/format";
-import { EmptyState, MapBox, OrderStatusBadge, PaymentBadge } from "@/components/ui";
+import { EmptyState, OrderStatusBadge, PaymentBadge } from "@/components/ui";
+import { LiveMap, TrackCodeRow } from "@/components/LiveMap";
+import { coordsForArea, trackCodeOf } from "@/lib/livemap";
 
 function TrackOrderPageInner() {
   const { state, cancelOrder, notify } = useApp();
@@ -54,6 +56,19 @@ function TrackOrderPageInner() {
   const steps = ORDER_FLOW.slice(1, cancelled || order.status === "delivered" ? undefined : Math.max(currentIdx + 2, 4));
   const remaining = Math.max(1, ORDER_FLOW.length - 1 - currentIdx);
   const eta = Math.max(4, Math.round((store?.deliveryMinutes[0] ?? 25) * (remaining / (ORDER_FLOW.length - 1))));
+
+  /* Live map inputs: store area → delivery address area (Dhaka place list) and progress along the trip. */
+  const DHAKA = { lat: 23.7461, lng: 90.3742 };
+  const fromLL = coordsForArea(store?.area) ?? coordsForArea(store?.areaBn) ?? DHAKA;
+  const toLL = coordsForArea(order.address) ?? DHAKA;
+  const liveStatuses = ["rider_assigned", "rider_at_store", "picked_up", "on_the_way", "arrived"];
+  const live = liveStatuses.includes(order.status);
+  const done = order.status === "delivered";
+  const ORDER_T: Record<string, number> = {
+    rider_assigned: -0.15, rider_at_store: 0.05, picked_up: 0.3, on_the_way: 0.6, arrived: 0.92, delivered: 1,
+  };
+  const mapT: number | null = cancelled ? null : (ORDER_T[order.status] ?? null);
+  const trackCode = trackCodeOf(order);
 
   return (
     <div className="page">
@@ -136,13 +151,33 @@ function TrackOrderPageInner() {
                 </div>
                 <span className="badge badge-green"><Phone size={13} /> {t("Contact via support", "সাপোর্টের মাধ্যমে যোগাযোগ")}</span>
               </div>
-              <p className="hint mt-2">{t("Direct rider calling and live GPS need the API server and telephony keys.", "রাইডারকে সরাসরি কল ও লাইভ GPS-এর জন্য API সার্ভার ও টেলিফোনি কী দরকার।")}</p>
+              <p className="hint mt-2">{t("Direct rider calling needs telephony keys. When your rider shares GPS from the meerafoodi.xyz/rider portal, their live position appears on the map below.", "রাইডারকে সরাসরি কল করতে টেলিফোনি কী দরকার। রাইডার meerafoodi.xyz/rider পোর্টাল থেকে GPS শেয়ার করলে নিচের ম্যাপে তাঁর লাইভ অবস্থান দেখা যাবে।")}</p>
             </section>
           ) : null}
 
           {/* map + address */}
           <section className="card stack">
-            <MapBox locale={locale} pickup={pick(locale, order.storeName, order.storeNameBn)} dropoff={t("Your address", "আপনার ঠিকানা")} courier={showRider} />
+            {!cancelled ? (
+              <>
+                <LiveMap
+                  locale={locale}
+                  from={fromLL}
+                  to={toLL}
+                  fromLabel={pick(locale, order.storeName, order.storeNameBn)}
+                  toLabel={t("Your address", "আপনার ঠিকানা")}
+                  fromTag={t("Store", "দোকান")}
+                  toTag={t("Delivery", "ডেলিভারি")}
+                  trackCode={trackCode}
+                  active={live}
+                  done={done}
+                  status={pick(locale, label.en, label.bn)}
+                  eta={!done ? `${eta} ${t("min", "মিনিট")}` : undefined}
+                  t={mapT}
+                  emoji="🛵"
+                />
+                <TrackCodeRow code={trackCode} active={!done} locale={locale} />
+              </>
+            ) : null}
             <div className="row" style={{ alignItems: "flex-start" }}>
               <span className="list-icon" aria-hidden><MapPin size={18} /></span>
               <div>

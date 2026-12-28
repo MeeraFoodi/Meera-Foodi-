@@ -8,7 +8,9 @@ import { useApp } from "@/lib/store";
 import { pick, useQueryParam } from "@/lib/hooks";
 import { estimateEtaMin, estimateRideFare, roadDistanceKm, dhakaPlaces, placeLabel } from "@/lib/pricing";
 import { formatDate, formatTaka, RIDE_FLOW, VEHICLE_INFO } from "@/lib/format";
-import { EmptyState, MapBox, PaymentBadge, RideStatusBadge } from "@/components/ui";
+import { EmptyState, PaymentBadge, RideStatusBadge } from "@/components/ui";
+import { LiveMap, TrackCodeRow } from "@/components/LiveMap";
+import { coordsForPlace, trackCodeOf } from "@/lib/livemap";
 import type { PaymentMethod, Ride, VehicleType } from "@/lib/types";
 
 /** Automatic trip progression timings (ms) used while a ride is active on screen. */
@@ -145,13 +147,21 @@ function RidePageInner() {
                   );
                 })}
               </div>
-              <p className="hint mt-2">{t("Fares are calculated from road-distance estimates. Live GPS routing and peak-hour pricing arrive with the online backend.", "ভাড়া আনুমানিক সড়ক দূরত্ব থেকে হিসাব করা হয়। লাইভ GPS রুটিং ও পিক-আওয়ার প্রাইসিং অনলাইন ব্যাকএন্ডের সাথে আসবে।")}</p>
+              <p className="hint mt-2">{t("Fares are calculated from road-distance estimates. The map shows the live road route from OpenStreetMap; the rider's GPS appears here once they start sharing from the rider portal.", "ভাড়া আনুমানিক সড়ক দূরত্ব থেকে হিসাব করা হয়। ম্যাপে OpenStreetMap থেকে আসল সড়ক রুট দেখা যায়; রাইডার পোর্টাল থেকে GPS শেয়ার শুরু করলে এখানে তাঁর অবস্থান দেখা যাবে।")}</p>
             </section>
           </div>
 
           <aside className="sticky-card stack">
             <div className="card">
-              <MapBox locale={locale} pickup={placeLabel(pickup, locale)} dropoff={placeLabel(dropoff, locale)} />
+              <LiveMap
+                locale={locale}
+                from={{ lat: pickup.lat, lng: pickup.lng }}
+                to={{ lat: dropoff.lat, lng: dropoff.lng }}
+                fromLabel={placeLabel(pickup, locale)}
+                toLabel={placeLabel(dropoff, locale)}
+                hideInfo
+                t={null}
+              />
               <div className="summary-row mt-3"><span>{t("Route", "রুট")}</span><span className="bold">{placeLabel(pickup, locale)} → {placeLabel(dropoff, locale)}</span></div>
               <div className="summary-row"><span>{t("Distance", "দূরত্ব")}</span><span>{km} km</span></div>
               <div className="summary-row"><span>{t("Estimated time", "আনুমানিক সময়")}</span><span>{eta} {t("min", "মিনিট")}</span></div>
@@ -204,6 +214,21 @@ function ActiveRide({
   }, [ride.id, ride.status, advanceRide]);
 
   const currentIdx = steps.indexOf(ride.status);
+
+  /* Live map inputs: pickup/drop-off area centroids, rider approaching the pickup before the trip starts. */
+  const DHAKA = { lat: 23.7461, lng: 90.3742 };
+  const fromLL = coordsForPlace(ride.pickup) ?? DHAKA;
+  const toLL = coordsForPlace(ride.dropoff) ?? DHAKA;
+  const live = ["accepted", "arriving", "arrived", "started"].includes(ride.status);
+  const done = ["completed", "paid", "rated"].includes(ride.status);
+  const mapT: number | null = ["searching", "requested", "cancelled"].includes(ride.status)
+    ? null
+    : ride.status === "started"
+      ? 0.45
+      : done
+        ? 1
+        : -0.15;
+  const rideLabel = RIDE_LABELS[ride.status];
 
   return (
     <div className="page">
@@ -318,7 +343,26 @@ function ActiveRide({
           </section>
 
           <section className="card stack">
-            <MapBox locale={locale} pickup={ride.pickup} dropoff={ride.dropoff} courier={!["searching", "paid", "rated", "cancelled"].includes(ride.status)} />
+            {ride.status !== "cancelled" ? (
+              <>
+                <LiveMap
+                  locale={locale}
+                  from={fromLL}
+                  to={toLL}
+                  fromLabel={ride.pickup}
+                  toLabel={ride.dropoff}
+                  trackCode={trackCodeOf(ride)}
+                  active={live}
+                  done={done}
+                  status={pick(locale, rideLabel.en, rideLabel.bn)}
+                  eta={live ? `${ride.durationMin} ${t("min", "মিনিট")}` : undefined}
+                  t={mapT}
+                  emoji={VEHICLE_INFO[ride.vehicle].emoji}
+                  tripKm={ride.distanceKm}
+                />
+                <TrackCodeRow code={trackCodeOf(ride)} active={!done} locale={locale} />
+              </>
+            ) : null}
             <div className="row-wrap">
               <PaymentBadge method={ride.paymentMethod} locale={locale} />
               {ride.riderName && !["searching", "paid", "rated", "cancelled"].includes(ride.status) ? <span className="badge badge-green"><ShieldCheck size={13} /> {t("OTP protected", "OTP সুরক্ষিত")}</span> : null}

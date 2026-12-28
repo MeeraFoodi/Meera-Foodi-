@@ -250,6 +250,12 @@
   function me() { return state.session && state.users[state.session] ? state.users[state.session] : null; }
   function isLoggedIn() { return !!me(); }
   function nextId(prefix) { state.seq = (state.seq || 1000) + 1; return prefix + state.seq; }
+  /* Per-booking live tracking code shared with the rider portal (matches the Worker's track code rules). */
+  function newTrackCode(id) {
+    var cs = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", suf = "";
+    for (var i = 0; i < 4; i++) suf += cs.charAt(Math.floor(Math.random() * cs.length));
+    return id + "-" + suf;
+  }
 
   function validEmail(e) { return /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/i.test(String(e || "").trim()); }
   function welcomeNewUser(u, name) {
@@ -643,7 +649,7 @@
       }),
       subtotal: b.subtotal, discount: b.discount, delivery: b.delivery, total: b.total, coupon: b.couponOk ? b.coupon.code : null,
       payment: pay, address: aSnap, note: String(opts.note || "").trim().slice(0, 200), createdAt: Date.now(),
-      cancelledAt: null, settled: false, rider: null, otp: String(1000 + Math.floor(Math.random() * 9000)), rating: 0, review: ""
+      cancelledAt: null, settled: false, rider: null, track: newTrackCode(id), otp: String(1000 + Math.floor(Math.random() * 9000)), rating: 0, review: ""
     };
     u.orders.unshift(order);
     notify(L("অর্ডার গৃহীত হয়েছে", "Order placed"), "Order #" + id + " · " + money(order.total), "আপনার অর্ডার #" + id + " গ্রহণ করা হয়েছে। মোট " + money(order.total) + "।", "Your order #" + id + " has been placed. Total " + money(order.total) + ".", "order/" + id);
@@ -729,7 +735,7 @@
     var drv = list[(state.seq + (opts.vehicle || "").length) % list.length];
     var ride = {
       id: id, vehicle: opts.vehicle, from: opts.from, to: opts.to, km: f.km, min: f.min, fare: f.fare, payment: pay,
-      createdAt: Date.now(), cancelledAt: null, settled: false, rating: 0,
+      createdAt: Date.now(), cancelledAt: null, settled: false, rating: 0, track: newTrackCode(id),
       driver: { bn: drv.bn, en: drv.en, modelBn: drv.modelBn, modelEn: drv.modelEn, plate: drv.plate, rating: drv.rating, trips: drv.trips },
       otp: String(1000 + Math.floor(Math.random() * 9000))
     };
@@ -783,7 +789,7 @@
     var parcel = {
       id: id, type: c.type.id, from: { name: f.name.trim(), phone: normalizePhone(f.phone), areaId: f.areaId, line: f.line.trim() },
       to: { name: t.name.trim(), phone: normalizePhone(t.phone), areaId: t.areaId, line: t.line.trim() },
-      note: String(opts.note || "").trim().slice(0, 160), km: c.km, min: c.min, fare: c.fare, payment: pay, createdAt: Date.now(), cancelledAt: null, settled: false, rating: 0,
+      note: String(opts.note || "").trim().slice(0, 160), km: c.km, min: c.min, fare: c.fare, payment: pay, createdAt: Date.now(), cancelledAt: null, settled: false, rating: 0, track: newTrackCode(id),
       rider: { bn: drv.bn, en: drv.en, modelBn: drv.modelBn, modelEn: drv.modelEn, plate: drv.plate, rating: drv.rating, trips: drv.trips },
       otp: String(1000 + Math.floor(Math.random() * 9000))
     };
@@ -932,6 +938,7 @@
     stepLabel: stepLabel, stepList: stepList, progressOf: progressOf,
     calcRide: calcRide, bookRide: bookRide, rideById: rideById, rideProgress: rideProgress, cancelRide: cancelRide, rateRide: rateRide, roadKm: roadKm,
     calcParcel: calcParcel, bookParcel: bookParcel, parcelById: parcelById, parcelProgress: parcelProgress, cancelParcel: cancelParcel, rateParcel: rateParcel,
+    trackCodeOf: function (rec) { return rec && rec.track ? String(rec.track) : (rec && rec.id ? String(rec.id) : ""); },
     submitRequest: submitRequest, submitApplication: submitApplication, tick: tick,
     registerRoutes: registerRoutes, routes: ROUTES, navigate: navigate, back: back, parseHash: parseHash, resolve: resolve, current: function () { return CURRENT; }, setCurrent: function (c) { CURRENT = c; }, navStack: navStack
   };

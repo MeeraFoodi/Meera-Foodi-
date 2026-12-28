@@ -5,7 +5,9 @@ import { useState } from "react";
 import { ArrowRight, Bike, CheckCircle2, MapPin, Power, Star, Wallet } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
-import { formatDate, formatTaka, VEHICLE_INFO } from "@/lib/format";
+import { formatDate, formatTaka, ORDER_STATUS_LABELS, VEHICLE_INFO } from "@/lib/format";
+import { trackCodeOf } from "@/lib/livemap";
+import { RiderGpsPanel } from "@/components/RiderGps";
 import { ApplicationBadge, ApplicationSteps, EmptyState, OrderStatusBadge, PaymentBadge, RideStatusBadge } from "@/components/ui";
 import type { Order, OrderStatus, Parcel, Ride, RideStatus, VehicleType } from "@/lib/types";
 
@@ -243,6 +245,13 @@ function RiderWorkspace() {
 
   const totalActive = myOrders.length + myRides.length + myParcels.length;
 
+  /* Active tasks whose live tracking code can be shared from the GPS panel (falls back to the booking id). */
+  const gpsTasks = [
+    ...myOrders.map((o) => ({ code: trackCodeOf(o), kind: "order" as const, label: `${o.id} · ${pick(locale, ORDER_STATUS_LABELS[o.status].en, ORDER_STATUS_LABELS[o.status].bn)}`, status: o.status })),
+    ...myRides.map((r) => ({ code: trackCodeOf(r), kind: "ride" as const, label: `${r.id} · ${pick(locale, VEHICLE_INFO[r.vehicle].en, VEHICLE_INFO[r.vehicle].bn)}`, status: r.status })),
+    ...myParcels.map((p) => ({ code: trackCodeOf(p), kind: "parcel" as const, label: `${p.id} · ${pick(locale, ORDER_STATUS_LABELS[p.status].en, ORDER_STATUS_LABELS[p.status].bn)}`, status: p.status })),
+  ];
+
   return (
     <div className="page">
       <div className="container">
@@ -276,6 +285,10 @@ function RiderWorkspace() {
             <div>{t("You are offline. Turn on the switch above to accept new orders, rides and parcels.", "আপনি অফলাইনে আছেন। নতুন অর্ডার, রাইড ও পার্সেল নিতে উপরের সুইচটি অন করুন।")}</div>
           </div>
         ) : null}
+
+        <div className="mt-3">
+          <RiderGpsPanel locale={locale} riderName={app.fullName} tasks={gpsTasks} />
+        </div>
 
         <div className="stack-lg" style={{ marginTop: 22 }}>
           {/* My tasks */}
@@ -406,7 +419,7 @@ function RiderWorkspace() {
                 ))}
               </div>
             )}
-            <p className="hint mt-2"><MapPin size={12} style={{ verticalAlign: -1 }} /> {t("Tasks are listed as new requests arrive. Live GPS proximity matching arrives with the online backend.", "নতুন রিকয়েস্ট এলে কাজগুলো তালিকায় দেখায়। লাইভ GPS ম্যাচিং অনলাইন ব্যাকএন্ডের সাথে আসবে।")}</p>
+            <p className="hint mt-2"><MapPin size={12} style={{ verticalAlign: -1 }} /> {t("Tasks are listed as new requests arrive. After accepting a task, share live GPS from the panel above so the customer can follow you on the map.", "নতুন রিকয়েস্ট এলে কাজগুলো তালিকায় দেখায়। কাজ নেওয়ার পর উপরের প্যানেল থেকে লাইভ GPS শেয়ার করুন যাতে ক্রেতা ম্যাপে আপনাকে দেখতে পান।")}</p>
           </section>
         </div>
       </div>

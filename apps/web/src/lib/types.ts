@@ -88,6 +88,8 @@ export interface Order {
   createdAt: string;
   riderId?: string;
   riderName?: string;
+  /** Per-booking code used for live rider GPS tracking (Worker /v1/track). */
+  trackCode?: string;
 }
 
 export type VehicleType = "bike" | "cng" | "car";
@@ -114,6 +116,7 @@ export interface Ride {
   riderName?: string;
   otp: string;
   rating?: number;
+  trackCode?: string;
 }
 
 export interface Parcel {
@@ -130,6 +133,7 @@ export interface Parcel {
   createdAt: string;
   riderId?: string;
   riderName?: string;
+  trackCode?: string;
 }
 
 export interface CustomRequest {

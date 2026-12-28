@@ -46,6 +46,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Self-hosted fonts (Hind Siliguri + Poppins) so the app also works fully offline. */}
         <link rel="preload" href="/fonts/fonts.css" as="style" />
         <link rel="stylesheet" href="/fonts/fonts.css" />
+        {/* MapLibre GL JS 5.24.2 (BSD-3) is vendored as a UMD build under /vendor; loaded by LiveMap only when needed. */}
+        <link rel="stylesheet" href="/vendor/maplibre-gl.css" />
       </head>
       <body>
         <AppProvider>

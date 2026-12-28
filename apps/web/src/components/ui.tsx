@@ -160,48 +160,6 @@ export function PaymentBadge({ method, locale }: { method: PaymentMethod; locale
   );
 }
 
-export function MapBox({
-  locale,
-  pickup,
-  dropoff,
-  courier,
-  height,
-}: {
-  locale: Locale;
-  pickup?: string;
-  dropoff?: string;
-  courier?: boolean;
-  height?: number;
-}) {
-  return (
-    <div className="map-box" style={height ? { height } : undefined} aria-label="Route preview">
-      <div className="map-road" style={{ top: "28%", left: "-10%", width: "120%", transform: "rotate(-7deg)" }} />
-      <div className="map-road" style={{ top: "62%", left: "-10%", width: "120%", transform: "rotate(5deg)", height: 6, opacity: 0.7 }} />
-      <div className="map-road" style={{ top: "-10%", left: "30%", width: 8, height: "130%", transform: "rotate(12deg)", opacity: 0.7 }} />
-      {pickup ? (
-        <div className="map-pin pickup" style={{ left: "20%", top: "38%" }}>
-          <i><span>📍</span></i>
-          {pickup}
-        </div>
-      ) : null}
-      {courier ? (
-        <div className="map-pin courier" style={{ left: "52%", top: "56%" }}>
-          <i><span>🏍️</span></i>
-        </div>
-      ) : null}
-      {dropoff ? (
-        <div className="map-pin drop" style={{ left: "78%", top: "72%" }}>
-          <i><span>🏁</span></i>
-          {dropoff}
-        </div>
-      ) : null}
-      <div className="map-note">
-        {pick(locale, "Schematic route preview — live GPS map needs the API server + map tiles", "রুটের স্কিমেটিক প্রিভিউ — লাইভ GPS ম্যাপের জন্য API সার্ভার ও ম্যাপ টাইলস দরকার")}
-      </div>
-    </div>
-  );
-}
-
 export function ApplicationSteps({ status, locale }: { status: ApplicationStatus; locale: Locale }) {
   const steps = [
     { en: "Apply", bn: "আবেদন" },

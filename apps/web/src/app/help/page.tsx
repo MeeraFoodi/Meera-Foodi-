@@ -30,10 +30,10 @@ const faqs = [
     aBn: "হ্যাঁ — MEERA20, FREEDEL ও FLAT50 খাবার, গ্রোসারি ও কেনাকাটার কার্টে কাজ করে এবং কার্ট সামারিতে ছাড় দেখায়।",
   },
   {
-    qEn: "When will live maps, SMS and email work?",
-    qBn: "লাইভ ম্যাপ, SMS ও ইমেইল কবে চালু হবে?",
-    aEn: "Once the NestJS API, PostgreSQL/PostGIS database, Redis and the SMSGate and Resend keys are deployed, the app will switch from browser data to server data. The mobile apps (customer, merchant, rider) will connect to the same API.",
-    aBn: "NestJS API, PostgreSQL/PostGIS ডেটাবেজ, Redis এবং SMSGate ও Resend কী ডেপ্লয় করা হলে অ্যাপ ব্রাউজারের ডেটা থেকে সার্ভারের ডেটায় চলে যাবে। মোবাইল অ্যাপগুলোও (কাস্টমার, মার্চেন্ট, রাইডার) একই API-তে যুক্ত হবে।",
+    qEn: "How do live maps, GPS tracking, SMS and email work?",
+    qBn: "লাইভ ম্যাপ, GPS ট্র্যাকিং, SMS ও ইমেইল কীভাবে কাজ করে?",
+    aEn: "Maps use MapLibre with OpenStreetMap tiles, and road routes and times come from our API (OpenRouteService when configured, OSRM as fallback). A rider shares phone GPS from the meerafoodi.xyz/rider portal using the tracking code shown under the customer's map; the customer then sees the rider move live. OTP SMS and email codes are sent from our API when the device is online. Accounts, orders, rides and parcels are still kept on each device/browser for now.",
+    aBn: "ম্যাপে MapLibre ও OpenStreetMap টাইলস ব্যবহার হয়, আর রাস্তার রুট ও সময় আসে আমাদের API থেকে (OpenRouteService কনফিগার থাকলে সেটি, নাহলে OSRM)। রাইডার meerafoodi.xyz/rider পোর্টালে ক্রেতার ম্যাপের নিচের ট্র্যাকিং কোড দিয়ে ফোনের GPS শেয়ার করলে ক্রেতা ম্যাপে রাইডারকে লাইভ চলতে দেখেন। OTP SMS ও ইমেইল কোড ইন্টারনেট থাকলে আমাদের API থেকে পাঠানো হয়। অ্যাকাউন্ট, অর্ডার, রাইড ও পার্সেল এখনো প্রতিটি ডিভাইস/ব্রাউজারে আলাদাভাবে সংরক্ষিত থাকে।",
   },
 ];
 

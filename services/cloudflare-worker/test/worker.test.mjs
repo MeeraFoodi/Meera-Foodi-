@@ -64,10 +64,14 @@ test("health + config report capabilities honestly", async () => {
   data = await res.json();
   assert.deepEqual(data.capabilities, { sms: true, email: true, google: true });
   assert.equal(data.google.startUrl, "/v1/auth/google/start");
-  assert.deepEqual(data.maps, { enabled: false, key: null });
-  res = await call({ KV: makeKV(), ...BASE_ENV, GOOGLE_MAPS_API_KEY: "AIzaTestKey" }, "GET", "/v1/config");
+  assert.deepEqual(data.routing, { enabled: true, provider: "osrm", fallback: "osrm" });
+  assert.equal(data.tracking.enabled, true);
+  assert.equal(data.map.tiles, "openstreetmap");
+  assert.equal(data.maps, undefined, "legacy Google Maps key is not exposed");
+  const envOrs = { KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" };
+  res = await call(envOrs, "GET", "/v1/config");
   data = await res.json();
-  assert.deepEqual(data.maps, { enabled: true, key: "AIzaTestKey" });
+  assert.deepEqual(data.routing, { enabled: true, provider: "openrouteservice", fallback: "osrm" });
 });
 
 test("SMS OTP: not configured is honest 503, wrong code counted, right code verified", async () => {
@@ -274,4 +278,160 @@ test("token signature is verified and tampering fails", async () => {
   const expired = await (await import("../src/app.mjs")).signToken(env, { a: 1, exp: 1 });
   assert.equal(await verifyToken(env, expired), null);
   assert.deepEqual(capabilities({}), { sms: false, email: false, google: false });
+});
+
+/* ORS encoded polyline helper (precision 5) for the routing tests. */
+function encodePolyline(coords) {
+  let out = "", prevLat = 0, prevLng = 0;
+  for (const [lat, lng] of coords) {
+    for (const val of [Math.round(lat * 1e5), Math.round(lng * 1e5)]) {
+      let d = val - (val === Math.round(lat * 1e5) ? prevLat : prevLng);
+      if (val === Math.round(lat * 1e5)) prevLat = val; else prevLng = val;
+      d = d < 0 ? ~(d << 1) : (d << 1);
+      while (d >= 0x20) { out += String.fromCharCode((0x20 | (d & 0x1f)) + 63); d >>= 5; }
+      out += String.fromCharCode(d + 63);
+    }
+  }
+  return out;
+}
+
+test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallback", async () => {
+  const env = { KV: makeKV(), ...BASE_ENV };
+  const rec = [];
+  const osrmBody = {
+    code: "Ok",
+    routes: [{ distance: 5200.4, duration: 900.2, geometry: { coordinates: [[90.3742, 23.7461], [90.39, 23.77], [90.4078, 23.7925]] } }]
+  };
+  const ff = fakeFetch(rec, [["router.project-osrm.org", () => new Response(JSON.stringify(osrmBody), { status: 200, headers: { "Content-Type": "application/json" } })]]);
+  let res = await call(env, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ff);
+  let data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(data.provider, "osrm");
+  assert.equal(data.distanceM, 5200);
+  assert.equal(data.durationS, 900);
+  assert.equal(data.cached, false);
+  assert.deepEqual(data.geometry[0], [23.7461, 90.3742]);
+  assert.deepEqual(data.geometry[2], [23.7925, 90.4078]);
+  assert.ok(rec[0].url.startsWith("https://router.project-osrm.org/route/v1/driving/90.3742,23.7461;90.4078,23.7925"));
+  assert.ok(rec[0].url.includes("overview=full"));
+  assert.ok(rec[0].url.includes("geometries=geojson"));
+
+  // second call is served from KV cache (no new upstream request)
+  res = await call(env, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ff);
+  data = await res.json();
+  assert.equal(data.cached, true);
+  assert.equal(rec.length, 1);
+
+  // invalid coordinates / same point
+  res = await call(env, "GET", "/v1/route?from=abc&to=23.79,90.40", null, {}, ff);
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, "invalid_coords");
+  res = await call(env, "GET", "/v1/route?from=23.75,90.38&to=23.75,90.38", null, {}, ff);
+  assert.equal((await res.json()).error, "same_point");
+
+  // ORS when configured: POST body [lng,lat], polyline geometry, Authorization header
+  const rec2 = [];
+  const line = encodePolyline([[23.7461, 90.3742], [23.77, 90.39], [23.7925, 90.4078]]);
+  const ffOrs = fakeFetch(rec2, [["api.openrouteservice.org", (u, init) => {
+    assert.ok(u.startsWith("https://api.openrouteservice.org/v2/directions/driving-car?api_key=ors-test"));
+    assert.equal(init.headers.Authorization, "ors-test");
+    const body = JSON.parse(init.body);
+    assert.deepEqual(body.coordinates, [[90.3742, 23.7461], [90.4078, 23.7925]]);
+    return new Response(JSON.stringify({ routes: [{ summary: { distance: 6123.4, duration: 1234.5 }, geometry: line }] }), { status: 200 });
+  }]]);
+  const envOrs = { KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" };
+  res = await call(envOrs, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffOrs);
+  data = await res.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.provider, "openrouteservice");
+  assert.equal(data.distanceM, 6123);
+  assert.equal(data.durationS, 1235);
+  assert.deepEqual(data.geometry[0], [23.7461, 90.3742]);
+  assert.deepEqual(data.geometry[2], [23.7925, 90.4078]);
+  assert.equal(rec2.length, 1);
+
+  // ORS failure falls back to OSRM, and total failure returns 502 route_failed
+  const rec3 = [];
+  const ffFallback = fakeFetch(rec3, [
+    ["api.openrouteservice.org", () => new Response("quota", { status: 429 })],
+    ["router.project-osrm.org", () => new Response(JSON.stringify(osrmBody), { status: 200, headers: { "Content-Type": "application/json" } })]
+  ]);
+  res = await call({ KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" }, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffFallback);
+  data = await res.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.provider, "osrm");
+  assert.equal(rec3.length, 2);
+
+  const ffDown = fakeFetch([], [["api.openrouteservice.org", () => new Response("down", { status: 500 })], ["router.project-osrm.org", () => new Response("down", { status: 500 })]]);
+  res = await call({ KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "x" }, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffDown);
+  assert.equal(res.status, 502);
+  assert.equal((await res.json()).error, "route_failed");
+});
+
+test("live tracking: push/get, validation, write throttling, staleness", async () => {
+  const kv = makeKV();
+  const env = { KV: kv, ...BASE_ENV };
+  let res = await call(env, "POST", "/v1/track/push", { code: "bad code!", lat: 23.7, lng: 90.3 });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, "invalid_code");
+  res = await call(env, "POST", "/v1/track/push", { code: "MR1007-ABC123", lat: 99, lng: 90.3 });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, "invalid_coords");
+
+  res = await call(env, "GET", "/v1/track/get?code=MR1007-abc123");
+  let data = await res.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.track, null);
+
+  res = await call(env, "POST", "/v1/track/push", { code: "mr1007-abc123", lat: 23.7461, lng: 90.3742, heading: 92.4, speed: 6.2, accuracy: 12.2, name: "Rafiq", kind: "ride", status: "on the way" });
+  data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.saved, true);
+  assert.ok(data.at > 0);
+  const stored = JSON.parse(kv._map.get("trk:MR1007-ABC123").val);
+  assert.equal(stored.lat, 23.7461);
+  assert.equal(stored.lng, 90.3742);
+  assert.equal(stored.heading, 92);
+  assert.equal(stored.name, "Rafiq");
+  assert.equal(stored.kind, "ride");
+  assert.ok(kv._map.get("trk:MR1007-ABC123").exp > Date.now(), "track key must expire");
+
+  // immediate re-push is throttled (no KV overwrite)
+  res = await call(env, "POST", "/v1/track/push", { code: "MR1007-ABC123", lat: 23.75, lng: 90.38 });
+  data = await res.json();
+  assert.equal(data.saved, false);
+  assert.equal(data.throttled, true);
+  assert.equal(JSON.parse(kv._map.get("trk:MR1007-ABC123").val).lat, 23.7461);
+
+  res = await call(env, "GET", "/v1/track/get?code=MR1007-ABC123");
+  data = await res.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.track.lat, 23.7461);
+  assert.equal(data.track.name, "Rafiq");
+  assert.equal(data.track.stale, false);
+  assert.ok(data.track.ageMs >= 0);
+
+  // simulate a 4.5s old record -> next push is saved; simulate a 2 min old record -> stale
+  stored.at = Date.now() - 4500;
+  kv._map.set("trk:MR1007-ABC123", { val: JSON.stringify(stored), exp: Date.now() + 3600000 });
+  res = await call(env, "POST", "/v1/track/push", { code: "MR1007-ABC123", lat: 23.76, lng: 90.39 });
+  data = await res.json();
+  assert.equal(data.saved, true);
+  assert.equal(JSON.parse(kv._map.get("trk:MR1007-ABC123").val).lat, 23.76);
+  const old = JSON.parse(kv._map.get("trk:MR1007-ABC123").val);
+  old.at = Date.now() - 120000;
+  kv._map.set("trk:MR1007-ABC123", { val: JSON.stringify(old), exp: Date.now() + 3600000 });
+  res = await call(env, "GET", "/v1/track/get?code=MR1007-ABC123");
+  data = await res.json();
+  assert.equal(data.track.stale, true);
+  assert.ok(data.track.ageMs >= 119000);
+
+  // CORS preflight allows configured website origins and rejects unknown ones
+  const webEnv = { KV: makeKV(), ...BASE_ENV, ALLOWED_ORIGINS: BASE_ENV.ALLOWED_ORIGINS + ",https://meerafoodi.xyz" };
+  res = await call(webEnv, "OPTIONS", "/v1/track/push", null, { Origin: "https://meerafoodi.xyz" }, null);
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://meerafoodi.xyz");
+  res = await call(webEnv, "OPTIONS", "/v1/track/push", null, { Origin: "https://evil.example" }, null);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), null);
 });

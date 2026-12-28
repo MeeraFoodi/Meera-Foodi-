@@ -66,7 +66,7 @@ function viewProfile() {
     (g2 ? '<div class="menu-group">' + g2 + '</div>' : "") +
     '<div class="menu-group">' + g3 + '</div>' +
     (u ? '<button class="btn btn-danger btn-block" data-act="logout">' + ic("logout", "ic-sm") + MF.L("লগআউট করুন", "Log out") + '</button>' : "") +
-    '<div class="home-copy">Meera Foodi · v1.1.0 · meerafoodi.xyz</div></div>';
+    '<div class="home-copy">Meera Foodi · v1.2.0 · meerafoodi.xyz</div></div>';
 
   return {
     html: html, tabs: true,

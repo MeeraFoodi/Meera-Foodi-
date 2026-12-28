@@ -14,17 +14,9 @@ var MFAuth = (function () {
   var DEFAULT_BASE = "https://api.meerafoodi.xyz";
   var CFG_KEY = "meerafoodi.authcfg.v2";
   var cache = { at: 0, data: null, offline: false };
-  function applyMaps(cfg) {
-    try {
-      if (window.MEDIA && window.MEDIA.setGoogleMaps) {
-        var m = cfg && cfg.maps;
-        window.MEDIA.setGoogleMaps(m && m.enabled && m.key ? m.key : "");
-      }
-    } catch (e) {}
-  }
   try {
     var raw = window.localStorage.getItem(CFG_KEY);
-    if (raw) { var c = JSON.parse(raw); if (c && c.data) { cache = { at: c.at || 0, data: c.data, offline: false }; applyMaps(c.data); } }
+    if (raw) { var c = JSON.parse(raw); if (c && c.data) cache = { at: c.at || 0, data: c.data, offline: false }; }
   } catch (e) {}
 
   function base() {
@@ -34,7 +26,6 @@ var MFAuth = (function () {
   function remember(cfg) {
     cache = { at: Date.now(), data: cfg, offline: false };
     try { window.localStorage.setItem(CFG_KEY, JSON.stringify({ at: cache.at, data: cfg })); } catch (e) {}
-    applyMaps(cfg);
   }
   function withTimeout(promise, ms) {
     return new Promise(function (resolve, reject) {
@@ -60,12 +51,12 @@ var MFAuth = (function () {
     });
   }
   function config(force) {
-    /* older cached configs had no `maps` field — refresh them once */
-    if (!force && cache.data && cache.data.maps && Date.now() - cache.at < 5 * 60 * 1000) return Promise.resolve(cache.data);
+    /* cached /v1/config (capabilities + map/routing/tracking flags) is reused for 5 minutes */
+    if (!force && cache.data && cache.data.capabilities && Date.now() - cache.at < 5 * 60 * 1000) return Promise.resolve(cache.data);
     return api("/v1/config", "GET", null, 6000).then(function (r) {
       if (r && r.ok && r.capabilities) { remember(r); return r; }
       cache.offline = true;
-      return cache.data || { ok: false, capabilities: { sms: false, email: false, google: false }, maps: { enabled: false, key: null }, offline: true };
+      return cache.data || { ok: false, capabilities: { sms: false, email: false, google: false }, offline: true };
     });
   }
   function caps() {

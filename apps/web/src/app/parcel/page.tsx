@@ -8,7 +8,9 @@ import { useApp } from "@/lib/store";
 import { pick, useQueryParam } from "@/lib/hooks";
 import { dhakaPlaces, estimateParcelFee, placeLabel, roadDistanceKm } from "@/lib/pricing";
 import { formatDate, formatTaka, ORDER_STATUS_LABELS } from "@/lib/format";
-import { EmptyState, MapBox, OrderStatusBadge, PaymentBadge } from "@/components/ui";
+import { EmptyState, OrderStatusBadge, PaymentBadge } from "@/components/ui";
+import { LiveMap, TrackCodeRow } from "@/components/LiveMap";
+import { coordsForPlace, trackCodeOf } from "@/lib/livemap";
 import type { PaymentMethod } from "@/lib/types";
 
 const parcelTypes = [
@@ -72,6 +74,17 @@ function ParcelPageInner() {
       );
     }
     const idx = PARCEL_FLOW.indexOf(parcel.status as (typeof PARCEL_FLOW)[number]);
+    /* Live map inputs: pickup/drop-off area centroids and rider progress along the parcel flow. */
+    const DHAKA = { lat: 23.7461, lng: 90.3742 };
+    const fromLL = coordsForPlace(parcel.pickup) ?? DHAKA;
+    const toLL = coordsForPlace(parcel.dropoff) ?? DHAKA;
+    const live = ["rider_assigned", "picked_up", "on_the_way"].includes(parcel.status);
+    const done = parcel.status === "delivered";
+    const parcelT: Partial<Record<string, number>> = {
+      rider_assigned: -0.15, picked_up: 0.2, on_the_way: 0.6, delivered: 1,
+    };
+    const mapT: number | null = parcel.status === "cancelled" ? null : (parcelT[parcel.status] ?? null);
+    const parcelLabel = ORDER_STATUS_LABELS[parcel.status];
     return (
       <div className="page">
         <div className="container container-narrow">
@@ -108,7 +121,25 @@ function ParcelPageInner() {
               </ol>
             </section>
             <section className="card stack">
-              <MapBox locale={locale} pickup={parcel.pickup} dropoff={parcel.dropoff} courier={Boolean(parcel.riderName)} />
+              {parcel.status !== "cancelled" ? (
+                <>
+                  <LiveMap
+                    locale={locale}
+                    from={fromLL}
+                    to={toLL}
+                    fromLabel={parcel.pickup}
+                    toLabel={parcel.dropoff}
+                    trackCode={trackCodeOf(parcel)}
+                    active={live}
+                    done={done}
+                    status={pick(locale, parcelLabel.en, parcelLabel.bn)}
+                    eta={live ? t("On the way", "পথে আছে") : undefined}
+                    t={mapT}
+                    emoji="🛵"
+                  />
+                  <TrackCodeRow code={trackCodeOf(parcel)} active={!done} locale={locale} />
+                </>
+              ) : null}
               <div className="row-wrap">
                 <PaymentBadge method={parcel.paymentMethod} locale={locale} />
                 <span className="badge badge-gray">⚖️ {parcel.weightKg} kg</span>
@@ -187,7 +218,7 @@ function ParcelPageInner() {
                   </select>
                 </div>
               </div>
-              <p className="hint mt-2">{t("Choose an area for pickup and drop-off. Exact house addresses and map pinning arrive with live GPS support.", "পিকআপ ও ডেলিভারির এলাকা বেছে নিন। সঠিক বাসার ঠিকানা ও ম্যাপ পিন লাইভ GPS-এর সাথে আসবে।")}</p>
+              <p className="hint mt-2">{t("Choose an area for pickup and drop-off. The map pins the area centres; the rider shares live GPS for the parcel once assigned.", "পিকআপ ও ডেলিভারির এলাকা বেছে নিন। ম্যাপে এলাকার কেন্দ্রগুলো পিন করা হয়; রাইডার নিয়োগ পেলে পার্সেলের জন্য লাইভ GPS শেয়ার করবেন।")}</p>
             </section>
 
             <section className="card">
@@ -216,7 +247,15 @@ function ParcelPageInner() {
 
           <aside className="sticky-card stack">
             <div className="card">
-              <MapBox locale={locale} pickup={placeLabel(pickup, locale)} dropoff={placeLabel(dropoff, locale)} />
+              <LiveMap
+                locale={locale}
+                from={{ lat: pickup.lat, lng: pickup.lng }}
+                to={{ lat: dropoff.lat, lng: dropoff.lng }}
+                fromLabel={placeLabel(pickup, locale)}
+                toLabel={placeLabel(dropoff, locale)}
+                hideInfo
+                t={null}
+              />
               <div className="summary-row mt-3"><span>{t("Distance", "দূরত্ব")}</span><span>{km} km</span></div>
               <div className="summary-row"><span>{t("Weight", "ওজন")}</span><span>{weightKg} kg</span></div>
               <div className="summary-row"><span>{t("Base + distance", "বেস + দূরত্ব")}</span><span>{formatTaka(estimateParcelFee(km, 1))}</span></div>

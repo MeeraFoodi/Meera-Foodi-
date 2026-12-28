@@ -155,27 +155,22 @@
     if (res.sticky) cls += " sticky";
     if (!routeChange) cls += " soft";
 
-    /* Keep expensive nodes (e.g. the Google Static Maps <img>) alive across soft re-renders. */
+    /* Keep expensive live nodes (the MapLibre container inside .live-map) alive across soft re-renders. */
     var kept = {};
     view.querySelectorAll("[data-keep]").forEach(function (n) { kept[n.getAttribute("data-keep")] = n; });
     view.innerHTML = '<div class="' + cls + '">' + (res.html || "") + '</div>';
     if (Object.keys(kept).length) {
       view.querySelectorAll("[data-keep]").forEach(function (n) {
         var old = kept[n.getAttribute("data-keep")];
-        if (old && old !== n && n.parentNode) {
-          n.parentNode.replaceChild(old, n);
-          /* a Google Maps image that failed to load stays on the bundled OSM fallback + credit */
-          if (old.hasAttribute && old.hasAttribute("data-gmap-failed")) {
-            var cr = view.querySelector(".map-credit");
-            if (cr) cr.textContent = "© OpenStreetMap contributors";
-          }
-        }
+        if (old && old !== n && n.parentNode) n.parentNode.replaceChild(old, n);
       });
     }
     updateChrome();
 
     if (routeChange) { try { window.scrollTo(0, 0); } catch (e) {} }
     if (typeof res.onMount === "function") { try { res.onMount(view); } catch (err2) { if (window.console && console.error) console.error(err2); } }
+    /* MapLibre instances, road routes, markers and rider tracking are synced with the freshly rendered view. */
+    if (window.MFMap && typeof MFMap.sync === "function") { try { MFMap.sync(view); } catch (err3) { if (window.console && console.error) console.error(err3); } }
   }
 
   window.__meeraRender = function (opts) {
@@ -528,15 +523,8 @@
     });
     window.addEventListener("keydown", function (e) { if (e.key === "Escape") { if (MF.sheetOpen()) { MF.closeSheet(); afterLayerClose(); } else if (MF.dialogOpen()) MF.closeDialog(); } });
     render({ route: true });
-    /* Refresh /v1/config once at boot so the live map picks up the Google Maps key when configured. */
-    if (window.MFAuth && typeof MFAuth.config === "function") {
-      MFAuth.config(false).then(function (cfg) {
-        if (window.MEDIA && MEDIA.setGoogleMaps) {
-          var key = cfg && cfg.maps && cfg.maps.enabled ? cfg.maps.key : "";
-          if (MEDIA.setGoogleMaps(key) && VIEW && typeof VIEW.live === "function" && !MF.dialogOpen()) render({ soft: true });
-        }
-      });
-    }
+    /* Refresh /v1/config once at boot so provider capabilities and the map/routing flags are current. */
+    if (window.MFAuth && typeof MFAuth.config === "function") { try { MFAuth.config(false); } catch (e) {} }
     setInterval(onTick, 1000);
     setTimeout(dismissSplash, 1150);
     window.__meeraBooted = true;

@@ -1,9 +1,10 @@
 /* Meera Foodi — bundled media map + live map renderer.
  *
  * Every image below ships inside the APK under img/ (see img/CREDITS.md for sources and licences).
- * The Dhaka map is a mosaic of OpenStreetMap standard tiles (zoom 13) cropped to the city
- * (© OpenStreetMap contributors, ODbL). Rider / parcel positions are projected onto it with
- * the Web-Mercator bounds stored in img/map/dhaka.json.
+ * The bundled Dhaka mosaic (img/map/dhaka.jpg) is the offline fallback: a crop of OpenStreetMap
+ * standard tiles (© OpenStreetMap contributors, ODbL) whose Web-Mercator bounds live in
+ * img/map/dhaka.json. When WebGL2 + MapLibre are available (map.js) the card also embeds a live
+ * MapLibre container showing OSM tiles, the Worker road route and the rider's GPS position.
  */
 var MEDIA = (function () {
   var P = "img/products/";
@@ -61,43 +62,6 @@ var MEDIA = (function () {
   var MAP_OSM = { img: "img/map/dhaka.jpg", w: 900, h: 900, latTop: 23.889134, latBottom: 23.700493, lonLeft: 90.295944, lonRight: 90.50211 };
   var MAP = { img: MAP_OSM.img, w: MAP_OSM.w, h: MAP_OSM.h, latTop: MAP_OSM.latTop, latBottom: MAP_OSM.latBottom, lonLeft: MAP_OSM.lonLeft, lonRight: MAP_OSM.lonRight };
   var DEFAULT_LL = { lat: 23.7461, lng: 90.3742 }; // Dhanmondi
-
-  /* Google Maps Static API base layer (when the Worker config supplies GOOGLE_MAPS_API_KEY).
-   * Fixed 640x640 logical (scale=2 -> 1280px) view at zoom 12 centred on Dhaka; MAP bounds are
-   * recomputed for that exact window so our SVG route, pins and rider line up with the tiles. */
-  var GMAP = { centerLat: 23.7948, centerLng: 90.3990, zoom: 12, size: 640 };
-  var googleKey = "";
-  function gLatToY(lat, world) {
-    var r = lat * Math.PI / 180;
-    return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * world;
-  }
-  function gYToLat(y, world) {
-    var n = Math.PI - 2 * Math.PI * y / world;
-    return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
-  }
-  function setGoogleMaps(key) {
-    key = String(key || "").trim();
-    if (key === googleKey) return false;
-    googleKey = key;
-    if (key) {
-      var world = 256 * Math.pow(2, GMAP.zoom);
-      var span = 360 * GMAP.size / world;
-      var cy = gLatToY(GMAP.centerLat, world);
-      MAP.lonLeft = GMAP.centerLng - span / 2;
-      MAP.lonRight = GMAP.centerLng + span / 2;
-      MAP.latTop = gYToLat(cy - GMAP.size / 2, world);
-      MAP.latBottom = gYToLat(cy + GMAP.size / 2, world);
-    } else {
-      MAP.latTop = MAP_OSM.latTop; MAP.latBottom = MAP_OSM.latBottom;
-      MAP.lonLeft = MAP_OSM.lonLeft; MAP.lonRight = MAP_OSM.lonRight;
-    }
-    return true;
-  }
-  function googleMapUrl(lang) {
-    return "https://maps.googleapis.com/maps/api/staticmap?center=" + GMAP.centerLat + "," + GMAP.centerLng +
-      "&zoom=" + GMAP.zoom + "&size=" + GMAP.size + "x" + GMAP.size + "&scale=2&maptype=roadmap&region=BD&language=" +
-      (lang === "en" ? "en" : "bn") + "&key=" + encodeURIComponent(googleKey);
-  }
 
   function storeCover(id) { return STORE_IMG[id] || "img/stores/meera-kitchen.jpg"; }
   function svcImg(id) { return SERVICE_IMG[id] || "img/banners/food.jpg"; }
@@ -158,7 +122,8 @@ var MEDIA = (function () {
   }
   function mapHTML(opts) {
     opts = opts || {};
-    var A = project(llOf(opts.from)), B = project(llOf(opts.to));
+    var fromLL = llOf(opts.from), toLL = llOf(opts.to);
+    var A = project(fromLL), B = project(toLL);
     if (A.x === B.x && A.y === B.y) { B = { x: Math.min(MAP.w - 40, A.x + 140), y: Math.max(40, A.y - 90) }; }
     var geo = routeGeometry(A, B);
     var t = opts.t === undefined || opts.t === null ? 0.5 : +opts.t;
@@ -168,7 +133,7 @@ var MEDIA = (function () {
     if (!waiting) t = Math.max(-0.28, Math.min(1, t));
     var rp = geo.at(waiting ? 0 : t);
     var emoji = opts.emoji || "🛵";
-    var totalKm = kmBetween(llOf(opts.from), llOf(opts.to));
+    var totalKm = kmBetween(fromLL, toLL);
     var remKm = Math.max(0, totalKm * (1 - Math.max(0, Math.min(1, waiting ? 0 : t))));
     var eta = opts.eta || "";
     var status = opts.status || "";
@@ -187,14 +152,20 @@ var MEDIA = (function () {
     var labelFrom = window.MF ? MF.L("পিকআপ", "Pickup") : "Pickup";
     var labelTo = window.MF ? MF.L("গন্তব্য", "Drop") : "Drop";
     if (opts.kind === "order") { labelFrom = window.MF ? MF.L("দোকান", "Store") : "Store"; labelTo = window.MF ? MF.L("ডেলিভারি", "Delivery") : "Delivery"; }
-    var lang = window.MF && MF.state && MF.state.lang === "en" ? "en" : "bn";
-    var imgUrl = googleKey ? googleMapUrl(lang) : MAP.img;
-    /* data-keep lets app.js keep the same <img> node across 1-second live re-renders,
-     * so the (billed) Google Static Maps image is fetched once per view, not every tick. */
-    var keepKey = "mapimg:" + (googleKey ? "g" : "o") + ":" + MAP.latTop.toFixed(3) + ":" + MAP.lonLeft.toFixed(3) + ":" + lang;
-    var fallbackOnError = googleKey ? ' onerror="this.onerror=null;this.setAttribute(\'data-gmap-failed\',\'1\');this.src=\'img/map/dhaka.jpg\';var c=this.parentNode&&this.parentNode.querySelector(\'.map-credit\');if(c)c.textContent=\'© OpenStreetMap contributors\';"' : "";
+    var fmt = function (ll) { return ll.lat.toFixed(5) + "," + ll.lng.toFixed(5); };
+    /* MapLibre (OSM raster tiles + Worker road route + rider GPS) is layered on top when WebGL2 is available.
+     * The bundled OSM mosaic below is the fallback; CSS hides it only once the live tiles have loaded. */
+    var glOn = !!(window.MFMap && MFMap.supported && MFMap.supported());
+    var kind = opts.kind || "map";
+    var track = opts.track ? String(opts.track).toUpperCase() : "";
+    var key = kind + ":" + (track || (fmt(fromLL) + ">" + fmt(toLL)));
+    var gl = glOn ? '<div class="map-gl" aria-hidden="true" data-keep="' + MF.esc("mfgl:" + key) + '" data-key="' + MF.esc(key) + '" data-kind="' + MF.esc(kind) + '"' +
+      ' data-track="' + MF.esc(track) + '" data-from="' + fmt(fromLL) + '" data-to="' + fmt(toLL) + '"' +
+      ' data-from-label="' + MF.esc(opts.fromLabel || "") + '" data-to-label="' + MF.esc(opts.toLabel || "") + '"' +
+      ' data-active="' + (live ? "1" : "0") + '" data-done="' + (opts.done ? "1" : "0") + '" data-t="' + (waiting ? -1 : t) + '"' +
+      ' data-emoji="' + MF.esc(emoji) + '" data-tripkm="' + (isFinite(+opts.tripKm) ? +opts.tripKm : 0) + '"></div>' : "";
     return '<div class="live-map' + (live ? " is-live" : "") + (opts.done ? " is-done" : "") + '" role="img" aria-label="' + (window.MF ? MF.esc(MF.L("লাইভ ম্যাপ — ", "Live map — ") + (opts.fromLabel || "") + " → " + (opts.toLabel || "")) : "Live map") + '">' +
-      '<img class="map-img' + (googleKey ? " gmap" : "") + '" data-keep="' + MF.esc(keepKey) + '" src="' + MF.esc(imgUrl) + '" alt="" draggable="false"' + fallbackOnError + '>' +
+      '<img class="map-img" src="' + MAP.img + '" alt="" draggable="false">' +
       '<div class="map-shade"></div>' +
       '<svg class="map-svg" viewBox="0 0 ' + MAP.w + ' ' + MAP.h + '" preserveAspectRatio="none" aria-hidden="true">' +
         '<path class="map-route-shadow" d="' + geo.d + '"/>' +
@@ -207,8 +178,9 @@ var MEDIA = (function () {
       (showRider ? '<div class="map-rider' + (live ? " moving" : " arrived") + '" id="mapRider" style="left:' + (rp.x / MAP.w * 100).toFixed(2) + '%;top:' + (rp.y / MAP.h * 100).toFixed(2) + '%">' +
         '<span class="rider-pulse"></span><span class="rider-ic">' + emoji + '</span></div>' : '<div class="map-wait">' + (window.MF ? MF.L("রাইডার নিয়োগ হলেই ম্যাপে দেখা যাবে", "Rider appears here once assigned") : "") + '</div>') +
       info +
-      '<span class="map-credit">' + (googleKey ? "© Google" : "© OpenStreetMap contributors") + '</span>' +
+      '<span class="map-credit">© OpenStreetMap contributors</span>' +
+      gl +
     '</div>';
   }
-  return { PRODUCT_IMG: PRODUCT_IMG, STORE_IMG: STORE_IMG, BANNERS: BANNERS, ONBOARDING: ONBOARDING, MAP: MAP, setGoogleMaps: setGoogleMaps, googleMapsOn: function () { return !!googleKey; }, storeCover: storeCover, storeImg: storeImg, svcImg: svcImg, prodImg: prodImg, llOf: llOf, project: project, kmBetween: kmBetween, mapHTML: mapHTML };
+  return { PRODUCT_IMG: PRODUCT_IMG, STORE_IMG: STORE_IMG, BANNERS: BANNERS, ONBOARDING: ONBOARDING, MAP: MAP, storeCover: storeCover, storeImg: storeImg, svcImg: svcImg, prodImg: prodImg, llOf: llOf, project: project, kmBetween: kmBetween, mapHTML: mapHTML };
 })();

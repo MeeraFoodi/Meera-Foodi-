@@ -154,9 +154,22 @@ function orderFraction(o, pr) {
   if (el < 78) return 0.03 + 0.12 * (el - 68) / 10;       // picked up
   return 0.15 + 0.85 * Math.min(1, (el - 78) / 42);       // on the way → delivered
 }
-/* Real OpenStreetMap mosaic (img/map/dhaka.jpg) with live rider marker, route and distance chip. */
+/* Live map card: MapLibre + OpenStreetMap tiles when WebGL2 is available, bundled OSM mosaic as fallback. */
 function trackMapHTML(opts) {
   return MEDIA.mapHTML(opts);
+}
+/* Tracking code shared with the rider portal (/rider on the website). Sits outside the map so soft re-renders
+ * keep the copy button fresh; the button is a full 48dp touch target (see .track-copy in app.css). */
+function trackCodeCardHTML(code, active) {
+  code = String(code || "");
+  if (!code) return "";
+  return '<div class="track-code-row"><div class="grow" style="min-width:0">' +
+    '<div class="tiny b">' + MF.L("লাইভ ট্র্যাক কোড", "Live tracking code") + '</div>' +
+    '<div class="tiny muted">' + (active
+      ? MF.L("রাইডার meerafoodi.xyz/rider পোর্টালে এই কোড দিয়ে GPS শেয়ার করবেন।", "Your rider shares GPS with this code on the meerafoodi.xyz/rider portal.")
+      : MF.L("ট্রিপ শেষ — এই কোডটি আর সক্রিয় নয়।", "Trip finished — this code is no longer active.")) + '</div>' +
+    '<div class="track-code">' + MF.esc(code) + '</div></div>' +
+    '<button class="icon-btn track-copy" data-act="copy-track" data-code="' + MF.esc(code) + '" aria-label="' + MF.L("ট্র্যাক কোড কপি করুন", "Copy tracking code") + '">' + ic("copy", "ic-sm") + '</button></div>';
 }
 function ratingPickerHTML(id, kind, current, comment) {
   // kind: 'order' | 'ride' | 'parcel'
@@ -713,7 +726,7 @@ function viewOrder(params) {
   }
   var mapT = orderFraction(o, pr);
   var map = pr.cancelled ? "" : trackMapHTML({
-    kind: "order", from: s.areaEn || s.areaBn, to: o.address.areaId, fromLabel: MF.pick([s.bn, s.en]), toLabel: MF.areaName(o.address.areaId),
+    kind: "order", track: MF.trackCodeOf(o), from: s.areaEn || s.areaBn, to: o.address.areaId, fromLabel: MF.pick([s.bn, s.en]), toLabel: MF.areaName(o.address.areaId),
     t: mapT === null ? -9 : mapT, eta: active ? MF.fmtDuration(pr.remaining) : "", status: MF.stepLabel(statusKey, "order"),
     active: active, done: pr.done, emoji: "🛵"
   });
@@ -758,13 +771,19 @@ function viewOrder(params) {
   actions += '<a class="btn btn-outline btn-block" href="#/help">' + ic("help", "ic-sm") + MF.L("সহায়তা দরকার?", "Need help?") + '</a>';
 
   var html = '<header class="subbar">' + backBtn + '<div class="subbar-title">' + MF.L("অর্ডার ট্র্যাকিং", "Order tracking") + '</div><button class="icon-btn" data-act="share-order" data-id="' + o.id + '" aria-label="' + MF.L("শেয়ার", "Share") + '">' + ic("share", "ic-sm") + '</button></header>' +
-    '<div class="pad" style="display:flex;flex-direction:column;gap:12px;padding-top:4px">' + hero + (map ? '<div class="mt-1">' + map + '</div>' : "") + otp + rider + timeline + items + details + bill + rating +
+    '<div class="pad" style="display:flex;flex-direction:column;gap:12px;padding-top:4px">' + hero + (map ? '<div class="mt-1">' + map + '</div>' + trackCodeCardHTML(MF.trackCodeOf(o), active) : "") + otp + rider + timeline + items + details + bill + rating +
       (actions ? '<div style="display:flex;flex-direction:column;gap:8px;margin-top:4px">' + actions + '</div>' : "") + '</div>';
   return {
     html: html, plain: true,
     live: function () { var p = MF.orderProgress(o); return "order:" + o.id + ":" + (p.cancelled ? "c" : p.key) + ":" + (p.cancelled || p.done ? "x" : Math.floor(MF.elapsedOf(o))) + ":" + (o.rating || 0) + ":" + (o.rider ? "r" : "-"); }
   };
 }
+ACTS["copy-track"] = function (el) {
+  var code = el.getAttribute("data-code") || "";
+  if (!code) return;
+  shareCopy(code);
+  MF.haptic(10);
+};
 ACTS["share-order"] = function (el) {
   var o = MF.orderById(el.getAttribute("data-id")); if (!o) return;
   var s = MF.storeById(o.storeId);

@@ -6,6 +6,9 @@
  *  - Google Sign-In (OAuth 2.0 authorization code)            GET  /v1/auth/google/start, /callback
  *                                                             POST /v1/auth/google/exchange
  *
+ *  - Live-map routing (OpenRouteService with public OSRM fallback)  GET /v1/route
+ *  - Rider live GPS tracking (light booking)                       POST /v1/track/push, GET /v1/track/get
+ *
  * Every provider is optional: capabilities are reported honestly by /v1/health and /v1/config.
  * No secrets live in the app; they are Worker bindings set with scripts/deploy-worker.mjs.
  * Data (OTP challenges, OAuth state, Google tickets) lives in the KV namespace bound as `KV`.
@@ -149,6 +152,70 @@ async function bumpDaily(env, key, limit) {
   const n = parseInt((await env.KV.get(key)) || "0", 10) + 1;
   await env.KV.put(key, String(n), { expirationTtl: 86400 });
   return n > limit;
+}
+
+/* ------------------------- routing + live tracking ---------------------- */
+const ROUTE_PROFILES = { "driving-car": "driving", "driving-hgv": "driving", "cycling-regular": "bike", "foot-walking": "foot" };
+const ROUTE_CACHE_TTL = 7 * 86400;
+
+export function decodePolyline(str, precision = 5) {
+  const factor = Math.pow(10, precision);
+  const coords = [];
+  let index = 0, lat = 0, lng = 0;
+  while (index < str.length) {
+    let result = 1, shift = 0, b;
+    do { b = str.charCodeAt(index++) - 63 - 1; result += b << shift; shift += 5; } while (b >= 0x1f && index < str.length);
+    lat += (result & 1) ? ~(result >> 1) : (result >> 1);
+    result = 1; shift = 0;
+    do { b = str.charCodeAt(index++) - 63 - 1; result += b << shift; shift += 5; } while (b >= 0x1f && index < str.length);
+    lng += (result & 1) ? ~(result >> 1) : (result >> 1);
+    coords.push([+(lat / factor).toFixed(6), +(lng / factor).toFixed(6)]);
+  }
+  return coords;
+}
+function parseCoordPair(value) {
+  const m = String(value || "").match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (!m) return null;
+  const lat = +m[1], lng = +m[2];
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat, lng };
+}
+function cleanTrackCode(code) {
+  const c = String(code || "").trim().toUpperCase();
+  return /^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(c) ? c : null;
+}
+async function osrmRoute(fetchImpl, profile, from, to) {
+  const osrmProfile = ROUTE_PROFILES[profile] === "foot" ? "foot" : ROUTE_PROFILES[profile] === "bike" ? "bike" : "driving";
+  const url = "https://router.project-osrm.org/route/v1/" + osrmProfile + "/" + from.lng + "," + from.lat + ";" + to.lng + "," + to.lat +
+    "?overview=full&geometries=geojson&alternatives=false&steps=false";
+  /* Public OSRM rejects requests without a User-Agent from some networks (Cloudflare egress included). */
+  const res = await fetchImpl(url, { headers: { Accept: "application/json", "User-Agent": "MeeraFoodi/1.2 (+https://meerafoodi.xyz)" } });
+  if (!res.ok) return null;
+  let data = null;
+  try { data = await res.json(); } catch (e) { return null; }
+  const r = data && data.code === "Ok" && data.routes && data.routes[0];
+  if (!r || !r.geometry || !Array.isArray(r.geometry.coordinates)) return null;
+  const geometry = r.geometry.coordinates.filter(c => Array.isArray(c) && c.length >= 2).map(c => [+(+c[1]).toFixed(6), +(+c[0]).toFixed(6)]);
+  if (geometry.length < 2) return null;
+  return { provider: "osrm", distanceM: Math.round(r.distance), durationS: Math.round(r.duration), geometry };
+}
+async function orsRoute(fetchImpl, env, profile, from, to) {
+  const url = "https://api.openrouteservice.org/v2/directions/" + profile + "?api_key=" + encodeURIComponent(env.ORS_API_KEY);
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: env.ORS_API_KEY },
+    body: JSON.stringify({ coordinates: [[from.lng, from.lat], [to.lng, to.lat]], instructions: false, language: "en", units: "m" })
+  });
+  if (!res.ok) return null;
+  let data = null;
+  try { data = await res.json(); } catch (e) { return null; }
+  const r = data && data.routes && data.routes[0];
+  if (!r || !r.summary) return null;
+  let geometry = null;
+  if (typeof r.geometry === "string") geometry = decodePolyline(r.geometry, 5);
+  else if (r.geometry && Array.isArray(r.geometry.coordinates)) geometry = r.geometry.coordinates.map(c => [+(+c[1]).toFixed(6), +(+c[0]).toFixed(6)]);
+  if (!geometry || geometry.length < 2) return null;
+  return { provider: "openrouteservice", distanceM: Math.round(r.summary.distance), durationS: Math.round(r.summary.duration), geometry };
 }
 
 /* ------------------------------- CORS ---------------------------------- */
@@ -485,13 +552,82 @@ async function route(req, env, fetchImpl, url, p, method) {
   }
   if (method === "GET" && p === "/v1/config") {
     const caps = capabilities(env);
-    const mapsKey = env.GOOGLE_MAPS_API_KEY || "";
     return json({
       ok: true, apiVersion: "1", capabilities: caps,
       google: { enabled: caps.google, startUrl: caps.google ? "/v1/auth/google/start" : null },
       sms: { enabled: caps.sms }, email: { enabled: caps.email, from: caps.email ? cfg(env, "EMAIL_FROM") : null },
-      maps: { enabled: !!mapsKey, key: mapsKey || null }
+      routing: { enabled: true, provider: env.ORS_API_KEY ? "openrouteservice" : "osrm", fallback: "osrm" },
+      tracking: { enabled: true, minIntervalMs: 4000 },
+      map: { tiles: "openstreetmap", engine: "maplibre" }
     });
+  }
+
+  /* ---- Route directions (OpenRouteService when configured, public OSRM fallback) ---- */
+  if (method === "GET" && p === "/v1/route") {
+    const from = parseCoordPair(url.searchParams.get("from"));
+    const to = parseCoordPair(url.searchParams.get("to"));
+    if (!from || !to) return json({ ok: false, error: "invalid_coords" }, 400);
+    if (Math.abs(from.lat - to.lat) < 1e-5 && Math.abs(from.lng - to.lng) < 1e-5) return json({ ok: false, error: "same_point" }, 400);
+    let profile = url.searchParams.get("profile") || "driving-car";
+    if (!ROUTE_PROFILES[profile]) profile = "driving-car";
+    const cacheKey = "rt:" + (env.ORS_API_KEY ? "ors" : "osrm") + ":" + profile + ":" +
+      from.lat.toFixed(5) + "," + from.lng.toFixed(5) + ":" + to.lat.toFixed(5) + "," + to.lng.toFixed(5);
+    const cachedRaw = await env.KV.get(cacheKey);
+    if (cachedRaw) {
+      try {
+        const c = JSON.parse(cachedRaw);
+        if (c && Array.isArray(c.geometry) && c.geometry.length >= 2) return json(Object.assign({ ok: true, cached: true, profile }, c));
+      } catch (e) {}
+    }
+    let route = null;
+    if (env.ORS_API_KEY) {
+      try { route = await orsRoute(fetchImpl, env, profile, from, to); } catch (e) { route = null; }
+    }
+    if (!route) {
+      try { route = await osrmRoute(fetchImpl, profile, from, to); } catch (e) { route = null; }
+    }
+    if (!route) return json({ ok: false, error: "route_failed" }, 502);
+    await env.KV.put(cacheKey, JSON.stringify(route), { expirationTtl: ROUTE_CACHE_TTL });
+    return json(Object.assign({ ok: true, cached: false, profile }, route));
+  }
+
+  /* ---- Light-booking live tracking (rider GPS -> KV -> customer map) ---- */
+  if (method === "POST" && p === "/v1/track/push") {
+    const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
+    const code = cleanTrackCode(body.code || body.room);
+    if (!code) return json({ ok: false, error: "invalid_code" }, 400);
+    const lat = Number(body.lat), lng = Number(body.lng);
+    if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return json({ ok: false, error: "invalid_coords" }, 400);
+    const now = Date.now();
+    const key = "trk:" + code;
+    const prevRaw = await env.KV.get(key);
+    if (prevRaw) {
+      try {
+        const prev = JSON.parse(prevRaw);
+        if (prev && prev.at && now - prev.at < 4000) return json({ ok: true, saved: false, throttled: true, at: prev.at });
+      } catch (e) {}
+    }
+    const track = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), at: now };
+    const heading = Number(body.heading), speed = Number(body.speed), accuracy = Number(body.accuracy);
+    if (isFinite(heading) && heading >= 0 && heading <= 360) track.heading = Math.round(heading);
+    if (isFinite(speed) && speed >= 0 && speed <= 200) track.speed = +speed.toFixed(2);
+    if (isFinite(accuracy) && accuracy >= 0 && accuracy <= 50000) track.accuracy = Math.round(accuracy);
+    if (body.name) track.name = String(body.name).slice(0, 60);
+    if (body.status) track.status = String(body.status).slice(0, 40);
+    if (["order", "ride", "parcel", "other"].includes(String(body.kind))) track.kind = String(body.kind);
+    await env.KV.put(key, JSON.stringify(track), { expirationTtl: 3600 });
+    return json({ ok: true, saved: true, at: now });
+  }
+  if (method === "GET" && p === "/v1/track/get") {
+    const code = cleanTrackCode(url.searchParams.get("code") || url.searchParams.get("room"));
+    if (!code) return json({ ok: false, error: "invalid_code" }, 400);
+    const raw = await env.KV.get("trk:" + code);
+    if (!raw) return json({ ok: true, code, track: null });
+    let t = null;
+    try { t = JSON.parse(raw); } catch (e) {}
+    if (!t || !isFinite(t.lat) || !isFinite(t.lng)) return json({ ok: true, code, track: null });
+    const ageMs = Math.max(0, Date.now() - (t.at || 0));
+    return json({ ok: true, code, track: Object.assign({}, t, { ageMs, stale: ageMs > 60000 }) });
   }
 
   /* ---- SMS OTP (SMSGate) ---- */

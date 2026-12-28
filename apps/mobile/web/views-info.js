@@ -142,6 +142,9 @@ var FAQS = [
   ["অর্ডার বাতিল বা রিফান্ড?", "Can I cancel or get a refund?",
     "দোকান প্রস্তুতি শেষ করার আগে পর্যন্ত অর্ডার বাতিল করা যায়। ওয়ালেটে পেমেন্ট করা থাকলে সম্পূর্ণ টাকা সঙ্গে সঙ্গে ওয়ালেটে ফেরত যায়; ক্যাশ অন ডেলিভারিতে কোনো টাকা কাটা হয় না।",
     "You can cancel an order until the store finishes preparing it. Wallet payments are refunded to your wallet instantly; nothing is charged on cash-on-delivery orders."],
+  ["লাইভ ম্যাপে রাইডার দেখব কীভাবে?", "How do I see my rider live on the map?",
+    "ট্র্যাকিং পেজের ম্যাপে দোকান/পিকআপ, গন্তব্য ও রাস্তার রুট দেখা যায় (OpenStreetMap)। ম্যাপের নিচে থাকা ট্র্যাক কোডটি রাইডার meerafoodi.xyz/rider পোর্টালে দিয়ে ফোনের GPS শেয়ার করলে রাইডারের লাইভ অবস্থান ম্যাপে দেখা যায়। ইন্টারনেট থাকলে রুট ও সময় আসে আমাদের API থেকে (OpenRouteService/OSRM)।",
+    "The tracking page map shows the store/pickup, destination and the road route (OpenStreetMap). When your rider enters the tracking code shown under the map on the meerafoodi.xyz/rider portal and shares their phone GPS, you see their live position on the map. With internet, road routes and times come from our API (OpenRouteService/OSRM)."],
   ["ডেলিভারি কত সময় লাগে?", "How long does delivery take?",
     "প্রতিটি দোকানের আনুমানিক সময় দোকানের পেজে দেখা যায়। অর্ডারের পর ট্র্যাকিং পেজে বাকি সময়, রাইডারের তথ্য ও ডেলিভারি ওটিপি লাইভ দেখা যায়।",
     "Each store page shows an estimated delivery time. After ordering, the tracking page shows the remaining time, rider details and delivery OTP live."],
@@ -187,7 +190,7 @@ function viewAbout() {
   var html = subbarHTML(MF.L("আমাদের সম্পর্কে", "About us"), { back: "profile" }) +
     '<div class="pad" style="display:flex;flex-direction:column;gap:14px;padding-top:8px">' +
       '<div class="center"><div class="about-logo"><img src="brand/logo-full.png" alt="Meera Foodi"></div>' +
-        '<div class="h1">Meera Foodi</div><div class="tiny muted" style="font-family:var(--font-d);letter-spacing:.08em;margin-top:2px">SUPER APP · v1.1.0</div>' +
+        '<div class="h1">Meera Foodi</div><div class="tiny muted" style="font-family:var(--font-d);letter-spacing:.08em;margin-top:2px">SUPER APP · v1.2.0</div>' +
         '<p class="small muted mt-2" style="line-height:1.7;max-width:330px;margin-left:auto;margin-right:auto">' + MF.L("Meera Foodi একটি বাংলাদেশি সুপার অ্যাপ — খাবার, মুদি, শপিং, ঔষধ, রাইড, পার্সেল আর কাস্টম অর্ডার সব এক জায়গায়। সহজ ভাষা, স্বচ্ছ দাম আর নির্ভরযোগ্য সেবা আমাদের লক্ষ্য।", "Meera Foodi is a Bangladeshi super app bringing food, grocery, shopping, medicine, rides, parcels and custom requests together. Simple language, transparent prices and dependable service are our goal.") + '</p></div>' +
       '<div class="card card-pad"><div class="h3" style="margin-bottom:10px">' + MF.L("এক অ্যাপে যা যা পাবেন", "Everything in one app") + '</div>' +
         items.map(function (it) { return '<div class="txn-row" style="align-items:flex-start"><span class="party-ic">' + it[0] + '</span><div class="grow"><div class="txn-title">' + MF.esc(it[1]) + '</div><div class="txn-sub" style="line-height:1.55">' + MF.esc(it[2]) + '</div></div></div>'; }).join("") + '</div>' +

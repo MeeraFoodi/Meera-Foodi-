@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createInitialState } from "./seed";
 import { makeId } from "./format";
+import { makeTrackCode } from "./livemap";
 import type {
   Address,
   AppNotification,
@@ -410,6 +411,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         couponCode: totals.discount > 0 ? details.couponCode?.toUpperCase() : undefined,
         events: [{ status: "placed", at: now }],
         createdAt: now,
+        trackCode: makeTrackCode(id),
       };
       setState((s) => ({
         ...s,
@@ -474,6 +476,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         events: [{ status: "requested", at: now }, { status: "searching", at: now }],
         createdAt: now,
         otp: String(Math.floor(1000 + Math.random() * 9000)),
+        trackCode: makeTrackCode(id),
       };
       setState((s) => ({
         ...s,
@@ -546,6 +549,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         paymentMethod: input.paymentMethod,
         events: [{ status: "placed", at: now }],
         createdAt: now,
+        trackCode: makeTrackCode(id),
       };
       setState((s) => ({
         ...s,
