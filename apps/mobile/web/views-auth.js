@@ -70,7 +70,11 @@ var AUTH = {
   otp: { sent: false, phone: "", resendAt: 0, busy: false },
   email: { sent: false, email: "", resendAt: 0, busy: false, optional: true },
   google: { busy: false },
-  oauthState: "", pendingOtpPhone: ""
+  oauthState: "", pendingOtpPhone: "",
+  /* registration: customer picks SMS or email OTP, account is created only after the code is verified */
+  signupMethod: "sms",
+  draft: { name: "", phone: "", email: "", password: "" },
+  pending: null
 };
 var AUTH_TIMER = null;
 
@@ -79,9 +83,9 @@ function safeNext(n) {
   if (!n || n.indexOf("login") === 0 || n.indexOf("verify-") === 0 || n.indexOf("onboarding") === 0 || n.indexOf("//") === 0) return "home";
   return n;
 }
-function authPwField(name, label, ph, autocomplete) {
+function authPwField(name, label, ph, autocomplete, value) {
   return '<div class="field"><label for="af-' + name + '">' + label + '</label><div class="input-wrap">' + ic("lock", "ic-sm") +
-    '<input class="input has-eye" id="af-' + name + '" name="' + name + '" type="password" autocomplete="' + autocomplete + '" placeholder="' + ph + '" maxlength="64" data-input="auth-pw">' +
+    '<input class="input has-eye" id="af-' + name + '" name="' + name + '" type="password" autocomplete="' + autocomplete + '" placeholder="' + ph + '" maxlength="64" data-input="auth-pw" value="' + MF.esc(value || "") + '">' +
     '<button type="button" class="eye" data-act="toggle-pw" aria-label="' + MF.L("পাসওয়ার্ড দেখান", "Show password") + '">' + ic("eye", "ic-sm") + '</button></div></div>';
 }
 function authPhoneField(value, id) {
@@ -204,22 +208,49 @@ function viewLogin(params, query) {
         '<div class="auth-foot">' + MF.L("নতুন গ্রাহক?", "New customer?") + ' <button class="link" data-act="auth-mode" data-v="signup">' + MF.L("বিনামূল্যে অ্যাকাউন্ট খুলুন", "Create a free account") + '</button></div>';
     } else {
       var dots = '<div class="strength" id="pwStrength" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
+      var dr = AUTH.draft || {};
+      var byEmail = AUTH.signupMethod === "email";
       panel += authInfoHTML() +
         '<form class="form" data-form="auth" autocomplete="off" novalidate>' +
           '<div class="field"><label for="af-name">' + MF.L("পূর্ণ নাম", "Full name") + '</label><div class="input-wrap">' + ic("user", "ic-sm") +
-            '<input class="input" id="af-name" name="name" type="text" autocomplete="name" maxlength="40" placeholder="' + MF.L("যেমন: রাফিয়া আক্তার", "e.g. Rafia Akter") + '"></div></div>' +
-          authPhoneField("") +
-          authEmailField("", "af-email", MF.L("ইমেইল (Gmail) — যাচাইকরণের জন্য", "Email (Gmail) — for verification")) +
-          authPwField("password", MF.L("পাসওয়ার্ড", "Password"), MF.L("কমপক্ষে ৬ অক্ষর", "At least 6 characters"), "new-password") + dots +
-          authPwField("password2", MF.L("পাসওয়ার্ড আবার লিখুন", "Confirm password"), MF.L("একই পাসওয়ার্ড আবার লিখুন", "Re-enter the same password"), "new-password") +
+            '<input class="input" id="af-name" name="name" type="text" autocomplete="name" maxlength="40" placeholder="' + MF.L("যেমন: রাফিয়া আক্তার", "e.g. Rafia Akter") + '" value="' + MF.esc(dr.name || "") + '"></div></div>' +
+          authPhoneField(dr.phone || "") +
+          authEmailField(dr.email || "", "af-email", byEmail ? MF.L("ইমেইল (Gmail) — এখানে OTP পাঠানো হবে", "Email (Gmail) — OTP will be sent here") : MF.L("ইমেইল (Gmail) — ঐচ্ছিক (পরে যাচাই করা যাবে)", "Email (Gmail) — optional (can verify later)")) +
+          '<div class="field"><label>' + MF.L("OTP কোথায় পাবেন?", "Where do you want the OTP?") + '</label>' +
+            '<div class="pick-two" role="radiogroup" aria-label="' + MF.L("OTP মাধ্যম", "OTP method") + '">' +
+              '<button type="button" class="pick-opt' + (!byEmail ? " on" : "") + '" role="radio" aria-checked="' + (!byEmail) + '" data-act="signup-method" data-v="sms">' + ic("phone", "ic-sm") + '<span><b>' + MF.L("মোবাইল SMS", "Mobile SMS") + '</b><small>' + MF.L("নম্বরে ৬ সংখ্যার কোড", "6-digit code by SMS") + '</small></span></button>' +
+              '<button type="button" class="pick-opt' + (byEmail ? " on" : "") + '" role="radio" aria-checked="' + (byEmail) + '" data-act="signup-method" data-v="email">' + ic("mail", "ic-sm") + '<span><b>' + MF.L("ইমেইল (Gmail)", "Email (Gmail)") + '</b><small>' + MF.L("ইমেইলে ৬ সংখ্যার কোড", "6-digit code by email") + '</small></span></button>' +
+            '</div></div>' +
+          authPwField("password", MF.L("পাসওয়ার্ড", "Password"), MF.L("কমপক্ষে ৬ অক্ষর", "At least 6 characters"), "new-password", dr.password || "") + dots +
+          authPwField("password2", MF.L("পাসওয়ার্ড আবার লিখুন", "Confirm password"), MF.L("একই পাসওয়ার্ড আবার লিখুন", "Re-enter the same password"), "new-password", dr.password || "") +
           authErrHTML() +
-          '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("user", "ic-sm") + MF.L("অ্যাকাউন্ট খুলুন", "Create account") + '</button>' +
+          '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("shield", "ic-sm") + (byEmail ? MF.L("ইমেইলে OTP পাঠান", "Send OTP to email") : MF.L("SMS-এ OTP পাঠান", "Send OTP by SMS")) + '</button>' +
+          '<div class="hint center">' + MF.L("পরের ধাপে " + (byEmail ? "ইমেইলে" : "মোবাইলে") + " পাঠানো ৬ সংখ্যার OTP দিয়ে যাচাই হলেই অ্যাকাউন্ট তৈরি হবে।", "Your account is created after you verify the 6-digit OTP sent " + (byEmail ? "to your email" : "by SMS") + " in the next step.") + '</div>' +
           '<div class="hint center">' + MF.L("অ্যাকাউন্ট খুললে আপনি আমাদের", "By creating an account you agree to our") + ' <a class="link" href="#/policies">' + MF.L("শর্তাবলী ও নীতিমালায়", "terms & policies") + '</a> ' + MF.L("সম্মত হচ্ছেন।", "and consent to them.") + '</div>' +
         '</form>' +
         '<div class="authx-div"><span>' + MF.L("অথবা", "or") + '</span></div>' +
         googleBtnHTML(MF.L("Google দিয়ে অ্যাকাউন্ট খুলুন", "Sign up with Google")) +
         '<div class="auth-foot">' + MF.L("আগে থেকেই অ্যাকাউন্ট আছে?", "Already have an account?") + ' <button class="link" data-act="auth-mode" data-v="login">' + MF.L("লগইন করুন", "Log in") + '</button></div>';
     }
+  } else if (AUTH.mode === "signup-otp") {
+    var sp = AUTH.pending || {};
+    var spEmail = sp.method === "email";
+    var spTarget = spEmail ? sp.email : sp.phone;
+    panel =
+      '<button class="text-btn" data-act="signup-change" style="margin-bottom:6px">' + ic("back", "ic-xs") + MF.L("তথ্য বদলান", "Edit details") + '</button>' +
+      '<div class="authx-icon">' + ic(spEmail ? "mail" : "phone", "ic-lg") + '</div>' +
+      '<div class="h2" style="margin-bottom:4px">' + (spEmail ? MF.L("ইমেইল যাচাই করুন", "Verify your email") : MF.L("মোবাইল নম্বর যাচাই করুন", "Verify your mobile number")) + '</div>' +
+      '<p class="small muted" style="margin-bottom:12px;line-height:1.6">' + (spEmail
+        ? MF.L("<b>" + MF.esc(spTarget || "") + "</b>-এ ৬ সংখ্যার OTP পাঠানো হয়েছে। কোডটি নিচে লিখে অ্যাকাউন্ট খুলুন।", "We sent a 6-digit OTP to <b>" + MF.esc(spTarget || "") + "</b> by email. Enter it below to create your account.")
+        : MF.L("<b>" + MF.locDigits(spTarget || "") + "</b> নম্বরে ৬ সংখ্যার OTP পাঠানো হয়েছে। কোডটি নিচে লিখে অ্যাকাউন্ট খুলুন।", "We sent a 6-digit OTP to <b>" + MF.locDigits(spTarget || "") + "</b> by SMS. Enter it below to create your account.")) + '</p>' +
+      (sp.busy ? '<div class="authx-busy"><span class="spinner"></span> ' + MF.L("OTP পাঠানো হচ্ছে…", "Sending OTP…") + '</div>' : "") +
+      authInfoHTML() + authErrHTML() +
+      '<form class="form" data-form="signup-otp" autocomplete="off" novalidate>' +
+        '<div class="otp-target">' + ic(spEmail ? "mail" : "phone", "ic-xs") + ' ' + MF.esc(spEmail ? (spTarget || "") : MF.locDigits(spTarget || "")) + ' <button type="button" class="link" data-act="signup-change">' + MF.L("বদলান", "Change") + '</button></div>' +
+        otpField("code", "af-scode") +
+        '<button class="btn btn-primary btn-lg btn-block" type="submit">' + ic("check", "ic-sm") + MF.L("যাচাই করে অ্যাকাউন্ট খুলুন", "Verify & create account") + '</button>' +
+      '</form>' +
+      '<button class="text-btn btn-block center mt-2" data-act="signup-resend" data-resend-at="' + (sp.resendAt || 0) + '">' + MF.L("কোড পাননি? আবার পাঠান", "Didn't get it? Resend OTP") + '</button>';
   } else {
     // forgot password — recovery code route
     panel += '<button class="text-btn" data-act="auth-mode" data-v="login" style="margin-bottom:6px">' + ic("back", "ic-xs") + MF.L("লগইনে ফিরুন", "Back to login") + '</button>' +
@@ -247,16 +278,46 @@ function viewLogin(params, query) {
 }
 window.__meeraAuthBack = function () {
   if (AUTH.mode === "email") { skipEmailStep(); return true; }
+  if (AUTH.mode === "signup-otp") { backToSignup(); return true; }
   if (AUTH.mode === "otp" || AUTH.mode === "forgot" || AUTH.mode === "signup") { AUTH.mode = "login"; AUTH.err = ""; AUTH.info = ""; window.__meeraRender(); return true; }
   if (AUTH.mode === "login" && AUTH.otp && AUTH.otp.sent) { AUTH.otp.sent = false; AUTH.err = ""; window.__meeraRender(); return true; }
   return false;
 };
 
 ACTS["auth-mode"] = function (el) {
-  AUTH.mode = el.getAttribute("data-v") || "login";
+  if (AUTH.mode === "signup" && AUTH.draft) captureSignupDraft();
+  var nextMode = el.getAttribute("data-v") || "login";
+  if (AUTH.mode === "signup-otp") AUTH.pending = null;
+  AUTH.mode = nextMode;
   AUTH.err = ""; AUTH.info = "";
   if (AUTH.mode === "otp") { AUTH.otp = { sent: false, phone: AUTH.lastPhone || "", resendAt: 0, busy: false }; }
   window.__meeraRender();
+};
+function captureSignupDraft() {
+  var form = document.querySelector('#view form[data-form="auth"]');
+  if (!form) return;
+  var g = function (n) { var f = form.querySelector('[name="' + n + '"]'); return f ? f.value : ""; };
+  AUTH.draft = { name: g("name"), phone: g("phone"), email: g("email"), password: g("password") };
+}
+function backToSignup() {
+  var sp = AUTH.pending;
+  if (sp) AUTH.draft = { name: sp.name || "", phone: sp.phone || "", email: sp.email || "", password: sp.password || "" };
+  AUTH.pending = null;
+  AUTH.mode = "signup";
+  AUTH.err = ""; AUTH.info = "";
+  window.__meeraRender();
+}
+ACTS["signup-method"] = function (el) {
+  captureSignupDraft();
+  AUTH.signupMethod = el.getAttribute("data-v") === "email" ? "email" : "sms";
+  AUTH.err = ""; AUTH.info = "";
+  window.__meeraRender();
+};
+ACTS["signup-change"] = function () { backToSignup(); };
+ACTS["signup-resend"] = function (el) {
+  if (el.getAttribute("data-wait") === "1") return;
+  if (!AUTH.pending || AUTH.pending.busy) return;
+  sendSignupOtp(true);
 };
 ACTS["otp-start"] = function () {
   AUTH.mode = "otp"; AUTH.err = ""; AUTH.info = "";
@@ -304,6 +365,29 @@ function requestOtp(phone, isResend) {
     });
   });
 }
+/* ---------------- registration OTP (SMS or email chosen by customer) ---------------- */
+function sendSignupOtp(isResend) {
+  var sp = AUTH.pending;
+  if (!sp) { AUTH.mode = "signup"; window.__meeraRender(); return; }
+  var isEmail = sp.method === "email";
+  var target = isEmail ? sp.email : sp.phone;
+  AUTH.err = ""; AUTH.info = ""; sp.busy = true; window.__meeraRender();
+  MFAuth.config(true).then(function (cfg) {
+    if (cfg && cfg.offline) { sp.busy = false; AUTH.err = MFAuth.msg("network"); window.__meeraRender(); return; }
+    if (!cfg.capabilities || !cfg.capabilities[isEmail ? "email" : "sms"]) { sp.busy = false; AUTH.err = MFAuth.msg(isEmail ? "email_not_configured" : "sms_not_configured"); window.__meeraRender(); return; }
+    var call = isEmail ? MFAuth.sendEmail(target, "verify") : MFAuth.sendOtp(target, "verify");
+    return call.then(function (r) {
+      sp.busy = false;
+      if (!r.ok) { AUTH.err = MFAuth.msg(errKeyFor(r)); window.__meeraRender(); return; }
+      sp.sent = true;
+      sp.resendAt = Date.now() + ((r.resendIn || 60) * 1000);
+      var mins = Math.round((r.expiresIn || (isEmail ? 600 : 300)) / 60);
+      AUTH.info = MF.L("OTP পাঠানো হয়েছে " + (isEmail ? MF.esc(target) : MF.locDigits(target)) + (isEmail ? "-এ" : " নম্বরে") + " · " + MF.locDigits(mins) + " মিনিট বৈধ" + (isResend ? " (আবার পাঠানো হয়েছে)" : ""),
+        "OTP sent to " + (isEmail ? target : MF.locDigits(target)) + " · valid for " + MF.locDigits(mins) + " minutes" + (isResend ? " (resent)" : ""));
+      window.__meeraRender();
+    });
+  });
+}
 ACTS["otp-send"] = function () {};
 FORMS["otp-send"] = function (form) {
   var q = function (n) { var el = form.querySelector('[name="' + n + '"]'); return el ? el.value : ""; };
@@ -329,6 +413,31 @@ FORMS["otp-verify"] = function (form) {
     MF.haptic(15);
     MF.toast(MF.L("স্বাগতম, " + (u ? u.name.split(" ")[0] : "") + "!", "Welcome, " + (u ? u.name.split(" ")[0] : "") + "!"), "ok");
     MF.navigate(AUTH.next || "home", true);
+  });
+};
+
+FORMS["signup-otp"] = function (form) {
+  var sp = AUTH.pending;
+  if (!sp) { AUTH.mode = "signup"; window.__meeraRender(); return; }
+  var el = form.querySelector('[name="code"]');
+  var code = String(el ? el.value : "").replace(/\D/g, "");
+  if (!/^\d{6}$/.test(code)) { AUTH.err = MFAuth.msg("code_invalid"); window.__meeraRender(); return; }
+  var isEmail = sp.method === "email";
+  var target = isEmail ? sp.email : sp.phone;
+  AUTH.err = ""; AUTH.info = ""; sp.busy = true; window.__meeraRender();
+  var call = isEmail ? MFAuth.verifyEmail(target, code) : MFAuth.verifyOtp(target, code);
+  call.then(function (r) {
+    sp.busy = false;
+    if (!r.ok) { AUTH.err = MFAuth.msg(errKeyFor(r)); window.__meeraRender(); return; }
+    var r2 = MF.signup({ name: sp.name, phone: sp.phone, email: sp.email, password: sp.password });
+    if (r2.err) { AUTH.err = r2.err; AUTH.pending = null; AUTH.mode = "signup"; window.__meeraRender(); return; }
+    if (isEmail) MF.markEmailVerified(sp.email); else MF.markPhoneVerified(sp.phone);
+    AUTH.draft = { name: "", phone: "", email: "", password: "" };
+    AUTH.pending = null;
+    AUTH.lastPhone = r2.phone;
+    AUTH.newCode = r2.code; AUTH.err = ""; AUTH.info = ""; AUTH.mode = "done";
+    MF.haptic(25);
+    window.__meeraRender();
   });
 };
 
@@ -490,13 +599,25 @@ FORMS["auth"] = function (form) {
     return;
   }
   if (mode === "signup") {
-    if (pw !== q("password2")) { AUTH.err = MF.L("দুইবার লেখা পাসওয়ার্ড মিলছে না।", "The two passwords do not match."); window.__meeraRender(); return; }
-    var r2 = MF.signup({ name: q("name"), phone: phone, email: q("email"), password: pw });
-    if (r2.err) { AUTH.err = r2.err; MF.haptic(30); window.__meeraRender(); return; }
-    AUTH.lastPhone = r2.phone;
-    AUTH.newCode = r2.code; AUTH.err = ""; AUTH.mode = "done";
-    MF.haptic(25);
+    /* Registration step 1: validate the form, then verify the phone (SMS OTP) or email (email OTP) before creating the account. */
+    var sgName = String(q("name") || "").trim();
+    var sgPhone = MF.normalizePhone(phone);
+    var sgEmail = String(q("email") || "").trim().toLowerCase();
+    var sgMethod = AUTH.signupMethod === "email" ? "email" : "sms";
+    if (pw !== q("password2")) { AUTH.err = MF.L("দুইবার লেখা পাসওয়ার্ড মিলছে না।", "The two passwords do not match."); MF.haptic(30); window.__meeraRender(); return; }
+    if (sgName.length < 2) { AUTH.err = MF.L("আপনার পূর্ণ নাম লিখুন।", "Please enter your full name."); MF.haptic(30); window.__meeraRender(); return; }
+    if (!MF.validPhone(sgPhone)) { AUTH.err = MFAuth.msg("invalid_phone"); MF.haptic(30); window.__meeraRender(); return; }
+    if (!sgEmail && sgMethod === "email") { AUTH.err = MF.L("ইমেইল OTP-র জন্য আপনার Gmail/ইমেইল ঠিকানা লিখুন।", "Enter your Gmail/email address for the email OTP."); MF.haptic(30); window.__meeraRender(); return; }
+    if (sgEmail && !MF.validEmail(sgEmail)) { AUTH.err = MFAuth.msg("invalid_email"); MF.haptic(30); window.__meeraRender(); return; }
+    if (pw.length < 6) { AUTH.err = MF.L("পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।", "Password must be at least 6 characters."); MF.haptic(30); window.__meeraRender(); return; }
+    if (MF.state.users[sgPhone]) { AUTH.err = MF.L("এই নম্বরে ইতিমধ্যে একটি অ্যাকাউন্ট আছে। লগইন করুন।", "An account already exists with this number. Please log in."); MF.haptic(30); window.__meeraRender(); return; }
+    AUTH.draft = { name: sgName, phone: MF.locDigits(sgPhone), email: sgEmail, password: pw };
+    AUTH.lastPhone = sgPhone;
+    AUTH.pending = { name: sgName, phone: sgPhone, email: sgEmail, password: pw, method: sgMethod, sent: false, resendAt: 0, busy: false };
+    AUTH.err = ""; AUTH.info = "";
+    AUTH.mode = "signup-otp";
     window.__meeraRender();
+    sendSignupOtp(false);
     return;
   }
   if (mode === "forgot") {

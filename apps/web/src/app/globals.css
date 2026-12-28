@@ -1017,3 +1017,16 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
 .gps-dot.on { background: #1E9E75; box-shadow: 0 0 0 3px rgba(30, 158, 117, 0.2); animation: lmBlink 1.4s ease-in-out infinite; }
 .gps-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .rider-gps .field { min-width: 0; }
+
+/* ---------- login OTP method picker ---------- */
+.otp-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.otp-pick-opt { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+.otp-pick-opt svg { flex: none; color: var(--muted); }
+.otp-pick-opt span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.otp-pick-opt b { font-size: 14px; font-weight: 700; }
+.otp-pick-opt small { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.otp-pick-opt.on { border-color: var(--red); background: #FFF1F2; }
+.otp-pick-opt.on svg { color: var(--red); }
+[data-theme="dark"] .otp-pick-opt.on { background: rgba(214, 40, 57, 0.14); }
+.otp-pick-opt:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+@media (max-width: 420px) { .otp-pick { grid-template-columns: 1fr; } }

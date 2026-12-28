@@ -2,10 +2,31 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Suspense, useState } from "react";
-import { ArrowRight, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
+import { ArrowRight, LogOut, Mail, ShieldCheck, Smartphone, UserRound } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { pick, useQueryParam } from "@/lib/hooks";
+import { apiBase } from "@/lib/livemap";
+
+type Method = "sms" | "email";
+type Caps = { sms?: boolean; email?: boolean; google?: boolean };
+
+const ERROR_TEXT: Record<string, [string, string]> = {
+  network: ["Can't reach the server. Check your internet connection and try again.", "সার্ভারে পৌঁছানো যাচ্ছে না। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।"],
+  sms_not_configured: ["The SMS gateway is not configured on the server yet.", "সার্ভারে SMS গেটওয়ে এখনো চালু করা হয়নি।"],
+  email_not_configured: ["The email service is not configured on the server yet.", "সার্ভারে ইমেইল সার্ভিস এখনো চালু করা হয়নি।"],
+  too_soon: ["A code was just sent. Please wait a little before asking again.", "একটু আগেই কোড পাঠানো হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"],
+  daily_limit: ["Today's limit for codes to this number/email is reached. Try again tomorrow.", "আজকের জন্য কোড পাঠানোর সীমা শেষ। কাল আবার চেষ্টা করুন।"],
+  rate_limited: ["Too many attempts. Please try again a little later.", "অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।"],
+  code_invalid: ["The verification code is not right. Please check and try again.", "যাচাইকরণ কোড মেলেনি। আবার দেখে চেষ্টা করুন।"],
+  code_expired: ["The code expired or was already used. Request a new one.", "কোডের মেয়াদ শেষ বা ভুল হয়ে গেছে। নতুন কোড নিন।"],
+  too_many_attempts: ["Too many wrong codes. Request a new one.", "অনেকবার ভুল কোড দেওয়া হয়েছে। নতুন কোড নিন।"],
+  invalid_phone: ["Enter a valid 11-digit mobile number (e.g. 01712345678).", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)।"],
+  invalid_email: ["Enter a valid email address (e.g. name@gmail.com).", "সঠিক ইমেইল ঠিকানা লিখুন (যেমন name@gmail.com)।"],
+  sms_send_failed: ["The SMS could not be sent. Check the SMS gateway connection on the server.", "SMS পাঠানো যায়নি। সার্ভারের SMS গেটওয়ে সংযোগ দেখুন।"],
+  email_send_failed: ["The email could not be sent. Check the server's email configuration.", "ইমেইল পাঠানো যায়নি। সার্ভারের ইমেইল সেটআপ দেখুন।"],
+  server_error: ["The server had a problem. Please try again shortly.", "সার্ভারে সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।"],
+};
 
 function LoginPageInner() {
   const { state, hydrated, authed, login, logout, notify } = useApp();
@@ -18,34 +39,99 @@ function LoginPageInner() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState(state.profile.phone || "");
   const [email, setEmail] = useState("");
+  const [method, setMethod] = useState<Method>("sms");
   const [otp, setOtp] = useState("");
-  const [sentCode, setSentCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState<"send" | "verify" | "">("");
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const [caps, setCaps] = useState<Caps>({});
   const [error, setError] = useState("");
 
-  const sendCode = () => {
-    const digits = phone.replace(/\D/g, "");
-    if (digits.length < 11) {
-      setError(t("Enter a valid 11-digit mobile number first.", "আগে সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন।"));
-      return;
-    }
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setSentCode(code);
-    setOtp("");
+  useEffect(() => {
+    let alive = true;
+    fetch(`${apiBase()}/v1/config`)
+      .then((r) => r.json())
+      .then((d) => { if (alive && d && d.capabilities) setCaps(d.capabilities); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!sent) return;
+    const id = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [sent]);
+
+  const errText = (code: string | undefined) => {
+    const row = ERROR_TEXT[code || "server_error"] || ERROR_TEXT.server_error;
+    return t(row[0], row[1]);
+  };
+  const digits = phone.replace(/\D/g, "");
+  const waitLeft = Math.max(0, Math.ceil((resendAt - now) / 1000));
+
+  const sendCode = async () => {
     setError("");
-    notify(t("Verification code generated — see it below", "যাচাইকরণ কোড তৈরি হয়েছে — নিচে দেখুন"), "info");
+    const cleanedPhone = digits.length === 13 && digits.startsWith("880") ? "0" + digits.slice(3) : digits;
+    if (!/^01[3-9]\d{8}$/.test(cleanedPhone)) return setError(errText("invalid_phone"));
+    const cleanEmail = email.trim().toLowerCase();
+    if (method === "email" && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(cleanEmail)) return setError(errText("invalid_email"));
+    setBusy("send");
+    try {
+      const url = `${apiBase()}/v1/${method === "email" ? "email" : "otp"}/send`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(method === "email" ? { email: cleanEmail, purpose: "login" } : { phone: cleanedPhone, purpose: "login" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setError(errText(data.error || (res.status === 429 ? "too_soon" : "server_error")));
+        return;
+      }
+      setOtp("");
+      setSent(true);
+      setResendAt(Date.now() + (Number(data.resendIn) || 60) * 1000);
+      setNow(Date.now());
+      notify(t("Verification code sent", "যাচাইকরণ কোড পাঠানো হয়েছে"), "info");
+    } catch {
+      setError(errText("network"));
+    } finally {
+      setBusy("");
+    }
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     if (name.trim().length < 2) return setError(t("Please enter your name.", "আপনার নাম লিখুন।"));
-    const digits = phone.replace(/\D/g, "");
-    if (digits.length < 11) return setError(t("Enter a valid 11-digit mobile number (e.g. 01712345678).", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)।"));
-    if (!sentCode) return setError(t("Tap “Send code” to get your verification code first.", "আগে “কোড পাঠান” চেপে যাচাইকরণ কোড নিন।"));
-    if (otp.trim() !== sentCode) return setError(t("The verification code does not match. Please check and try again.", "যাচাইকরণ কোড মেলেনি। আবার দেখে চেষ্টা করুন।"));
-    login({ name: name.trim(), phone: phone.trim(), email: email.trim() || undefined });
-    notify(t("Welcome to Meera Foodi!", "মীরা ফুডিতে স্বাগতম!"));
-    router.push(next);
+    const cleanedPhone = digits.length === 13 && digits.startsWith("880") ? "0" + digits.slice(3) : digits;
+    if (!/^01[3-9]\d{8}$/.test(cleanedPhone)) return setError(errText("invalid_phone"));
+    const cleanEmail = email.trim().toLowerCase();
+    if (method === "email" && !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(cleanEmail)) return setError(errText("invalid_email"));
+    if (!sent) return setError(t("Tap “Send OTP” first to get your verification code.", "আগে “OTP পাঠান” চেপে যাচাইকরণ কোড নিন।"));
+    if (!/^\d{6}$/.test(otp.trim())) return setError(errText("code_invalid"));
+    setBusy("verify");
+    try {
+      const url = `${apiBase()}/v1/${method === "email" ? "email" : "otp"}/verify`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(method === "email" ? { email: cleanEmail, code: otp.trim() } : { phone: cleanedPhone, code: otp.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setError(errText(data.error || "code_invalid"));
+        return;
+      }
+      login({ name: name.trim(), phone: cleanedPhone, email: cleanEmail || undefined });
+      notify(t("Welcome to Meera Foodi!", "মীরা ফুডিতে স্বাগতম!"));
+      router.push(next);
+    } catch {
+      setError(errText("network"));
+    } finally {
+      setBusy("");
+    }
   };
 
   if (hydrated && authed) {
@@ -71,14 +157,17 @@ function LoginPageInner() {
     );
   }
 
+  const emailCap = caps.email !== false;
+  const smsCap = caps.sms !== false;
+
   return (
     <div className="page">
       <div className="container">
         <div className="cart-layout" style={{ alignItems: "center" }}>
           <div className="card card-pad-lg">
-            <div className="eyebrow">{t("Welcome back", "আবারও স্বাগতম")}</div>
-            <h1 style={{ fontSize: "clamp(26px,3.4vw,34px)" }}>{t("Log in to Meera Foodi", "মীরা ফুডিতে লগইন করুন")}</h1>
-            <p className="muted mt-1">{t("Use your mobile number to see orders, wallet and saved addresses.", "মোবাইল নম্বর দিয়ে অর্ডার, ওয়ালেট ও সেভ করা ঠিকানা দেখুন।")}</p>
+            <div className="eyebrow">{t("Welcome", "স্বাগতম")}</div>
+            <h1 style={{ fontSize: "clamp(26px,3.4vw,34px)" }}>{t("Log in or register", "লগইন বা রেজিস্টার করুন")}</h1>
+            <p className="muted mt-1">{t("Enter your details, choose where you want the OTP — SMS or email — and verify the 6-digit code.", "আপনার তথ্য দিন, OTP কোথায় চান বেছে নিন — SMS অথবা ইমেইল — আর ৬ সংখ্যার কোড দিয়ে যাচাই করুন।")}</p>
 
             <form className="stack mt-3" onSubmit={submit} noValidate>
               <div className="field">
@@ -91,32 +180,51 @@ function LoginPageInner() {
                   <input id="login-phone" className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01712345678" inputMode="tel" autoComplete="tel" />
                 </div>
                 <div className="field">
-                  <label htmlFor="login-otp">{t("OTP", "ওটিপি")}</label>
-                  <div className="row" style={{ gap: 8 }}>
-                    <input id="login-otp" className="input" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="৬ ডিজিটের কোড" inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
-                    <button type="button" className="btn btn-sm" onClick={sendCode}>
-                      {sentCode ? t("Resend", "আবার পাঠান") : t("Send code", "কোড পাঠান")}
-                    </button>
-                  </div>
-                </div>
-                <div className="field span-2">
-                  <label htmlFor="login-email">{t("Email (optional)", "ইমেইল (ঐচ্ছিক)")}</label>
-                  <input id="login-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
+                  <label htmlFor="login-email">{t("Email (Gmail)", "ইমেইল (Gmail)")}</label>
+                  <input id="login-email" className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" autoComplete="email" />
                 </div>
               </div>
-              {sentCode ? (
+
+              <div className="field">
+                <label>{t("Where do you want the OTP?", "OTP কোথায় পাবেন?")}</label>
+                <div className="otp-pick" role="radiogroup" aria-label={t("OTP method", "OTP মাধ্যম")}>
+                  <button type="button" role="radio" aria-checked={method === "sms"} className={`otp-pick-opt${method === "sms" ? " on" : ""}`} onClick={() => { setMethod("sms"); setSent(false); setError(""); }}>
+                    <Smartphone size={18} />
+                    <span><b>{t("Mobile SMS", "মোবাইল SMS")}</b><small>{smsCap ? t("6-digit code to your number", "নম্বরে ৬ সংখ্যার কোড") : t("Not configured yet", "এখনো চালু হয়নি")}</small></span>
+                  </button>
+                  <button type="button" role="radio" aria-checked={method === "email"} className={`otp-pick-opt${method === "email" ? " on" : ""}`} onClick={() => { setMethod("email"); setSent(false); setError(""); }}>
+                    <Mail size={18} />
+                    <span><b>{t("Email (Gmail)", "ইমেইল (Gmail)")}</b><small>{emailCap ? t("6-digit code to your email", "ইমেইলে ৬ সংখ্যার কোড") : t("Not configured yet", "এখনো চালু হয়নি")}</small></span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="login-otp">{t("6-digit OTP", "৬ সংখ্যার OTP")}</label>
+                <div className="row" style={{ gap: 8 }}>
+                  <input id="login-otp" className="input" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="• • • • • •" inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
+                  <button type="button" className="btn btn-sm" onClick={sendCode} disabled={busy !== "" || waitLeft > 0}>
+                    {busy === "send" ? t("Sending…", "পাঠানো হচ্ছে…") : waitLeft > 0 ? t(`Resend in ${waitLeft}s`, `${waitLeft} সেকেন্ড পরে`) : sent ? t("Resend OTP", "আবার পাঠান") : t("Send OTP", "OTP পাঠান")}
+                  </button>
+                </div>
+              </div>
+
+              {sent ? (
                 <div className="alert alert-info" role="status">
                   <span aria-hidden>🔐</span>
                   <div>
-                    {t("Your verification code", "আপনার যাচাইকরণ কোড")}: <b style={{ fontSize: 20, letterSpacing: "0.18em" }}>{sentCode}</b>
-                    <div className="tiny muted">{t("Enter this code above. It stays on this device and is never sent by SMS in the offline app.", "উপরের ঘরে এই কোডটি লিখুন। কোডটি এই ডিভাইসেই থাকে; অফলাইন অ্যাপে SMS-এ পাঠানো হয় না।")}</div>
+                    {method === "email"
+                      ? t(`OTP sent to ${email.trim().toLowerCase()} — check your inbox and spam folder.`, `${email.trim().toLowerCase()}-এ OTP পাঠানো হয়েছে — ইনবক্স ও স্প্যাম ফোল্ডার দেখুন।`)
+                      : t(`OTP sent by SMS to ${phone} — it may take a minute to arrive.`, `${phone} নম্বরে SMS-এ OTP পাঠানো হয়েছে — পৌঁছাতে একটু সময় লাগতে পারে।`)}
                   </div>
                 </div>
               ) : null}
               {error ? <p className="error-text" role="alert">{error}</p> : null}
-              <button type="submit" className="btn btn-primary btn-lg btn-block">{t("Verify & continue", "যাচাই করে এগিয়ে যান")}</button>
+              <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy !== ""}>
+                {busy === "verify" ? t("Verifying…", "যাচাই হচ্ছে…") : t("Verify & continue", "যাচাই করে এগিয়ে যান")}
+              </button>
               <p className="hint center">
-                {t("We verify your mobile number with a one-time code before creating your account.", "অ্যাকাউন্ট তৈরি করার আগে একবারের কোড দিয়ে মোবাইল নম্বর যাচাই করা হয়।")}
+                {t("Your account is verified with a real one-time code before you continue.", "এগিয়ে যাওয়ার আগে সত্যিকারের একবারের কোড দিয়ে আপনার অ্যাকাউন্ট যাচাই করা হয়।")}
               </p>
             </form>
           </div>
@@ -134,7 +242,7 @@ function LoginPageInner() {
             <div className="alert alert-info small">
               <span aria-hidden>ℹ️</span>
               <div>
-                {t("Google sign-in is coming soon.", "Google দিয়ে সাইন-ইন শীঘ্রই আসছে।")}
+                {t("OTP is delivered by SMSGate (SMS) or Resend (email). Google sign-in is available in the Android app.", "OTP পাঠানো হয় SMSGate (SMS) বা Resend (ইমেইল) দিয়ে। Google সাইন-ইন Android অ্যাপে পাওয়া যাবে।")}
               </div>
             </div>
             <p className="small muted center">

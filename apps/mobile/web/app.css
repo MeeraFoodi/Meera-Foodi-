@@ -1152,6 +1152,15 @@ ul { margin: 0; padding: 0; list-style: none; }
 .authx-busy { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-2); background: var(--surface-2); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid var(--line-2); border-top-color: var(--red); animation: spin 0.8s linear infinite; flex: none; display: inline-block; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.pick-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pick-opt { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 10px; border-radius: 14px; border: 1.5px solid var(--line-2); background: var(--surface); color: var(--ink); text-align: left; }
+.pick-opt .ic { flex: none; color: var(--ink-3); }
+.pick-opt span { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.pick-opt b { font-size: 13px; font-weight: 700; }
+.pick-opt small { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+.pick-opt.on { border-color: var(--red); background: var(--red-soft); }
+.pick-opt.on .ic { color: var(--red); }
+.pick-opt:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .otp-target { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; color: var(--ink); background: var(--green-soft); border-radius: 14px; padding: 10px 12px; }
 .otp-target .link { margin-left: auto; background: none; padding: 4px 2px; }
 .otp-input { letter-spacing: 0.32em; font-family: var(--font-d); font-weight: 700; font-size: 18px; }
