@@ -17,7 +17,7 @@ interface RiderRelease {
   sha256: string;
 }
 
-const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 55728181, sha256: "e8c380cf3a99ba7fd147f4b8782b9a8320816414cd56c164b302f9c3888b38f0" };
+const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 55810573, sha256: "ef56aa0e25c00530fd6e651c511c34ff6c06953cc172a509b8c55a3c69751853" };
 
 function sizeLabel(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
@@ -66,8 +66,8 @@ export function RiderDownload({ locale, compact = false }: { locale: Locale; com
           {!compact ? (
             <p className="hint">
               {t(
-                "Separate Android app for approved Meera Foodi riders. Go online, receive live ride and parcel requests from the customer app, accept, navigate, start with the customer's 4-digit pickup PIN and complete the trip — cash only, with trips and earnings in the app.",
-                "অনুমোদিত মীরা ফুডি রাইডারদের জন্য আলাদা Android অ্যাপ। অনলাইনে থেকে কাস্টমার অ্যাপের লাইভ রাইড ও পার্সেলের অনুরোধ পান, গ্রহণ করুন, নেভিগেট করুন, গ্রাহকের ৪ সংখ্যার পিকআপ পিন দিয়ে শুরু করুন ও ট্রিপ শেষ করুন — শুধু ক্যাশ, ট্রিপ ও আয়ের হিসাব অ্যাপেই।",
+                "Separate Android app for approved Meera Foodi riders. Go online, receive live ride, parcel and food/grocery/shop delivery order requests from the customer app, accept, navigate, start rides with the customer's 4-digit pickup PIN (orders need no store PIN), deliver orders with the customer's 4-digit delivery PIN and complete the trip — cash only, with trips and earnings in the app.",
+                "অনুমোদিত মীরা ফুডি রাইডারদের জন্য আলাদা Android অ্যাপ। অনলাইনে থেকে কাস্টমার অ্যাপের লাইভ রাইড, পার্সেল ও খাবার/গ্রোসারি/শপ ডেলিভারি অর্ডারের অনুরোধ পান, গ্রহণ করুন, নেভিগেট করুন, রাইডে গ্রাহকের ৪ সংখ্যার পিকআপ পিন দিয়ে শুরু করুন (অর্ডারে দোকানের পিন লাগে না), অর্ডার গ্রাহকের ৪ সংখ্যার ডেলিভারি পিন দিয়ে শেষ করুন ও ট্রিপ সম্পন্ন করুন — শুধু ক্যাশ, ট্রিপ ও আয়ের হিসাব অ্যাপেই।",
               )}
             </p>
           ) : null}
@@ -95,8 +95,8 @@ export function RiderDownload({ locale, compact = false }: { locale: Locale; com
       </p>
       <p className="hint mt-1">
         {t(
-          "v1.1.0 adds an original looping request ringtone with vibration, a live rider-to-pickup route with remaining distance/ETA (then pickup-to-drop), nearby-first dispatch and one-tap calling. Limits: cash payment only (no in-app payout yet); GPS is shared while the Rider app is open in the foreground; in-app updates download new Rider APKs inside the app.",
-          "v1.1.0-এ আছে নিজস্ব লুপিং রিকোয়েস্ট রিংটোন ও ভাইব্রেশন, রাইডার থেকে পিকআপ পর্যন্ত লাইভ রুট ও বাকি দূরত্ব/ইটিএ (পরে পিকআপ থেকে গন্তব্য), কাছের রাইডারকে আগে ডিসপ্যাচ আর এক ট্যাপে কল। সীমাবদ্ধতা: শুধু ক্যাশ পেমেন্ট (অ্যাপ থেকে পেআউট এখনো নেই); রাইডার অ্যাপ ফোরগ্রাউন্ডে খোলা থাকলে GPS শেয়ার হয়; অ্যাপের ভেতর থেকেই নতুন রাইডার APK আপডেট ডাউনলোড হয়।",
+          "v1.2.0 adds food/grocery/shop delivery orders: offers show the store, item list, cash total to collect and your delivery earning; accept → arrive at store → pick up items (no OTP) → deliver with the customer's 4-digit delivery PIN. It keeps the original looping request ringtone with vibration, live road route with distance/ETA, nearby-first dispatch and one-tap calling. Limits: cash payment only (no in-app payout yet); GPS is shared while the Rider app is open in the foreground; orders cannot be cancelled after pickup; in-app updates download new Rider APKs inside the app.",
+          "v1.2.0-এ যোগ হয়েছে খাবার/গ্রোসারি/শপ ডেলিভারি অর্ডার: অনুরোধে দোকান, পণ্যের তালিকা, গ্রাহকের কাছ থেকে নেওয়ার মোট নগদ ও আপনার ডেলিভারি আয় দেখা যায়; গ্রহণ → দোকানে পৌঁছেছেন → পণ্য সংগ্রহ (পিন লাগে না) → গ্রাহকের ৪ সংখ্যার ডেলিভারি পিন দিয়ে ডেলিভারি সম্পন্ন। আগের মতোই আছে নিজস্ব লুপিং রিকোয়েস্ট রিংটোন ও ভাইব্রেশন, লাইভ রোড রুট ও দূরত্ব/ইটিএ, কাছের রাইডারকে আগে ডিসপ্যাচ আর এক ট্যাপে কল। সীমাবদ্ধতা: শুধু ক্যাশ পেমেন্ট (অ্যাপ থেকে পেআউট এখনো নেই); রাইডার অ্যাপ ফোরগ্রাউন্ডে খোলা থাকলে GPS শেয়ার হয়; পণ্য তোলার পর অর্ডার বাতিল করা যায় না; অ্যাপের ভেতর থেকেই নতুন রাইডার APK আপডেট ডাউনলোড হয়।",
         )}
       </p>
       {rel.sha256 ? (
