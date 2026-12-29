@@ -794,6 +794,23 @@
     if (r.ok) { OPS.fees = r.fees; OPS.feesErr = ""; } else OPS.feesErr = r.error || "server_error";
     render();
   }
+  async function rebuildCatalogue() {
+    if (OPS.loading) return;
+    OPS.loading = "rebuild"; OPS.notice = ""; OPS.error = "";
+    render();
+    var r = await opsApi("/v1/admin/ops/catalog/rebuild", { method: "POST", body: {} });
+    OPS.loading = "";
+    if (r.ok) {
+      OPS.overview = null; OPS.ovErr = ""; OPS.list = null; OPS.listErr = ""; OPS.listLimited = false;
+      OPS.products = null; OPS.prodErr = "";
+      opsNotice("ok", L("ক্যাটালগ ইনডেক্স নতুন করে তৈরি হয়েছে — আবেদন ", "Catalogue index rebuilt — applications ") + (r.partners || 0) + L("টি, পণ্য ", ", products ") + (r.products || 0) + L("টি।", "."));
+    } else if (r.error === "list_quota") {
+      OPS.error = L("সার্ভারের দৈনিক তালিকা সীমা (KV list) শেষ — এখন রিবিল্ড করা যাচ্ছে না। ০০:০০ UTC (বাংলাদেশ সময় ০৬:০০) এর পর আবার চেষ্টা করুন। নতুন অনুমোদিত দোকান/পণ্য এখনই তালিকায় আসে।", "The daily server list quota (KV list) is exhausted — rebuild cannot run yet. Try again after 00:00 UTC (06:00 BD). Newly approved shops and products are indexed immediately.");
+    } else {
+      OPS.error = errText(r.error || "server_error");
+    }
+    render();
+  }
   async function loadOpsOrders() {
     if (OPS.loading) return;
     OPS.loading = "orders"; OPS.ordersErr = "";
@@ -871,8 +888,10 @@
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("orders"); } }, L("অর্ডার", "Orders")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("bookings"); } }, L("রাইড ও পার্সেল", "Rides & parcels")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("support"); } }, L("সাপোর্ট টিকেট", "Support tickets")),
-        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("fees"); } }, L("চার্জ ও কমিশন", "Fees & commission"))
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("fees"); } }, L("চার্জ ও কমিশন", "Fees & commission")),
+        h("button", { type: "button", class: "btn btn-sm", disabled: OPS.loading === "rebuild", onclick: rebuildCatalogue }, OPS.loading === "rebuild" ? L("ইনডেক্স তৈরি হচ্ছে…", "Rebuilding index…") : L("ক্যাটালগ ইনডেক্স রিবিল্ড", "Rebuild catalogue index"))
       ));
+      box.appendChild(h("p", { class: "hint", text: L("পুরোনো অনুমোদিত দোকান/পণ্য যদি পাবলিক ক্যাটালগে না দেখায়, এই বাটনটি একবার চাপুন — এটি সার্ভারে ২টি তালিকা কল দিয়ে ইনডেক্স নতুন করে বানায় (দৈনিক সীমা শেষ হলে ০০:০০ UTC / বাংলাদেশ ০৬:০০ এর পর চেষ্টা করুন)।", "If older approved shops/products are missing from the public catalogue, press this button once — it rebuilds the index using 2 server list calls (if the daily quota is exhausted, try after 00:00 UTC / 06:00 BD).") }));
     }
     return box;
   }
@@ -1684,6 +1703,7 @@
       "admin.login.failed": ["ব্যর্থ লগইন", "Failed login"],
       "admin.logout": ["লগআউট", "Logout"],
       "ops.note": ["অপারেশন নোট", "Operations note"],
+      "catalog.rebuilt": ["ক্যাটালগ ইনডেক্স রিবিল্ড", "Catalogue index rebuilt"],
       "support.replied": ["সাপোর্ট টিকেটের উত্তর", "Support ticket reply"]
     };
     var m = M[a];
@@ -1698,6 +1718,7 @@
       if (d.passkey === true && d.totp === true) parts.push(L("passkey ও TOTP যোগ হয়েছে", "passkey and TOTP enrolled"));
       if (d.forgetDevice === true) parts.push(L("ডিভাইস মুছে ফেলা হয়েছে", "device forgotten"));
       if (typeof d.reason === "string") parts.push(L("কারণ: ", "reason: ") + d.reason);
+      if (typeof d.partners === "number") parts.push(L("আবেদন ", "applications ") + d.partners + L(" · পণ্য ", " · products ") + (d.products || 0));
       if (typeof d.note === "string") parts.push(d.note);
       if (!parts.length) { try { parts.push(JSON.stringify(d).slice(0, 240)); } catch (err) { parts.push(String(d)); } }
       if (e.role) parts.push(L("রোল: ", "role: ") + e.role);

@@ -804,6 +804,31 @@ async function listApplicationsState(env) {
 async function listApplications(env) {
   return (await listApplicationsState(env)).apps;
 }
+/** One-shot repair of the `papps:all` / `prods:all` indexes from the KV key
+ * list. Uses exactly two KV.list calls, so it fails cleanly (`list_quota`)
+ * when the free-tier daily list quota is exhausted; retry after it resets. */
+async function rebuildCatalogueIndex(env) {
+  const pkeys = await kvListSafe(env, "papp:", 1000);
+  if (pkeys === null) return { error: "list_quota" };
+  const prodKeys = await kvListSafe(env, "prod:", 1000);
+  if (prodKeys === null) return { error: "list_quota" };
+  const appIds = Array.from(new Set([...(await kvIndexRead(env, "papps:all") || []), ...pkeys.map((k) => k.slice(5))]));
+  const prodIds = Array.from(new Set([...(await kvIndexRead(env, "prods:all") || []), ...prodKeys.map((k) => k.slice(5))]));
+  try {
+    await kvPutJson(env, "papps:all", appIds);
+    await env.KV.put("papps:allfull", "1");
+    await env.KV.delete("papps:allretry");
+    await kvPutJson(env, "prods:all", prodIds);
+    await env.KV.put("prods:allfull", "1");
+    await env.KV.delete("prods:allretry");
+  } catch (e) { return { error: "write_failed" }; }
+  let repaired = 0;
+  for (const id of appIds) {
+    const app = await kvGetJson(env, "papp:" + id);
+    if (app) { await ensurePartnerIndexes(env, app); repaired++; }
+  }
+  return { ok: true, partners: appIds.length, products: prodIds.length, repaired };
+}
 async function adminOverview(env) {
   const { apps, limited } = await listApplicationsState(env);
   const now = Date.now();
@@ -842,6 +867,14 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
     const res = await replySupportTicket(env, req, sup[1], by);
     if (res.ok) await log("support.replied", { id: sup[1] });
     return res;
+  }
+
+  /* Rebuild legacy catalogue indexes (papps:all / prods:all) in one shot. */
+  if (method === "POST" && p === "/v1/admin/ops/catalog/rebuild") {
+    const r = await rebuildCatalogueIndex(env);
+    if (r.error) return jres({ ok: false, error: r.error }, r.error === "list_quota" ? 503 : 500);
+    await log("catalog.rebuilt", { partners: r.partners, products: r.products });
+    return jres(r);
   }
 
   if (method === "GET" && p === "/v1/admin/ops/fees") return jres({ ok: true, fees: await getFees(env) });

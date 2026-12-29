@@ -369,3 +369,64 @@ test("CORS allows website/mobile origins for partner routes with PUT/DELETE", as
   const evil = await call(env, "GET", "/v1/partner/fees", null, { origin: "https://evil.example" });
   assert.equal(evil.headers.get("Access-Control-Allow-Origin"), null);
 });
+
+test("admin catalogue rebuild restores legacy partner/product indexes and reports list quota cleanly", async () => {
+  const env = await makeEnv();
+  const ids = [];
+  for (let i = 0; i < 6; i++) ids.push(await upload(env, null));
+  const applied = await j(env, "POST", "/v1/partner/apply", {
+    type: "merchant",
+    data: {
+      ownerName: "Rahima Begum", shopName: "Rahima Store", category: "toy", phone: "+8801812345678", nidNumber: "1995123456789",
+      nidFront: ids[0], nidBack: ids[1], shopPhotos: [ids[2], ids[3]], tradeLicenceNo: "TR-9988", tradeLicencePhoto: ids[4],
+      selfiePhoto: ids[5], faceReadyAt: "2026-12-29T18:00",
+      presentAddress: { areaId: "mirpur", line: "Shop 3, Mirpur 10 Circle" },
+      permanentAddress: { areaId: "mirpur", line: "House 9, Block B, Mirpur" },
+      account: { method: "bank", name: "Rahima Begum", number: "1234567890123", bankName: "Sonali Bank" },
+      agreeTerms: true, email: "rahima.store@gmail.com"
+    }
+  });
+  assert.equal(applied.ok, true);
+  const token = applied.token;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + applied.application.id + "/decision", { decision: "approve", note: "ok" });
+  const mediaId = await upload(env, token);
+  const created = await j(env, "POST", "/v1/partner/products", { name: "Toy car", category: "toy", price: 450, image: mediaId, stock: 5 }, { token });
+  assert.equal(created.ok, true);
+  await adminCall(env, "POST", "/v1/admin/ops/products/" + created.product.id + "/decision", { decision: "approve" });
+
+  /* Simulate a legacy KV namespace with records but no index keys. */
+  for (const k of ["papps:all", "papps:allfull", "prods:all", "prods:allfull"]) await env.KV.delete(k);
+  const realList = env.KV.list.bind(env.KV);
+  env.KV.list = async () => { const e = new Error("KV list daily limit reached"); e.code = 10048; throw e; };
+  const before = await j(env, "GET", "/v1/catalog/products?q=toy");
+  assert.equal(before.ok, true);
+  assert.equal(before.total, 0, "legacy records stay hidden while list quota is exhausted");
+
+  const quota = await adminCall(env, "POST", "/v1/admin/ops/catalog/rebuild", {});
+  assert.equal(quota.ok, false);
+  assert.equal(quota.error, "list_quota");
+  assert.equal((await call(env, "POST", "/v1/admin/ops/catalog/rebuild", {}, { origin: ADMIN_ORIGIN, token: env._adminToken })).status, 503);
+
+  env.KV.list = realList;
+  const rebuilt = await adminCall(env, "POST", "/v1/admin/ops/catalog/rebuild", {});
+  assert.equal(rebuilt.ok, true, JSON.stringify(rebuilt));
+  assert.equal(rebuilt.products, 1);
+  assert.equal(rebuilt.partners, 1);
+  assert.equal(rebuilt.repaired, 1);
+
+  env.KV.list = async () => { const e = new Error("KV list daily limit reached"); e.code = 10048; throw e; };
+  const after = await j(env, "GET", "/v1/catalog/products?q=toy");
+  assert.equal(after.ok, true);
+  assert.equal(after.total, 1);
+  assert.equal(after.products[0].id, created.product.id);
+  assert.equal(after.stores.length, 1);
+  assert.equal(after.stores[0].id, applied.application.id);
+  const ov = await adminCall(env, "GET", "/v1/admin/ops/overview");
+  assert.equal(ov.ok, true);
+  assert.equal(ov.products.total, 1);
+  assert.equal(ov.partners.total, 1);
+  assert.equal(ov.listLimited, false);
+  env.KV.list = realList;
+  const audit = await adminCall(env, "GET", "/v1/admin/ops/audit");
+  assert.ok(audit.entries.some(e => e.action === "catalog.rebuilt"));
+});
