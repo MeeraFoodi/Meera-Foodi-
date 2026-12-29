@@ -29,8 +29,8 @@ export default function TermsPage() {
           ],
         },
         {
-          hEn: "3. Orders, rides, parcels and custom requests",
-          hBn: "৩. অর্ডার, রাইড, পার্সেল ও কাস্টম রিকোয়েস্ট",
+          hEn: "3. Orders, rides and parcels",
+          hBn: "৩. অর্ডার, রাইড ও পার্সেল",
           items: [
             { en: "Product prices are shown in BDT with VAT included; delivery fees and coupon discounts are shown before checkout. Availability depends on stock. Delivery times shown are estimates and may vary with traffic, weather and order load.", bn: "পণ্যের দাম টাকায় ভ্যাটসহ দেখানো হয়; ডেলিভারি চার্জ ও কুপন ছাড় চেকআউটের আগে দেখানো হয়। পণ্য স্টকের ওপর নির্ভরশীল। দেখানো ডেলিভারি সময় আনুমানিক, রাস্তা, আবহাওয়া ও অর্ডারের চাপে বদলাতে পারে।" },
             { en: "Coupons are valid only under their stated conditions (minimum order, validity), one per order. Misuse of coupons or wallet bonuses may lead to account restrictions.", bn: "কুপন শুধু উল্লিখিত শর্তে (ন্যূনতম অর্ডার, মেয়াদ) চলে, এক অর্ডারে একটি। কুপন বা ওয়ালেট বোনাসের অপব্যবহারে অ্যাকাউন্ট সীমিত করা হতে পারে।" },

@@ -21,7 +21,7 @@ import {
 import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { StoreCard } from "@/components/cards";
-import { SectionHead } from "@/components/ui";
+import { EmptyState, SectionHead } from "@/components/ui";
 import { PHOTO_BANNERS } from "@/lib/media";
 
 const modules = [
@@ -138,15 +138,15 @@ const verticals = [
     btn: "btn-primary",
     en: "Custom request",
     bn: "কাস্টম অর্ডার",
-    descEn: "Need something special? Describe it, set a budget and get a quote.",
-    descBn: "বিশেষ কিছু দরকার? লিখে জানান, বাজেট দিন — আমরা কোটেশন পাঠাব।",
-    ctaEn: "Make a request",
-    ctaBn: "রিকোয়েস্ট করুন",
+    descEn: "Custom requests are coming soon — describe it, set a budget and get a quote.",
+    descBn: "কাস্টম অর্ডার শীঘ্রই আসছে — কী দরকার লিখে জানান, বাজেট দিন।",
+    ctaEn: "See details",
+    ctaBn: "বিস্তারিত দেখুন",
   },
 ];
 
 const steps = [
-  { n: 1, en: "Choose a service", bn: "সেবা বেছে নিন", dEn: "Food, grocery, ride, shops, parcel or a custom request.", dBn: "খাবার, গ্রোসারি, রাইড, শপ, পার্সেল বা কাস্টম অর্ডার।" },
+  { n: 1, en: "Choose a service", bn: "সেবা বেছে নিন", dEn: "Food, grocery, ride, shops or parcel.", dBn: "খাবার, গ্রোসারি, রাইড, শপ বা পার্সেল।" },
   { n: 2, en: "Order in a few taps", bn: "কয়েক ট্যাপে অর্ডার", dEn: "Add to cart, pick an address, apply a coupon and confirm.", dBn: "কার্টে যোগ করুন, ঠিকানা বাছুন, কুপন দিন — কনফার্ম!" },
   { n: 3, en: "Track every step", bn: "প্রতিটি ধাপ দেখুন", dEn: "Store confirmation, rider pickup and delivery status in real time.", dBn: "দোকানের কনফার্ম, রাইডার পিকআপ আর ডেলিভারি — সব আপডেট।" },
   { n: 4, en: "Pay on delivery", bn: "হাতে পেয়ে পেমেন্ট", dEn: "Cash on delivery only right now; online payment is coming soon.", dBn: "এখন শুধু ক্যাশ অন ডেলিভারি; অনলাইন পেমেন্ট শীঘ্রই আসছে।" },
@@ -202,8 +202,8 @@ export default function HomePage() {
           </h1>
           <p className="rm-hero-sub rise">
             {t(
-              "Hot food, fresh bazar, gadgets, parcels and rides — order in Bangla, pay cash on delivery or from your wallet.",
-              "গরম খাবার, তাজা বাজার, গ্যাজেট, পার্সেল আর রাইড — বাংলায় অর্ডার করুন, ক্যাশ অন ডেলিভারি বা ওয়ালেটে পেমেন্ট করুন।",
+              "Hot food, fresh bazar, gadgets, parcels and rides — order in Bangla, pay cash on delivery. Online payment is coming soon.",
+              "গরম খাবার, তাজা বাজার, গ্যাজেট, পার্সেল আর রাইড — বাংলায় অর্ডার করুন, হাতে পেয়ে ক্যাশ দিন। অনলাইন পেমেন্ট শীঘ্রই আসছে।",
             )}
           </p>
           <form className="rm-search rise" onSubmit={submit} role="search">
@@ -303,14 +303,25 @@ export default function HomePage() {
           <SectionHead
             eyebrow={t("Near you", "আপনার কাছে")}
             title={t("Popular right now", "এখন জনপ্রিয়")}
-            subtitle={t("Top-rated kitchens and shops around Dhaka.", "ঢাকার সেরা রেটিং পাওয়া কিচেন ও দোকান।")}
+            subtitle={t("Live partner kitchens and shops on Meera Foodi.", "মীরা ফুডির লাইভ পার্টনার কিচেন ও দোকান।")}
             action={<Link href="/stores/" className="link small row">{t("See all", "সব দেখুন")} <ArrowRight size={15} /></Link>}
           />
-          <div className="store-grid">
-            {featured.map((store) => (
-              <StoreCard key={store.id} store={store} />
-            ))}
-          </div>
+          {featured.length ? (
+            <div className="store-grid">
+              {featured.map((store) => (
+                <StoreCard key={store.id} store={store} />
+              ))}
+            </div>
+          ) : (
+            <div className="card">
+              <EmptyState
+                emoji="🏪"
+                title={t("No shops are live yet", "এখনো কোনো দোকান চালু হয়নি")}
+                text={t("Approved partner kitchens and shops will appear here as soon as they go live.", "অনুমোদিত পার্টনার কিচেন ও দোকান চালু হলেই এখানে দেখা যাবে।")}
+                action={<Link href="/stores/" className="btn btn-primary">{t("Browse shops", "দোকান দেখুন")}</Link>}
+              />
+            </div>
+          )}
         </section>
 
         {/* ---------- VERTICALS ---------- */}
@@ -386,7 +397,7 @@ export default function HomePage() {
         <section className="card card-pad-lg" style={{ display: "flex", gap: 18, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
             <div className="eyebrow">{t("Meera Foodi app", "মীরা ফুডি অ্যাপ")}</div>
-            <h2 style={{ fontSize: 22 }}>{t("Get the new v2.0.0 app for Android", "নতুন v2.0.0 অ্যাপ নিন Android-এর জন্য")}</h2>
+            <h2 style={{ fontSize: 22 }}>{t("Get the new v2.7.0 app for Android", "নতুন v2.7.0 অ্যাপ নিন Android-এর জন্য")}</h2>
             <p className="small muted" style={{ marginTop: 6, maxWidth: 560 }}>
               {t(
                 "Food, grocery, ride, shops and parcel — the redesigned customer app is a free APK download.",

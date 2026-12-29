@@ -173,7 +173,7 @@ function LoginPageInner() {
             <form className="stack mt-3" onSubmit={submit} noValidate>
               <div className="field">
                 <label htmlFor="login-name">{t("Full name", "পুরো নাম")}</label>
-                <input id="login-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. Rahat Hossain", "যেমন: রাহাত হোসেন")} autoComplete="name" />
+                <input id="login-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("e.g. your full name", "যেমন: আপনার পূর্ণ নাম")} autoComplete="name" />
               </div>
               <div className="form-grid">
                 <div className="field">

@@ -21,7 +21,7 @@ import {
 type TabKey = "orders" | "rides" | "parcels";
 
 export default function OrdersPage() {
-  const { state, cancelOrder, addToCart, notify, saveLiveOrder, saveLiveRide, saveLiveParcel } = useApp();
+  const { state, addToCart, notify, saveLiveOrder, saveLiveRide, saveLiveParcel } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [tab, setTab] = useState<TabKey>("orders");
@@ -81,12 +81,7 @@ export default function OrdersPage() {
   }, [activeParcelIds, saveLiveParcel]);
 
   const cancelAnyOrder = async (orderId: string) => {
-    if (cancelling) return;
-    if (!ORDER_ID_RE.test(orderId)) {
-      const res = cancelOrder(orderId);
-      notify(res.message, res.ok ? "info" : "error");
-      return;
-    }
+    if (cancelling || !ORDER_ID_RE.test(orderId)) return;
     setCancelling(orderId);
     try {
       const res = await cancelLiveOrder(orderId);
@@ -171,7 +166,7 @@ export default function OrdersPage() {
             ) : (
               <div className="stack">
                 {orders.map((order) => {
-                  const canCancel = !["delivered", "cancelled", "picked_up", "on_the_way", "arrived"].includes(order.status);
+                  const canCancel = ORDER_ID_RE.test(order.id) && !["delivered", "cancelled", "picked_up", "on_the_way", "arrived"].includes(order.status);
                   const status = ORDER_STATUS_LABELS[order.status];
                   return (
                     <article key={order.id} className="card order-card">

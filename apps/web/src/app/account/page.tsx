@@ -5,12 +5,11 @@ import { useState } from "react";
 import { Bell, ChevronRight, Heart, LogOut, MapPin, Moon, Plus, ReceiptText, RotateCcw, Store, Sun, Tag, Trash2, Wallet } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
-import { formatTaka } from "@/lib/format";
 import { SectionHead } from "@/components/ui";
 import { getPartnerSession } from "@/lib/partner";
 
 export default function AccountPage() {
-  const { state, hydrated, authed, logout, updateProfile, setLocale, setTheme, saveAddress, removeAddress, resetDemoData, notify } = useApp();
+  const { state, hydrated, authed, logout, updateProfile, setLocale, setTheme, saveAddress, removeAddress, resetDeviceData, notify } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [showAddr, setShowAddr] = useState(false);
@@ -72,7 +71,7 @@ export default function AccountPage() {
 
   const menu = [
     { href: "/orders/", icon: <ReceiptText size={18} />, en: "My orders & trips", bn: "আমার অর্ডার ও ট্রিপ", sub: `${state.orders.length} ${t("orders", "অর্ডার")}` },
-    { href: "/wallet/", icon: <Wallet size={18} />, en: "Meera Wallet", bn: "মীরা ওয়ালেট", sub: formatTaka(state.walletBalance) },
+    { href: "/wallet/", icon: <Wallet size={18} />, en: "Meera Wallet", bn: "মীরা ওয়ালেট", sub: t("Coming soon", "শীঘ্রই আসছে") },
     { href: "/notifications/", icon: <Bell size={18} />, en: "Notifications", bn: "নোটিফিকেশন", sub: unread ? `${unread} ${t("unread", "অপঠিত")}` : t("All caught up", "সব পড়া হয়েছে") },
     { href: "/offers/", icon: <Tag size={18} />, en: "Offers & coupons", bn: "অফার ও কুপন", sub: "MEERA20 · FREEDEL · FLAT50" },
     { href: "/stores/?service=food", icon: <Heart size={18} />, en: "Order food again", bn: "আবার খাবার অর্ডার", sub: t("Your favourites are waiting", "প্রিয় খাবার অপেক্ষা করছে") },
@@ -86,7 +85,7 @@ export default function AccountPage() {
         <div className="page-head">
           <div>
             <div className="eyebrow">{t("Account", "অ্যাকাউন্ট")}</div>
-            <h1>{t("Hello", "হ্যালো")}, {state.profile.name.split(" ")[0]} 👋</h1>
+            <h1>{t("Hello", "হ্যালো")}{state.profile.name ? `, ${state.profile.name.split(" ")[0]}` : ""} 👋</h1>
             <p>{t("Manage your profile, addresses and preferences.", "প্রোফাইল, ঠিকানা ও পছন্দ সামলান।")}</p>
           </div>
         </div>
@@ -96,9 +95,9 @@ export default function AccountPage() {
           <section className="card">
             <div className="row-between" style={{ alignItems: "flex-start" }}>
               <div className="profile-head">
-                <div className="avatar" aria-hidden>{state.profile.name.slice(0, 1).toUpperCase()}</div>
+                <div className="avatar" aria-hidden>{state.profile.name ? state.profile.name.slice(0, 1).toUpperCase() : "👤"}</div>
                 <div>
-                  <h3>{state.profile.name}</h3>
+                  <h3>{state.profile.name || t("Meera Foodi customer", "মীরা ফুডি গ্রাহক")}</h3>
                   <div className="small muted">{state.profile.phone} · {state.profile.email || t("No email", "ইমেইল নেই")}</div>
                 </div>
               </div>
@@ -181,7 +180,7 @@ export default function AccountPage() {
 
           <div className="row-wrap">
             <button type="button" className="btn btn-danger" onClick={() => { logout(); notify(t("Logged out", "লগআউট হয়েছে"), "info"); }}><LogOut size={16} /> {t("Log out", "লগআউট")}</button>
-            <button type="button" className="btn btn-ghost" onClick={() => { if (window.confirm(t("Reset all app data (orders, wallet, applications) back to the beginning?", "সব অ্যাপ ডেটা (অর্ডার, ওয়ালেট, আবেদন) আবার শুরু থেকে দিয়ে দেব?"))) { resetDemoData(); notify(t("App data reset", "অ্যাপ ডেটা রিসেট হয়েছে"), "info"); } }}>
+            <button type="button" className="btn btn-ghost" onClick={() => { if (window.confirm(t("Reset all app data saved in this browser (profile, cart, saved orders, addresses)?", "এই ব্রাউজারে সেভ থাকা সব অ্যাপ ডেটা (প্রোফাইল, কার্ট, সেভ করা অর্ডার, ঠিকানা) মুছে নতুন করে শুরু করবেন?"))) { resetDeviceData(); notify(t("App data reset", "অ্যাপ ডেটা রিসেট হয়েছে"), "info"); } }}>
               <RotateCcw size={15} /> {t("Reset app data", "অ্যাপ ডেটা রিসেট")}
             </button>
           </div>

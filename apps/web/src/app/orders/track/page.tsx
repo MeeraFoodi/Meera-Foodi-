@@ -12,7 +12,7 @@ import { coordsForArea, trackCodeOf } from "@/lib/livemap";
 import { ORDER_ID_RE, cancelLiveOrder, getLiveOrder, liveErrorText } from "@/lib/live";
 
 function TrackOrderPageInner() {
-  const { state, cancelOrder, saveLiveOrder, notify } = useApp();
+  const { state, saveLiveOrder, notify } = useApp();
   const id = useQueryParam("id");
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
@@ -87,7 +87,7 @@ function TrackOrderPageInner() {
   const done = order.status === "delivered";
   const currentIdx = ORDER_FLOW.indexOf(order.status);
   const label = ORDER_STATUS_LABELS[order.status];
-  const canCancel = !["delivered", "cancelled", "picked_up", "on_the_way", "arrived"].includes(order.status);
+  const canCancel = isLiveId && !["delivered", "cancelled", "picked_up", "on_the_way", "arrived"].includes(order.status);
   const showRider = Boolean(["rider_assigned", "rider_at_store", "picked_up", "on_the_way", "arrived"].includes(order.status) && order.riderName);
   const store = state.stores.find((s) => s.id === order.storeId);
   const steps = ORDER_FLOW.slice(1, cancelled || order.status === "delivered" ? undefined : Math.max(currentIdx + 2, 4));
@@ -100,12 +100,7 @@ function TrackOrderPageInner() {
   const toLL = order.dropCoords ?? coordsForArea(order.address) ?? DHAKA;
   const canCancelLive = ["placed", "rider_assigned", "rider_at_store"].includes(order.status);
   const doCancel = async () => {
-    if (cancelBusy) return;
-    if (!isLiveId) {
-      const res = cancelOrder(order.id);
-      notify(res.message, res.ok ? "info" : "error");
-      return;
-    }
+    if (cancelBusy || !isLiveId) return;
     if (!canCancelLive) {
       notify(t("An order cannot be cancelled after pickup.", "পিকআপের পর অর্ডার বাতিল করা যায় না।"), "error");
       return;

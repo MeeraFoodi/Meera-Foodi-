@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: "%s · Meera Foodi",
   },
   description:
-    "Meera Foodi is Bangladesh's everyday super app — food delivery, grocery, shopping, parcel, rides and custom orders in one place. ঢাকায় দ্রুত ডেলিভারি ও ক্যাশ অন ডেলিভারি।",
+    "Meera Foodi is Bangladesh's everyday super app — food delivery, grocery, shopping, parcel and rides in one place. ঢাকায় দ্রুত ডেলিভারি ও ক্যাশ অন ডেলিভারি।",
   applicationName: "Meera Foodi",
   manifest: "/manifest.webmanifest",
   icons: {
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Meera Foodi — Everything you need, one app",
-    description: "Food, grocery, shopping, parcel, rides and custom orders across Dhaka.",
+    description: "Food, grocery, shopping, parcel and rides across Dhaka.",
     url: "https://meerafoodi.xyz",
     siteName: "Meera Foodi",
     locale: "bn_BD",
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Meera Foodi",
-    description: "Food, grocery, shopping, parcel, rides and custom orders across Dhaka.",
+    description: "Food, grocery, shopping, parcel and rides across Dhaka.",
   },
 };
 

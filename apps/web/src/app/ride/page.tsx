@@ -240,7 +240,7 @@ function ActiveRide({
   ride: Ride;
   onNew: () => void;
 }) {
-  const { state, saveLiveRide, advanceRide, rateRide, notify } = useApp();
+  const { state, saveLiveRide, notify } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const steps: RideStatus[] = RIDE_FLOW.filter((st) => st !== "arriving");
@@ -262,17 +262,13 @@ function ActiveRide({
   }, [liveId, terminal, ride.id, saveLiveRide]);
 
   const rate = async (n: number) => {
-    if (liveId) {
-      const res = await rateLiveBooking(ride.id, n);
-      if (res.ok && res.data) {
-        saveLiveRide(liveBookingToRide(res.data));
-        notify(t("Thanks for rating your rider!", "রাইডারকে রেটিং দেওয়ার জন্য ধন্যবাদ!"));
-      } else {
-        notify(liveErrorText(res.error, locale), "error");
-      }
-    } else {
-      rateRide(ride.id, n);
+    if (!liveId) return;
+    const res = await rateLiveBooking(ride.id, n);
+    if (res.ok && res.data) {
+      saveLiveRide(liveBookingToRide(res.data));
       notify(t("Thanks for rating your rider!", "রাইডারকে রেটিং দেওয়ার জন্য ধন্যবাদ!"));
+    } else {
+      notify(liveErrorText(res.error, locale), "error");
     }
   };
 
@@ -288,9 +284,6 @@ function ActiveRide({
         } else {
           notify(liveErrorText(res.error, locale), "error");
         }
-      } else {
-        const res = advanceRide(ride.id, "cancelled");
-        notify(res.message, "info");
       }
     } finally {
       setCancelBusy(false);

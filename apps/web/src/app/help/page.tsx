@@ -9,8 +9,8 @@ const faqs = [
   {
     qEn: "What is Meera Foodi?",
     qBn: "মীরা ফুডি কী?",
-    aEn: "Meera Foodi is a super app for Bangladesh: order food, grocery and shopping, send parcels, book rides, or submit a custom request — all with BDT pricing and Bangla-first design.",
-    aBn: "মীরা ফুডি বাংলাদেশের একটি সুপার অ্যাপ: খাবার, গ্রোসারি ও কেনাকাটার অর্ডার, পার্সেল, রাইড — আর কাস্টম রিকোয়েস্ট, সব একসাথে। দাম টাকায়, ডিজাইন বাংলা-প্রথম।",
+    aEn: "Meera Foodi is a super app for Bangladesh: order food, grocery and shopping, send parcels and book rides — all with BDT pricing and Bangla-first design.",
+    aBn: "মীরা ফুডি বাংলাদেশের একটি সুপার অ্যাপ: খাবার, গ্রোসারি ও কেনাকাটার অর্ডার, পার্সেল আর রাইড — সব একসাথে। দাম টাকায়, ডিজাইন বাংলা-প্রথম।",
   },
   {
     qEn: "Which payment methods work right now?",
@@ -39,7 +39,7 @@ const faqs = [
 ];
 
 export default function HelpPage() {
-  const { state, resetDemoData, notify } = useApp();
+  const { state, resetDeviceData, notify } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
 
@@ -92,7 +92,7 @@ export default function HelpPage() {
           <section className="card">
             <h3 style={{ marginBottom: 10 }}>{t("App data", "অ্যাপ ডেটা")}</h3>
             <p className="small muted" style={{ marginBottom: 12 }}>{t("Want a clean slate? Reset everything saved on this device.", "নতুন করে শুরু করতে চান? এই ডিভাইসে সেভ থাকা সব রিসেট করুন।")}</p>
-            <button type="button" className="btn btn-danger btn-sm" onClick={() => { if (window.confirm(t("Reset all app data?", "সব অ্যাপ ডেটা রিসেট করবেন?"))) { resetDemoData(); notify(t("App data reset", "অ্যাপ ডেটা রিসেট হয়েছে"), "info"); } }}>
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => { if (window.confirm(t("Reset all app data?", "সব অ্যাপ ডেটা রিসেট করবেন?"))) { resetDeviceData(); notify(t("App data reset", "অ্যাপ ডেটা রিসেট হয়েছে"), "info"); } }}>
               {t("Reset app data", "অ্যাপ ডেটা রিসেট")}
             </button>
           </section>

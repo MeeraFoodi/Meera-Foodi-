@@ -10,7 +10,6 @@ class MfStrings {
 
   static const Map<String, List<String>> _t = {
     // Generic
-    'appName': ['মীরা ফুডি', 'Meera Foodi'],
     'tagline': [
       'খাবার, বাজার, রাইড, শপস আর পার্সেল — সব এক অ্যাপে',
       'Food, grocery, ride, shops and parcel — all in one app',
@@ -53,8 +52,6 @@ class MfStrings {
     'addressLabel': ['বাসা বা রোড (ঐচ্ছিক)', 'House or road (optional)'],
     'addressHint': ['যেমন: বাসা ১২, রোড ৫', 'e.g. House 12, Road 5'],
     'continueLabel': ['এগিয়ে যান', 'Continue'],
-    'detectLocation': ['আমার লোকেশন নিন', 'Use my location'],
-    'detectSoon': ['স্বয়ংক্রিয় লোকেশন শীঘ্রই আসছে — নিচের তালিকা থেকে এলাকা বাছুন।', 'Auto location is coming soon — pick your area from the list below.'],
 
     // Auth
     'authTitle': ['মীরা ফুডিতে স্বাগতম', 'Welcome to Meera Foodi'],
@@ -83,7 +80,6 @@ class MfStrings {
     ],
     'loginNow': ['লগইন করুন', 'Log in'],
     'logout': ['লগআউট', 'Log out'],
-    'loggedInAs': ['লগইন করা আছে', 'Signed in'],
     'guestName': ['অতিথি', 'Guest'],
     'invalidPhone': ['সঠিক মোবাইল নম্বর দিন (যেমন ০১৭XXXXXXXX)।', 'Enter a valid mobile number (e.g. 01XXXXXXXXX).'],
     'invalidEmail': ['সঠিক ইমেইল ঠিকানা দিন।', 'Enter a valid email address.'],
@@ -96,10 +92,8 @@ class MfStrings {
     'rateLimited': ['অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।', 'Too many attempts. Please try again a little later.'],
     'codeExpired': ['কোডের সময় শেষ হয়ে গেছে। আবার কোড পাঠান।', 'The code has expired. Please request a new one.'],
     'codeInvalid': ['কোড মিলছে না। আবার দেখে চেষ্টা করুন।', 'The code is incorrect. Please check and try again.'],
-    'googleOpening': ['Google সাইন-ইন খোলা হচ্ছে…', 'Opening Google sign-in…'],
     'googleUnavailable': ['Google সাইন-ইন এখনো চালু হয়নি।', 'Google sign-in is not configured yet.'],
     'googleFailed': ['Google সাইন-ইন সম্পন্ন হয়নি। আবার চেষ্টা করুন।', 'Google sign-in did not complete. Please try again.'],
-    'welcomeBack': ['স্বাগতম!', 'Welcome!'],
     'codeSentAgain': ['নতুন কোড পাঠানো হয়েছে', 'A new code has been sent'],
 
     // Tabs
@@ -190,7 +184,6 @@ class MfStrings {
     'shopsMoreTitle': ['আরও পণ্য', 'More products'],
     'shopsStoresTitle': ['দোকানসমূহ', 'Stores'],
     'shopsStoresSub': ['যাচাই করা শপিং দোকান', 'Verified shopping stores'],
-    'moduleAll': ['সব', 'All'],
     'moduleCategoryEmpty': ['এই ক্যাটাগরিতে এখন কোনো পণ্য নেই।', 'No products in this category yet.'],
 
     // Offers
@@ -211,7 +204,6 @@ class MfStrings {
     'rideSub': ['গন্তব্য বেছে নিন, আনুমানিক ভাড়া দেখুন', 'Choose your trip and see the estimated fare'],
     'pickupLabel': ['যাত্রা শুরু', 'Pickup'],
     'dropLabel': ['গন্তব্য', 'Destination'],
-    'selectAreaTitle': ['এলাকা বেছে নিন', 'Select an area'],
     'vehicleLabel': ['যানবাহন', 'Vehicle'],
     'seatsLabel': ['আসন', 'seats'],
     'estFare': ['আনুমানিক ভাড়া', 'Estimated fare'],
@@ -222,21 +214,12 @@ class MfStrings {
       'Fare is an estimate and may change with traffic and waiting time.',
     ],
     'bookRide': ['বুক করুন', 'Book ride'],
-    'rideBookingSoonTitle': ['রাইড বুকিং শীঘ্রই আসছে', 'Ride booking is coming soon'],
-    'rideBookingSoonMsg': [
-      'লাইভ ড্রাইভার নিয়োগ ও ট্র্যাকিং এখনো সার্ভারে যুক্ত হয়নি। দূরত্ব ও ভাড়ার হিসাব এখনই ব্যবহার করতে পারেন।',
-      'Live driver assignment and tracking are not connected on the server yet. Distance and fare estimates already work.',
-    ],
     'rideHistory': ['রাইডের ইতিহাস', 'Ride history'],
     'noRides': ['এখনও কোনো রাইড নেই', 'No rides yet'],
     'noRidesMsg': ['বুক করা রাইড এই ফোনে দেখা যাবে।', 'Rides you book will appear on this phone.'],
     'rideSameArea': ['শুরু ও গন্তব্য একই জায়গা হতে পারবে না।', 'Pickup and destination must be different places.'],
     'rideEstimateFailed': ['দূরত্ব বের করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Could not estimate the route. Check your connection and try again.'],
     'calculating': ['হিসাব করা হচ্ছে…', 'Calculating…'],
-    'kmUnit': ['কিমি', 'km'],
-    'minUnit': ['মিনিট', 'min'],
-    'pickupShort': ['থেকে', 'From'],
-    'dropShort': ['গন্তব্য', 'To'],
     'baseFare': ['বেস ভাড়া', 'Base fare'],
     'distanceFare': ['দূরত্বের ভাড়া', 'Distance fare'],
     'chooseDestHint': ['গন্তব্য বেছে নিলে দূরত্ব ও আনুমানিক ভাড়া দেখা যাবে।', 'Choose a destination to see distance and an estimated fare.'],
@@ -259,11 +242,6 @@ class MfStrings {
       'Estimate only; final fare depends on parcel weight and size.',
     ],
     'bookParcel': ['বুক করুন', 'Book parcel'],
-    'parcelSoonTitle': ['পার্সেল বুকিং শীঘ্রই আসছে', 'Parcel booking is coming soon'],
-    'parcelSoonMsg': [
-      'লাইভ পার্সেল বুকিং ও ট্র্যাকিং এখনো সার্ভারে যুক্ত হয়নি। খরচের আনুমানিক হিসাব এখনই দেখতে পারেন।',
-      'Live parcel booking and tracking are not connected on the server yet. You can already see the cost estimate.',
-    ],
     'parcelHistory': ['পার্সেলের ইতিহাস', 'Parcel history'],
     'noParcels': ['এখনও কোনো পার্সেল নেই', 'No parcels yet'],
     'noParcelsMsg': ['বুক করা পার্সেল এই ফোনে দেখা যাবে।', 'Parcels you book will appear on this phone.'],
@@ -275,26 +253,17 @@ class MfStrings {
     'browseNow': ['কেনাকাটা শুরু করুন', 'Start shopping'],
     'cartSubtotal': ['সাবটোটাল', 'Subtotal'],
     'cartDelivery': ['ডেলিভারি চার্জ', 'Delivery fee'],
-    'cartItems': ['পণ্য', 'Items'],
     'freeDelivery': ['ফ্রি', 'Free'],
     'cartTotal': ['মোট', 'Total'],
     'checkout': ['চেকআউট করুন', 'Checkout'],
-    'checkoutSoonTitle': ['অনলাইন অর্ডার শীঘ্রই আসছে', 'Online ordering is coming soon'],
-    'checkoutSoonMsg': [
-      'Worker API-তে অর্ডার সিঙ্ক এখনো যুক্ত হয়নি। আপনার কার্ট এই ডিভাইসে সেভ আছে।',
-      'Order sync is not connected to the Worker API yet. Your cart is saved on this device.',
-    ],
-    'cartCleared': ['কার্ট খালি করা হয়েছে', 'Cart cleared'],
     'clearCart': ['কার্ট খালি করুন', 'Clear cart'],
     'clearCartConfirm': ['কার্টের সব পণ্য সরিয়ে ফেলবেন?', 'Remove everything from your cart?'],
     'itemAdded': ['কার্টে যোগ হয়েছে', 'Added to cart'],
-    'cartEmptyAction': ['বন্ধ করুন', 'Close'],
 
     // Orders
     'ordersTitle': ['অর্ডার', 'Orders'],
     'ordersEmptyTitle': ['এখনও কোনো অর্ডার নেই', 'No orders yet'],
     'ordersEmptyMsg': ['এখনও কোনো অর্ডার নেই। খাবার, বাজার বা শপ থেকে অর্ডার করলে এখানে অবস্থা দেখতে পারবেন।', 'No orders yet. Orders from food, grocery or shops will appear here.'],
-    'ordersComingNote': ['অর্ডার সিঙ্ক ও লাইভ ট্র্যাকিং শীঘ্রই আসছে।', 'Order sync and live tracking are coming soon.'],
 
     // Wallet
     'walletTitle': ['ওয়ালেট', 'Wallet'],
@@ -378,8 +347,6 @@ class MfStrings {
     ],
 
     // Profile / settings
-    'profileTitle': ['প্রোফাইল ও সেটিংস', 'Profile & settings'],
-    'settingsSub': ['অ্যাকাউন্ট, ভাষা, থিম ও পার্টনার পোর্টাল', 'Account, language, theme and partner portals'],
     'language': ['ভাষা', 'Language'],
     'languageBn': ['বাংলা', 'Bangla'],
     'languageEn': ['English', 'English'],
@@ -409,7 +376,6 @@ class MfStrings {
     ],
     'partnerLoadError': ['পোর্টাল লোড করা যায়নি। ইন্টারনেট দেখুন বা ব্রাউজারে খুলুন।', 'Could not load the portal. Check your connection or open in browser.'],
     'openInBrowser': ['ব্রাউজারে খুলুন', 'Open in browser'],
-    'portalTitle': ['পোর্টাল', 'Portal'],
     'logoutConfirmTitle': ['লগআউট করবেন?', 'Log out?'],
     'logoutConfirmMsg': ['লগআউট করলে পরে আবার লগইন করতে হবে। কার্ট ও পছন্দ এই ডিভাইসে থাকবে।', 'You will need to log in again later. Your cart and favourites stay on this device.'],
     'logoutBtn': ['লগআউট', 'Log out'],
@@ -420,7 +386,6 @@ class MfStrings {
     'searchEmptyMsg': ['অন্য নামে খুঁজে দেখুন বা বানান বদলান।', 'Try another name or spelling.'],
     'searchProducts': ['পণ্য', 'Products'],
     'searchStores': ['দোকান', 'Stores'],
-    'storeClosed': ['এখন বন্ধ', 'Closed now'],
     'storeProducts': ['পণ্যসমূহ', 'Products'],
     'storeInfo': ['দোকানের তথ্য', 'Store info'],
     'deliveryFee': ['ডেলিভারি ফি', 'Delivery fee'],
@@ -438,13 +403,11 @@ class MfStrings {
     'mapPickTitle': ['ম্যাপ সরিয়ে পিনটি আপনার ঠিকানায় রাখুন', 'Move the map to place the pin on your address'],
     'confirmLocation': ['এই লোকেশন নিশ্চিত করুন', 'Confirm this location'],
     'nearestArea': ['কাছের এলাকা', 'Nearest area'],
-    'outsideService': ['এই জায়গাটি এখনো আমাদের সার্ভিস এলাকার বাইরে (ঢাকা শহর)।', 'This point is outside our service area (Dhaka city) for now.'],
     'locating': ['লোকেশন খোঁজা হচ্ছে…', 'Finding your location…'],
     'gpsOff': ['ফোনের লোকেশন (GPS) বন্ধ আছে। চালু করে আবার চেষ্টা করুন।', 'Location (GPS) is turned off on this phone. Turn it on and try again.'],
     'gpsDenied': ['লোকেশনের অনুমতি দেওয়া হয়নি। তালিকা থেকে এলাকা বেছে নিন বা ম্যাপ ব্যবহার করুন।', 'Location permission was not granted. Pick an area from the list or use the map.'],
     'gpsDeniedForever': ['লোকেশনের অনুমতি বন্ধ করা আছে। ফোনের Settings → Apps → Meera Foodi → Permissions থেকে চালু করুন।', 'Location permission is blocked. Enable it in Settings → Apps → Meera Foodi → Permissions.'],
     'gpsFailed': ['লোকেশন পাওয়া যায়নি। খোলা জায়গায় গিয়ে আবার চেষ্টা করুন।', 'Could not get a location fix. Try again in an open area.'],
-    'gpsOutside': ['আপনার বর্তমান লোকেশন ঢাকা সার্ভিস এলাকার বাইরে। তালিকা থেকে এলাকা বেছে নিন।', 'Your current location is outside the Dhaka service area. Pick an area from the list.'],
     'locatedNear': ['আপনি আছেন', 'You are near'],
     'pinSaved': ['ম্যাপ পিন সেভ হয়েছে', 'Map pin saved'],
     'routeMapHint': ['যাত্রা শুরু ও গন্তব্য বেছে নিলে ম্যাপে রাস্তা দেখা যাবে।', 'Pick pickup and destination to see the road on the map.'],
@@ -463,7 +426,6 @@ class MfStrings {
     'bdBrowseChildren': ['জেলা ও উপজেলা দেখুন', 'Show districts / upazilas'],
     'selectPlaceTitle': ['জায়গা বেছে নিন', 'Select a place'],
     'placeSearchTip': ['বিভাগ, জেলা, উপজেলা বা যেকোনো জায়গা খুঁজুন — দোকান, বাসা, রোড', 'Search division, district, upazila or any place — shop, house, road'],
-    'placesNearbyHint': ['কাছের এলাকা থেকে বাছুন, অথবা সারাদেশের যেকোনো জায়গা খুঁজুন', 'Pick a nearby area, or search any place in Bangladesh'],
     'searchingPlaces': ['জায়গা খোঁজা হচ্ছে…', 'Searching places…'],
     'placeNoResults': ['এই নামে কোনো জায়গা পাওয়া যায়নি। অন্য নামে খুঁজে দেখুন।', 'No place found with that name. Try a different name or spelling.'],
     'placeSearchFailed': ['জায়গা খোঁজা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Could not search places. Check your connection and try again.'],
@@ -477,7 +439,6 @@ class MfStrings {
     'uploadFromCamera': ['ক্যামেরা দিয়ে তুলুন', 'Take a photo'],
     'uploadFromFiles': ['ফাইল / গ্যালারি থেকে বাছুন', 'Choose from files / gallery'],
     'uploadFailed': ['ছবি নেওয়া যায়নি। আবার চেষ্টা করুন।', 'Could not get the photo. Please try again.'],
-    'uploadTooBig': ['ছবিটি অনেক বড়। ছোট ছবি বেছে নিন।', 'The photo is too large. Pick a smaller one.'],
     // In-app update (v2.1.3)
     'updateAvailableTitle': ['নতুন আপডেট এসেছে', 'Update available'],
     'updateAvailableMsg': ['নতুন ভার্সন {v} এসেছে। এখনই ডাউনলোড করে আপডেট করুন।', 'Version {v} is available. Download and update now.'],
@@ -494,13 +455,11 @@ class MfStrings {
     'updateInstallPermission': ['Android সেটিংসে “Install unknown apps” চালু করে আবার চেষ্টা করুন।', 'Allow “Install unknown apps” in Android settings, then try again.'],
     'updateInstallFailed': ['ইনস্টলার খোলা যায়নি। ফাইলটি ফোনের ব্রাউজার থেকে খুলে ইনস্টল করুন।', 'Could not open the installer. Open the downloaded file from the phone browser to install.'],
     'updateApkMissing': ['ডাউনলোড করা APK পাওয়া যায়নি।', 'Downloaded APK not found.'],
-    'checkUpdate': ['আপডেট চেক করুন', 'Check for updates'],
     'appUpdate': ['অ্যাপ আপডেট', 'App update'],
     'currentVersion': ['বর্তমান ভার্সন', 'Current version'],
     'newVersion': ['নতুন ভার্সন', 'New version'],
     'updateSize': ['সাইজ', 'Size'],
     'updateUpToDateTitle': ['অ্যাপ হালনাগাদ আছে', 'App is up to date'],
-    'updateNotes': ['কী নতুন', "What's new"],
     // Map pin picker for pickup / drop (v2.1.3)
     'pickOnMapPin': ['ম্যাপে পিন দিয়ে বাছুন', 'Pick by pin on the map'],
     'mapPickPinTitle': ['ম্যাপে পিন ঠিক করুন', 'Place the pin on the map'],
@@ -530,7 +489,6 @@ class MfStrings {
     'bookingSubmitRating': ['রেটিং পাঠান', 'Submit rating'],
     'trackRideTitle': ['রাইড ট্র্যাকিং', 'Ride tracking'],
     'trackParcelTitle': ['পার্সেল ট্র্যাকিং', 'Parcel tracking'],
-    'bookingIdLabel': ['বুকিং আইডি', 'Booking ID'],
     'statusSearching': ['রাইডার খোঁজা হচ্ছে…', 'Finding a rider…'],
     'statusSearchingParcel': ['পার্সেল রাইডার খোঁজা হচ্ছে…', 'Finding a delivery rider…'],
     'statusAccepted': ['রাইডার আপনার কাছে যাচ্ছে', 'Rider is on the way'],
@@ -542,7 +500,6 @@ class MfStrings {
     'statusExpired': ['কোনো রাইডার পাওয়া যায়নি', 'No rider found'],
     'searchingHint': ['কাছের অনুমোদিত রাইডারদের কাছে আপনার অনুরোধ পাঠানো হয়েছে।', 'Your request has been sent to nearby approved riders.'],
     'searchingExpiresIn': ['সময় বাকি', 'Time left'],
-    'searchingExpiredTitle': ['রাইডার মেলেনি', 'No rider available'],
     'searchingExpiredMsg': ['এই সময়ে কোনো রাইডার গ্রহণ করেননি। আবার চেষ্টা করুন।', 'No rider accepted in time. Please try again.'],
     'pickupOtpLabel': ['পিকআপ পিন', 'Pickup PIN'],
     'pickupOtpHint': ['রাইডারকে এই ৪ সংখ্যার পিনটি বলুন', 'Tell this 4-digit PIN to the rider'],
@@ -577,7 +534,6 @@ class MfStrings {
     'stepAccepted': ['গৃহীত', 'Accepted'],
     'stepStarted': ['চলছে', 'On trip'],
     'stepDone': ['সম্পন্ন', 'Done'],
-    'historyTapToTrack': ['ট্র্যাক ও পিন দেখতে ট্যাপ করুন', 'Tap for tracking and PIN'],
     'riderFallbackName': ['মীরা ফুডি রাইডার', 'Meera Foodi Rider'],
     'pickupAt': ['যাত্রা শুরু', 'Pickup'],
     'dropAt': ['গন্তব্য', 'Drop'],
@@ -614,7 +570,6 @@ class MfStrings {
     'discountLabel': ['ছাড়', 'Discount'],
     'discountWithCode': ['ছাড় ({code})', 'Discount ({code})'],
     'stockOut': ['স্টক নেই', 'Out of stock'],
-    'couponInvalidShort': ['কুপন সঠিক নয়', 'Invalid coupon'],
     'orderStockConflict': ['এই পণ্যের স্টক শেষ হয়ে গেছে।', 'This item is out of stock.'],
     'orderNoteLabel': ['রাইডারের জন্য নোট (ঐচ্ছিক)', 'Note for the rider (optional)'],
     'orderNoteHint': ['যেমন: কলিং বেল দিন, ফোন করুন', 'e.g. ring the bell, call me'],
@@ -642,7 +597,6 @@ class MfStrings {
     'ordersActive': ['চলমান অর্ডার', 'Active order'],
     'ordersResume': ['ট্র্যাক করুন', 'Track'],
     'ordersRefresh': ['রিফ্রেশ', 'Refresh'],
-    'ordersHistoryTitle': ['অর্ডারের ইতিহাস', 'Order history'],
   };
 
   /// Returns the localised value for [key]; falls back to the key itself so

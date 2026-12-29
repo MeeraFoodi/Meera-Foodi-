@@ -231,7 +231,7 @@ export function RiderGpsPanel({
 
   const errorText =
     error === "code"
-      ? t("Enter the tracking code shown under the customer's live map (for example MF-1001-ABCD).", "ক্রেতার লাইভ ম্যাপের নিচে দেখানো ট্র্যাক কোডটি লিখুন (যেমন MF-1001-ABCD)।")
+      ? t("Enter the tracking code shown under the customer's live map (for example RD-XXXXXXXXXX-ABCD).", "ক্রেতার লাইভ ম্যাপের নিচে দেখানো ট্র্যাক কোডটি লিখুন (যেমন RD-XXXXXXXXXX-ABCD)।")
       : error === "unsupported"
         ? t("This browser does not support location sharing. Use Chrome or Firefox on a phone.", "এই ব্রাউজারে লোকেশন শেয়ার চলে না। ফোনে Chrome বা Firefox ব্যবহার করুন।")
         : error === "denied"
@@ -289,7 +289,7 @@ export function RiderGpsPanel({
             className="input"
             value={code}
             onChange={(e) => onCodeChange(e.target.value)}
-            placeholder="MF-1001-ABCD"
+            placeholder="RD-XXXXXXXXXX-ABCD"
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}

@@ -155,18 +155,6 @@ export interface Parcel {
   trackCode?: string;
 }
 
-export interface CustomRequest {
-  id: string;
-  title: string;
-  details: string;
-  budget: number;
-  address: string;
-  phone: string;
-  status: "submitted" | "quoted" | "accepted" | "completed" | "cancelled";
-  quote?: number;
-  createdAt: string;
-}
-
 export interface Address {
   id: string;
   label: string;
@@ -177,15 +165,6 @@ export interface Address {
   isDefault: boolean;
 }
 
-export interface WalletTxn {
-  id: string;
-  type: "credit" | "debit";
-  amount: number;
-  title: string;
-  titleBn: string;
-  at: string;
-}
-
 export interface AppNotification {
   id: string;
   title: string;
@@ -194,35 +173,6 @@ export interface AppNotification {
   bodyBn: string;
   at: string;
   read: boolean;
-}
-
-export interface MerchantApplication {
-  id: string;
-  storeName: string;
-  ownerName: string;
-  phone: string;
-  type: ServiceKey;
-  address: string;
-  nid: string;
-  tradeLicense: string;
-  payoutNumber: string;
-  status: ApplicationStatus;
-  submittedAt: string;
-  reason?: string;
-  storeId?: string;
-}
-
-export interface RiderApplication {
-  id: string;
-  fullName: string;
-  phone: string;
-  vehicleType: VehicleType;
-  vehicleNumber: string;
-  nid: string;
-  license: string;
-  status: ApplicationStatus;
-  submittedAt: string;
-  reason?: string;
 }
 
 export interface UserProfile {
@@ -249,27 +199,12 @@ export interface AppState {
   orders: Order[];
   rides: Ride[];
   parcels: Parcel[];
-  customRequests: CustomRequest[];
   stores: Store[];
   products: Product[];
-  walletBalance: number;
-  walletTxns: WalletTxn[];
   addresses: Address[];
-  merchantApplication: MerchantApplication | null;
-  riderApplication: RiderApplication | null;
   notifications: AppNotification[];
   settings: AppSettings;
-  riderOnline: boolean;
-  riderRating: number;
-  riderCompleted: number;
   locale: Locale;
   theme: ThemeMode;
 }
 
-export interface CheckoutDetails {
-  address: string;
-  phone: string;
-  note?: string;
-  paymentMethod: PaymentMethod;
-  couponCode?: string;
-}
