@@ -190,9 +190,9 @@ http.Client _fakeClient({String loginMode = 'ok'}) => MockClient((req) async {
         return _json({
           'ok': true,
           'app': 'rider',
-          'version': '1.1.0',
-          'tag': 'rider-v1.1.0',
-          'apkUrl': 'https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v1.1.0/MeeraFoodiRider-v1.1.0.apk',
+          'version': '1.1.1',
+          'tag': 'rider-v1.1.1',
+          'apkUrl': 'https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v1.1.1/MeeraFoodiRider-v1.1.1.apk',
           'size': 1234,
           'sha256': 'abc',
           'publishedAt': '2026-12-29T00:00:00Z',
@@ -363,9 +363,10 @@ void main() {
     expect(route.distanceM, 1000);
 
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
-    expect(release.version, '1.1.0');
+    expect(release.version, '1.1.1');
     expect(release.hasApk, isTrue);
-    expect(mfIsNewerVersion('1.1.0', kAppVersion), isTrue);
+    expect(kAppVersion, '1.1.0');
+    expect(mfIsNewerVersion('1.1.1', kAppVersion), isTrue);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
