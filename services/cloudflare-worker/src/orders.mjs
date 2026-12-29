@@ -2,6 +2,7 @@
  *
  * Customer app (capability = order id, same model as ride / parcel bookings):
  *   POST /v1/orders                         place a cash-on-delivery order (status: searching)
+ *   POST /v1/orders/multi                   place a multi-store checkout (one order per store)
  *   GET  /v1/orders/<id>                    live order view + rider location
  *   POST /v1/orders/list                    {ids:[...]} device order history lookup
  *   POST /v1/orders/<id>/cancel             cancel before the rider picks up the items
@@ -82,6 +83,7 @@ export function customerOrderView(order, riderLocation) {
     service: order.store.service,
     status: order.status,
     payment: "cash",
+    batchId: order.batchId || "",
     store: publicStore(order.store),
     pickup: publicPoint(order.pickup),
     drop: publicPoint(order.drop),
@@ -91,6 +93,7 @@ export function customerOrderView(order, riderLocation) {
     deliveryFee: order.deliveryFee,
     discount: order.discount || 0,
     couponCode: order.couponCode || "",
+    couponSkipped: order.couponSkipped || "",
     total: order.total,
     distanceM: order.distanceM,
     durationS: order.durationS,
@@ -126,6 +129,7 @@ export function riderOrderView(order, { forOffer = false } = {}) {
     service: order.store.service,
     status: order.status,
     payment: "cash",
+    batchId: order.batchId || "",
     store: publicStore(order.store),
     pickup: publicPoint(order.pickup),
     drop: publicPoint(order.drop),
@@ -293,97 +297,216 @@ async function buildOrderItems(rawItems, store, resolveProduct) {
   return { items, subtotal, itemCount };
 }
 
-async function createOrder(env, req) {
+const MAX_MULTI_STORES = 5;
+
+async function chargeOrderRateLimit(env, req) {
   const ip = clientIp(req);
   const day = new Date().toISOString().slice(0, 10);
   if (await bumpDaily(env, "cnt:ip:" + ip + ":" + day + ":order", 30)) {
     return jres({ ok: false, error: "rate_limited" }, 429);
   }
-  const parsed = await readJsonLimited(req, 16 * 1024);
-  if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
-  const body = parsed.data;
-  const storeId = cleanStr(body.storeId, 40);
-  const store = await resolveStore(env, storeId);
-  if (!store) return jres({ ok: false, error: "invalid_store", field: "storeId" }, 400);
+  return null;
+}
 
-  const origin = new URL(req.url).origin;
+function parseCheckoutShared(req, body) {
+  const drop = normPoint(body.delivery || body.drop, "delivery");
+  if (drop.error) return { error: drop.error, field: "delivery" };
+  const c = body.customer && typeof body.customer === "object" ? body.customer : {};
+  const name = cleanStr(c.name, 60);
+  const phone = normalizeBdPhone(c.phone);
+  if (name.length < 2) return { error: "invalid_customer_name", field: "name" };
+  if (!phone) return { error: "invalid_phone", field: "phone" };
+  const note = cleanStr(body.note, 240);
+  const couponCode = cleanStr(body.couponCode, 24).toUpperCase();
+  if (couponCode && !COUPON_CODES.includes(couponCode)) {
+    return { error: "invalid_coupon", field: "couponCode" };
+  }
+  return {
+    origin: new URL(req.url).origin,
+    drop,
+    customer: { name, phone },
+    note,
+    couponCode,
+    notifyKey: sanitizeNotifyKey(body.notifyKey)
+  };
+}
+
+async function prepareStoreOrder(env, entry, shared) {
+  const storeId = cleanStr(entry.storeId, 40);
+  const store = await resolveStore(env, storeId);
+  if (!store) return { error: "invalid_store", field: "storeId" };
+
   const isPartnerStore = !ORDER_STORES[store.id];
   const resolveProduct = async (productId) => {
     if (!productId) return null;
     if (!isPartnerStore) return ORDER_PRODUCTS[productId] || null;
     const raw = await kvGetJson(env, "prod:" + productId);
-    return partnerProductForOrder(raw, store.id, origin);
+    return partnerProductForOrder(raw, store.id, shared.origin);
   };
-  const built = await buildOrderItems(body.items, store, resolveProduct);
-  if (built.error) return jres({ ok: false, error: built.error, field: "items" }, 400);
+  const built = await buildOrderItems(entry.items, store, resolveProduct);
+  if (built.error) return { error: built.error, field: "items" };
 
-  const drop = normPoint(body.delivery || body.drop, "delivery");
-  if (drop.error) return jres({ ok: false, error: drop.error, field: "delivery" }, 400);
-  const c = body.customer && typeof body.customer === "object" ? body.customer : {};
-  const name = cleanStr(c.name, 60);
-  const phone = normalizeBdPhone(c.phone);
-  if (name.length < 2) return jres({ ok: false, error: "invalid_customer_name", field: "name" }, 400);
-  if (!phone) return jres({ ok: false, error: "invalid_phone", field: "phone" }, 400);
-  const note = cleanStr(body.note, 240);
-
-  const couponCode = cleanStr(body.couponCode, 24).toUpperCase();
+  const rawCoupon = entry.couponCode !== undefined && entry.couponCode !== null && String(entry.couponCode).trim() !== ""
+    ? entry.couponCode
+    : shared.couponCode;
+  const couponCode = cleanStr(rawCoupon, 24).toUpperCase();
   if (couponCode && !COUPON_CODES.includes(couponCode)) {
-    return jres({ ok: false, error: "invalid_coupon", field: "couponCode" }, 400);
+    return { error: "invalid_coupon", field: "couponCode" };
   }
-  const fees = await riderFees(env);
-  const commissionPct = fees.deliveryCommissionPct;
   const deliveryFee = isPartnerStore ? merchantCategoryInfo(store.category).fee : store.fee;
+  const commissionPct = shared.commissionPct;
   const commission = Math.round((deliveryFee * commissionPct) / 100);
   const riderEarning = deliveryFee - commission;
   const coupon = orderCouponDiscount(couponCode, built.subtotal, deliveryFee);
-  if (coupon.error) return jres({ ok: false, error: coupon.error, field: "couponCode" }, 400);
-  const discount = coupon.discount;
+  let discount = 0;
+  let appliedCode = "";
+  let couponSkipped = "";
+  if (coupon.error) {
+    // A multi-store checkout applies the coupon to each eligible store order;
+    // stores below the coupon minimum simply keep their normal price.
+    if (shared.allowIneligibleCoupon && coupon.error === "coupon_min_order") {
+      couponSkipped = coupon.error;
+    } else {
+      return { error: coupon.error, field: "couponCode" };
+    }
+  } else {
+    discount = coupon.discount;
+    appliedCode = coupon.code;
+  }
   const total = built.subtotal + deliveryFee - discount;
   const pickup = { name: store.en, label: `${store.en}, ${store.areaEn}`, lat: store.lat, lng: store.lng };
-  const distanceM = Math.max(1, Math.round(haversineM(pickup, drop)));
+  const distanceM = Math.max(1, Math.round(haversineM(pickup, shared.drop)));
   const durationS = estimatePickupEtaS(distanceM, "parcel", "food");
   const km = Math.round((distanceM / 1000) * 10) / 10;
-  const now = Date.now();
+  const now = shared.now;
   const id = "OD-" + randomHex(5).toUpperCase();
-  const notifyKey = sanitizeNotifyKey(body.notifyKey);
   const order = {
     id, kind: "order", status: "searching", payment: "cash",
     storeId: store.id,
     store: publicStore(store),
-    pickup, drop,
+    pickup, drop: shared.drop,
     items: built.items, itemCount: built.itemCount,
-    subtotal: built.subtotal, deliveryFee, discount, couponCode: coupon.code, total,
+    subtotal: built.subtotal, deliveryFee, discount, couponCode: appliedCode, total,
     distanceM, durationS, km,
     commissionPct, commission, riderEarning,
     deliveryOtp: randomOtp(),
-    customer: { name, phone },
-    note,
+    customer: shared.customer,
+    note: shared.note,
     createdAt: now, updatedAt: now, expiresAt: now + SEARCH_TTL_MS,
     history: [{ at: now, action: "created", by: "customer", note: "order:" + store.id }]
   };
-  if (notifyKey) order.notifyKey = notifyKey;
-  await kvPutJson(env, "order:" + id, order);
-  await kvIndexAdd(env, "open:orders", id);
-  await kvPutJson(env, "oidx:" + String(now).padStart(14, "0") + "-" + id, {
-    id, storeId: store.id, service: store.service, status: order.status, total, createdAt: now
+  if (shared.batchId) {
+    order.batchId = shared.batchId;
+    order.batchSize = shared.batchSize;
+  }
+  if (couponSkipped) order.couponSkipped = couponSkipped;
+  if (shared.notifyKey) order.notifyKey = shared.notifyKey;
+  return { order, store, isPartnerStore };
+}
+
+async function commitStoreOrder(env, order, store) {
+  await kvPutJson(env, "order:" + order.id, order);
+  await kvIndexAdd(env, "open:orders", order.id);
+  await kvPutJson(env, "oidx:" + String(order.createdAt).padStart(14, "0") + "-" + order.id, {
+    id: order.id, storeId: store.id, service: store.service, status: order.status, total: order.total, createdAt: order.createdAt
   }, { expirationTtl: 60 * 86400 });
-  await pushNotification(env, notifyKey, {
-    kind: "order", ref: id,
-    title: "Order " + id + " placed",
-    titleBn: "অর্ডার " + id + " নিশ্চিত হয়েছে",
-    body: store.en + " — cash on delivery " + total + " BDT. Searching for a rider.",
-    bodyBn: store.bn + " — ক্যাশ অন ডেলিভারি " + total + " টাকা। রাইডার খোঁজা হচ্ছে।"
+  await pushNotification(env, order.notifyKey, {
+    kind: "order", ref: order.id,
+    title: "Order " + order.id + " placed",
+    titleBn: "অর্ডার " + order.id + " নিশ্চিত হয়েছে",
+    body: store.en + " — cash on delivery " + order.total + " BDT. Searching for a rider.",
+    bodyBn: store.bn + " — ক্যাশ অন ডেলিভারি " + order.total + " টাকা। রাইডার খোঁজা হচ্ছে।"
   });
   await notifyOnlineRiders(env, {
-    kind: "order", ref: id, service: store.service,
+    kind: "order", ref: order.id, service: store.service,
     title: "New delivery order",
     titleBn: "নতুন ডেলিভারি অর্ডার",
-    body: store.en + " — collect " + total + " BDT (cash). Tap to view and accept.",
-    bodyBn: store.bn + " — ক্যাশ " + total + " টাকা নিতে হবে। দেখে গ্রহণ করতে ট্যাপ করুন।"
+    body: store.en + " — collect " + order.total + " BDT (cash). Tap to view and accept.",
+    bodyBn: store.bn + " — ক্যাশ " + order.total + " টাকা নিতে হবে। দেখে গ্রহণ করতে ট্যাপ করুন।"
   }).catch(() => null);
+}
+
+async function createOrder(env, req) {
+  const limited = await chargeOrderRateLimit(env, req);
+  if (limited) return limited;
+  const parsed = await readJsonLimited(req, 16 * 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
+  const body = parsed.data;
+  const shared = parseCheckoutShared(req, body);
+  if (shared.error) return jres({ ok: false, error: shared.error, field: shared.field }, 400);
+  const fees = await riderFees(env);
+  const draft = await prepareStoreOrder(env, body, {
+    ...shared,
+    commissionPct: fees.deliveryCommissionPct,
+    allowIneligibleCoupon: false,
+    batchId: "",
+    batchSize: 0,
+    now: Date.now()
+  });
+  if (draft.error) return jres({ ok: false, error: draft.error, field: draft.field }, 400);
+  await commitStoreOrder(env, draft.order, draft.store);
   return jres({
     ok: true,
-    order: customerOrderView(order, null),
+    order: customerOrderView(draft.order, null),
+    tracking: { pollMs: 3500, searchTtlSec: Math.round(SEARCH_TTL_MS / 1000) }
+  });
+}
+
+async function createMultiOrders(env, req) {
+  const limited = await chargeOrderRateLimit(env, req);
+  if (limited) return limited;
+  const parsed = await readJsonLimited(req, 32 * 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
+  const body = parsed.data;
+  const entries = body.stores;
+  if (!Array.isArray(entries) || entries.length < 1 || entries.length > MAX_MULTI_STORES) {
+    return jres({ ok: false, error: "invalid_stores", field: "stores" }, 400);
+  }
+  const shared = parseCheckoutShared(req, body);
+  if (shared.error) return jres({ ok: false, error: shared.error, field: shared.field }, 400);
+  const fees = await riderFees(env);
+  const now = Date.now();
+  const batchId = "OB-" + randomHex(4).toUpperCase();
+  const ctx = {
+    ...shared,
+    commissionPct: fees.deliveryCommissionPct,
+    allowIneligibleCoupon: true,
+    batchId,
+    batchSize: entries.length,
+    now
+  };
+  const seenStores = new Set();
+  const prepared = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!entry || typeof entry !== "object") {
+      return jres({ ok: false, error: "invalid_stores", field: "stores", index: i }, 400);
+    }
+    const storeId = cleanStr(entry.storeId, 40);
+    if (seenStores.has(storeId)) {
+      return jres({ ok: false, error: "duplicate_store", field: "stores", index: i }, 400);
+    }
+    seenStores.add(storeId);
+    const draft = await prepareStoreOrder(env, entry, ctx);
+    if (draft.error) return jres({ ok: false, error: draft.error, field: draft.field, index: i }, 400);
+    prepared.push(draft);
+  }
+  for (const draft of prepared) await commitStoreOrder(env, draft.order, draft.store);
+  const orders = prepared.map((d) => customerOrderView(d.order, null));
+  const sum = (fn) => orders.reduce((acc, o) => acc + (Number(fn(o)) || 0), 0);
+  return jres({
+    ok: true,
+    batch: {
+      id: batchId,
+      count: orders.length,
+      subtotal: sum((o) => o.subtotal),
+      deliveryFee: sum((o) => o.deliveryFee),
+      discount: sum((o) => o.discount),
+      total: sum((o) => o.total),
+      couponApplied: orders.filter((o) => o.discount > 0).length,
+      couponSkipped: orders.filter((o) => o.couponSkipped).length
+    },
+    orders,
     tracking: { pollMs: 3500, searchTtlSec: Math.round(SEARCH_TTL_MS / 1000) }
   });
 }
@@ -721,6 +844,7 @@ export async function handleOrderRoute(req, env, p, method, url) {
 
   /* ---- customer routes ---- */
   if (method === "POST" && p === "/v1/orders") return createOrder(env, req);
+  if (method === "POST" && p === "/v1/orders/multi") return createMultiOrders(env, req);
   if (method === "POST" && p === "/v1/orders/list") return listOrders(env, req);
   let m = /^\/v1\/orders\/([A-Za-z0-9-]{4,40})$/.exec(p);
   if (m && method === "GET") return getOrder(env, m[1].toUpperCase());

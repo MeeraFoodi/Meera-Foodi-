@@ -82,6 +82,8 @@ export interface OrderReview {
 
 export interface Order {
   id: string;
+  /** Shared checkout batch for multi-store orders (`POST /v1/orders/multi`). */
+  batchId?: string;
   storeId: string;
   storeName: string;
   storeNameBn: string;
@@ -96,6 +98,7 @@ export interface Order {
   phone: string;
   note?: string;
   couponCode?: string;
+  couponSkipped?: string;
   events: OrderEvent[];
   createdAt: string;
   riderId?: string;

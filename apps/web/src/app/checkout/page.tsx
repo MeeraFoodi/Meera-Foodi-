@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, LockKeyhole, MapPin, ShieldCheck } from "lucide-react";
-import { useApp } from "@/lib/store";
+import { cartStoreGroups, cartTotalsAll, useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { formatTaka } from "@/lib/format";
 import { coordsForArea } from "@/lib/livemap";
-import { createLiveOrder, deviceNotifyKey, liveErrorText, liveOrderToLocal } from "@/lib/live";
-import type { PaymentMethod } from "@/lib/types";
+import { createLiveOrdersBatch, createLiveOrder, deviceNotifyKey, liveErrorText, liveOrderToLocal } from "@/lib/live";
+import type { Order, PaymentMethod } from "@/lib/types";
 
 const methods: { key: PaymentMethod; emoji: string; en: string; bn: string; descEn: string; descBn: string; available: boolean }[] = [
   { key: "cod", emoji: "💵", en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি", descEn: "Pay the rider when your order arrives.", descBn: "অর্ডার হাতে পেয়ে রাইডারকে টাকা দিন।", available: true },
@@ -33,10 +33,20 @@ export default function CheckoutPage() {
   const [method, setMethod] = useState<PaymentMethod>("cod");
   const [error, setError] = useState("");
   const [placing, setPlacing] = useState(false);
+  const addressSettled = useRef(false);
 
-  const storeId = state.cart[0] ? state.products.find((p) => p.id === state.cart[0].productId)?.storeId : undefined;
-  const store = state.stores.find((s) => s.id === storeId);
-  const totals = storeId ? totalsFor(storeId) : { subtotal: 0, deliveryFee: 0, discount: 0, total: 0 };
+  // Direct visits to /checkout hydrate addresses after first render; once the
+  // saved default address is available, select it instead of the blank "new" form.
+  useEffect(() => {
+    if (!hydrated || addressSettled.current) return;
+    addressSettled.current = true;
+    if (defaultAddr) setAddressChoice((cur) => (cur === "new" ? defaultAddr.id : cur));
+  }, [hydrated, defaultAddr]);
+
+  const groups = cartStoreGroups(state);
+  const multi = groups.length > 1;
+  const anyClosed = groups.some((g) => !g.store || !g.store.open);
+  const totals = cartTotalsAll(state);
 
   if (!hydrated) {
     return <div className="page"><div className="container container-narrow"><div className="card"><p className="muted">{t("Loading checkout…", "চেকআউট লোড হচ্ছে…")}</p></div></div></div>;
@@ -60,7 +70,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (!store || !state.cart.length) {
+  if (!groups.length) {
     return (
       <div className="page">
         <div className="container container-narrow">
@@ -109,39 +119,67 @@ export default function CheckoutPage() {
       finalPhone = newAddr.phone;
     }
     const digits = finalPhone.replace(/\D/g, "");
-    if (!/^(?:880)?1[3-9]\d{8}$/.test(digits)) {
+    if (!/^(?:880|0)?1[3-9]\d{8}$/.test(digits)) {
       setError(t("Enter a valid 11-digit mobile number (e.g. 017XXXXXXXX).", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন ০১৭XXXXXXXX)।"));
       return;
     }
-    if (!storeId || !state.cart.length) {
+    if (!groups.length) {
       setError(t("Your cart is empty.", "আপনার কার্ট খালি।"));
+      return;
+    }
+    if (anyClosed) {
+      setError(t("One of these shops is closed right now. Please remove its items or try again when it reopens.", "দোকানগুলোর একটি এখন বন্ধ। এর পণ্য সরান বা খোলা হলে আবার চেষ্টা করুন।"));
       return;
     }
     setPlacing(true);
     try {
       const DHAKA = { lat: 23.7461, lng: 90.3742 };
       const ll = coordsForArea(address) ?? coordsForArea(chosenArea) ?? DHAKA;
-      const res = await createLiveOrder({
-        storeId,
-        items: state.cart.map((line) => ({ productId: line.productId, qty: line.qty, variant: 0 })),
+      const shared = {
         delivery: { name: (state.profile.name.trim() || "Customer").slice(0, 60), label: address.slice(0, 180), lat: ll.lat, lng: ll.lng },
         customer: { name: (state.profile.name.trim() || "Meera Customer").slice(0, 60), phone: finalPhone },
         note: note.trim() || undefined,
         couponCode: state.coupon || undefined,
         notifyKey: deviceNotifyKey(),
-      });
-      if (!res.ok || !res.data) {
-        setError(liveErrorText(res.error, locale));
-        return;
+      };
+      let placed: Order[] = [];
+      if (groups.length === 1) {
+        const res = await createLiveOrder({
+          storeId: groups[0].storeId,
+          items: groups[0].lines.map(({ product, qty }) => ({ productId: product.id, qty, variant: 0 })),
+          ...shared,
+        });
+        if (!res.ok || !res.data) {
+          setError(liveErrorText(res.error, locale));
+          return;
+        }
+        placed = [liveOrderToLocal(res.data)];
+      } else {
+        const res = await createLiveOrdersBatch({
+          stores: groups.map((g) => ({
+            storeId: g.storeId,
+            items: g.lines.map(({ product, qty }) => ({ productId: product.id, qty, variant: 0 })),
+          })),
+          ...shared,
+        });
+        if (!res.ok || !res.data) {
+          setError(liveErrorText(res.error, locale));
+          return;
+        }
+        placed = res.data.orders;
       }
       if (!chosen && saveNew && newAddr.line.trim().length >= 8) {
         saveAddress({ label: newAddr.label || "Home", labelBn: newAddr.label || "বাসা", line: newAddr.line.trim(), area: newAddr.area.trim() || "Dhaka", phone: newAddr.phone, isDefault: state.addresses.length === 0 });
       }
-      const local = liveOrderToLocal(res.data);
-      saveLiveOrder(local);
+      for (const local of placed) saveLiveOrder(local);
       clearCart();
-      notify(t("Order placed successfully!", "অর্ডার সফলভাবে দেওয়া হয়েছে!"));
-      router.push(`/orders/track/?id=${local.id}`);
+      if (placed.length > 1) {
+        notify(t(`${placed.length} orders placed — one per store. Track each one from My orders.`, `${placed.length}টি অর্ডার দেওয়া হয়েছে — প্রতিটি দোকানের জন্য আলাদা। আমার অর্ডার থেকে আলাদাভাবে ট্র্যাক করুন।`));
+        router.push("/orders/");
+      } else {
+        notify(t("Order placed successfully!", "অর্ডার সফলভাবে দেওয়া হয়েছে!"));
+        router.push(`/orders/track/?id=${placed[0].id}`);
+      }
     } finally {
       setPlacing(false);
     }
@@ -251,27 +289,41 @@ export default function CheckoutPage() {
           <aside className="sticky-card">
             <div className="card">
               <h3 style={{ marginBottom: 12 }}>{t("Your order", "আপনার অর্ডার")}</h3>
-              <div className="small muted" style={{ marginBottom: 8 }}>{pick(locale, store.name, store.nameBn)}</div>
-              <div style={{ maxHeight: 210, overflowY: "auto" }}>
-                {state.cart.map((line) => {
-                  const p = state.products.find((x) => x.id === line.productId);
-                  if (!p) return null;
-                  return (
-                    <div key={line.productId} className="row-between small" style={{ padding: "5px 0" }}>
-                      <span>{p.emoji} {pick(locale, p.name, p.nameBn)} × {line.qty}</span>
-                      <span className="bold">{formatTaka(p.price * line.qty)}</span>
+              {multi ? (
+                <div className="alert alert-warn small" style={{ marginBottom: 8 }}>
+                  {t(`${groups.length} stores — each store becomes a separate order with its own delivery fee, rider and 4-digit delivery PIN.`, `${groups.length}টি দোকান — প্রতিটি দোকান আলাদা অর্ডার হবে, নিজস্ব ডেলিভারি ফি, রাইডার ও ৪ সংখ্যার ডেলিভারি পিনসহ।`)}
+                </div>
+              ) : null}
+              <div style={{ maxHeight: 260, overflowY: "auto" }}>
+                {groups.map((group) => (
+                  <div key={group.storeId} style={{ marginBottom: multi ? 10 : 0 }}>
+                    <div className="row-between small" style={{ marginBottom: 2 }}>
+                      <span className="bold">{group.store?.emoji} {group.store ? pick(locale, group.store.name, group.store.nameBn) : group.storeId}</span>
+                      {multi ? <span className="tiny muted">{t("Delivery", "ডেলিভারি")} {formatTaka(totalsFor(group.storeId).deliveryFee)}</span> : null}
                     </div>
-                  );
-                })}
+                    {group.lines.map(({ product: p, qty }) => (
+                      <div key={p.id} className="row-between small" style={{ padding: "5px 0" }}>
+                        <span>{p.emoji} {pick(locale, p.name, p.nameBn)} × {qty}</span>
+                        <span className="bold">{formatTaka(p.price * qty)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
               </div>
               <div className="divider" style={{ margin: "10px 0" }} />
               <div className="summary-row"><span>{t("Subtotal", "সাবটোটাল")}</span><span>{formatTaka(totals.subtotal)}</span></div>
-              <div className="summary-row"><span>{t("Delivery fee", "ডেলিভারি ফি")}</span><span>{totals.deliveryFee === 0 ? t("Free", "ফ্রি") : formatTaka(totals.deliveryFee)}</span></div>
+              <div className="summary-row"><span>{multi ? t(`Delivery fees (${groups.length} stores)`, `ডেলিভারি ফি (${groups.length}টি দোকান)`) : t("Delivery fee", "ডেলিভারি ফি")}</span><span>{totals.deliveryFee === 0 ? t("Free", "ফ্রি") : formatTaka(totals.deliveryFee)}</span></div>
               {totals.discount > 0 ? <div className="summary-row discount"><span>{t("Coupon", "কুপন")} {state.coupon}</span><span>−{formatTaka(totals.discount)}</span></div> : null}
+              {multi && state.coupon ? <p className="tiny muted" style={{ marginTop: 4 }}>{t("The coupon applies only to store orders that meet its minimum.", "কুপন শুধু ন্যূনতম শর্ত পূরণ করা দোকানের অর্ডারে প্রযোজ্য হবে।")}</p> : null}
+              {anyClosed ? <p className="error-text mt-2" role="alert">{t("One of these shops is closed right now.", "দোকানগুলোর একটি এখন বন্ধ।")}</p> : null}
               <div className="summary-row total"><span>{t("Total", "মোট")}</span><span>{formatTaka(totals.total)}</span></div>
               {error ? <p className="error-text mt-2" role="alert">{error}</p> : null}
-              <button type="submit" className="btn btn-primary btn-block btn-lg mt-2" disabled={placing}>
-                {placing ? t("Placing order…", "অর্ডার হচ্ছে…") : `${t("Place order", "অর্ডার করুন")} · ${formatTaka(totals.total)}`}
+              <button type="submit" className="btn btn-primary btn-block btn-lg mt-2" disabled={placing || anyClosed}>
+                {placing
+                  ? t("Placing order…", "অর্ডার হচ্ছে…")
+                  : multi
+                    ? `${t(`Place ${groups.length} orders`, `${groups.length}টি অর্ডার করুন`)} · ${formatTaka(totals.total)}`
+                    : `${t("Place order", "অর্ডার করুন")} · ${formatTaka(totals.total)}`}
               </button>
               <p className="tiny muted center mt-2 row" style={{ justifyContent: "center", gap: 5 }}>
                 <LockKeyhole size={12} /> {t("Cash on delivery only. Online payments are coming soon.", "এখন শুধু ক্যাশ অন ডেলিভারি। অনলাইন পেমেন্ট শীঘ্রই আসছে।")}

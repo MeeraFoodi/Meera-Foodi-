@@ -146,6 +146,55 @@ export const COUPONS = [
   { code: "FLAT50", descBn: "৳50 ছাড়, ন্যূনতম অর্ডার ৳400", descEn: "৳50 off, min order ৳400" },
 ];
 
+export interface CartStoreGroup {
+  storeId: string;
+  store?: Store;
+  lines: { product: Product; qty: number }[];
+}
+
+/** Cart lines grouped by store in first-added order. */
+export function cartStoreGroups(state: AppState): CartStoreGroup[] {
+  const map = new Map<string, CartStoreGroup>();
+  for (const line of state.cart) {
+    const product = state.products.find((p) => p.id === line.productId);
+    if (!product) continue;
+    let group = map.get(product.storeId);
+    if (!group) {
+      group = { storeId: product.storeId, store: state.stores.find((st) => st.id === product.storeId), lines: [] };
+      map.set(product.storeId, group);
+    }
+    group.lines.push({ product, qty: line.qty });
+  }
+  return Array.from(map.values());
+}
+
+/** Totals for one store's portion of the cart; coupons apply per store order. */
+export function totalsForStore(state: AppState, storeId: string, couponCode?: string) {
+  const store = state.stores.find((st) => st.id === storeId);
+  const subtotal = state.cart.reduce((sum, line) => {
+    const product = state.products.find((p) => p.id === line.productId);
+    if (!product || product.storeId !== storeId) return sum;
+    return sum + product.price * line.qty;
+  }, 0);
+  const deliveryFee = subtotal === 0 ? 0 : store?.deliveryFee ?? 40;
+  const { discount } = couponDiscount(couponCode ?? state.coupon, subtotal, deliveryFee);
+  return { subtotal, deliveryFee, discount, total: Math.max(0, subtotal + deliveryFee - discount) };
+}
+
+/** Combined totals across every store group; each store order gets its own delivery fee and coupon check. */
+export function cartTotalsAll(state: AppState, couponCode?: string) {
+  const parts = cartStoreGroups(state).map((g) => totalsForStore(state, g.storeId, couponCode));
+  return parts.reduce(
+    (acc, p) => ({
+      subtotal: acc.subtotal + p.subtotal,
+      deliveryFee: acc.deliveryFee + p.deliveryFee,
+      discount: acc.discount + p.discount,
+      total: acc.total + p.total,
+    }),
+    { subtotal: 0, deliveryFee: 0, discount: 0, total: 0 },
+  );
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(() => createInitialState());
   const [hydrated, setHydrated] = useState(false);
@@ -192,18 +241,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dismissToast = useCallback(() => setToast(null), []);
 
   const totalsFor = useCallback(
-    (storeId: string, couponCode?: string) => {
-      const store = state.stores.find((st) => st.id === storeId);
-      const subtotal = state.cart.reduce((sum, line) => {
-        const product = state.products.find((p) => p.id === line.productId);
-        if (!product || product.storeId !== storeId) return sum;
-        return sum + product.price * line.qty;
-      }, 0);
-      const deliveryFee = subtotal === 0 ? 0 : store?.deliveryFee ?? 40;
-      const { discount } = couponDiscount(couponCode ?? state.coupon, subtotal, deliveryFee);
-      return { subtotal, deliveryFee, discount, total: Math.max(0, subtotal + deliveryFee - discount) };
-    },
-    [state.cart, state.products, state.stores, state.coupon],
+    (storeId: string, couponCode?: string) => totalsForStore(state, storeId, couponCode),
+    [state],
   );
 
   const addToCart = useCallback(
@@ -211,13 +250,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((s) => {
         const product = s.products.find((p) => p.id === productId);
         if (!product || !product.active) return s;
-        const existingStoreId = s.cart[0]
-          ? s.products.find((p) => p.id === s.cart[0].productId)?.storeId
-          : null;
+        // Multiple stores stay in the cart and are checked out as separate orders.
         let cart = s.cart;
-        if (existingStoreId && existingStoreId !== product.storeId) {
-          cart = [];
-        }
         const item = cart.find((line) => line.productId === productId);
         const nextQty = Math.min(product.stock, (item?.qty ?? 0) + qty);
         if (item) {
@@ -249,19 +283,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const applyCoupon = useCallback(
     (codeRaw: string): Result => {
       const code = codeRaw.trim().toUpperCase();
-      const storeId = state.cart[0]
-        ? state.products.find((p) => p.id === state.cart[0].productId)?.storeId
-        : undefined;
       if (!code) return { ok: false, message: "কুপন কোড লিখুন" };
-      const subtotal = storeId ? totalsFor(storeId, "").subtotal : 0;
-      const deliveryFee = storeId ? totalsFor(storeId, "").deliveryFee : 0;
-      const { discount, label } = couponDiscount(code, subtotal, deliveryFee);
-      if (!label) return { ok: false, message: "এই কুপনটি আপনার অর্ডারে প্রযোজ্য নয় বা মেয়াদ শেষ" };
-      if (discount <= 0) return { ok: false, message: "এই কুপনের জন্য ন্যূনতম অর্ডার পূরণ হয়নি" };
+      if (!["MEERA20", "FREEDEL", "FLAT50"].includes(code)) {
+        return { ok: false, message: "এই কুপনটি আপনার অর্ডারে প্রযোজ্য নয় বা মেয়াদ শেষ" };
+      }
+      // A multi-store checkout applies the coupon to each eligible store order.
+      let discount = 0;
+      let eligible = 0;
+      for (const group of cartStoreGroups(state)) {
+        const t = totalsForStore(state, group.storeId, code);
+        if (t.discount > 0) {
+          discount += t.discount;
+          eligible += 1;
+        }
+      }
+      if (eligible === 0) return { ok: false, message: "এই কুপনের জন্য ন্যূনতম অর্ডার পূরণ হয়নি" };
       setState((s) => ({ ...s, coupon: code }));
-      return { ok: true, message: `কুপন ${code} প্রয়োগ হয়েছে — ৳${discount} ছাড়` };
+      const stores = cartStoreGroups(state).length;
+      return {
+        ok: true,
+        message: stores > 1
+          ? `কুপন ${code} ${eligible}টি যোগ্য দোকানের অর্ডারে প্রয়োগ হয়েছে — মোট ৳${discount} ছাড়`
+          : `কুপন ${code} প্রয়োগ হয়েছে — ৳${discount} ছাড়`,
+      };
     },
-    [state.cart, state.products, totalsFor],
+    [state],
   );
 
   const removeCoupon = useCallback(() => setState((s) => ({ ...s, coupon: "" })), []);

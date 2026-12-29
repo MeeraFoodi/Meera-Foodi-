@@ -105,7 +105,7 @@ function RidePageInner() {
       return;
     }
     const digits = (state.profile.phone || "").replace(/\D/g, "");
-    if (!/^(?:880)?1[3-9]\d{8}$/.test(digits)) {
+    if (!/^(?:880|0)?1[3-9]\d{8}$/.test(digits)) {
       setError(t("Add your mobile number first — log in from the account page.", "আগে আপনার মোবাইল নম্বর যোগ করুন — অ্যাকাউন্ট পেজ থেকে লগইন করুন।"));
       return;
     }

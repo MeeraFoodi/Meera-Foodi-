@@ -139,6 +139,12 @@ function TrackOrderPageInner() {
     <div className="page">
       <div className="container container-narrow">
         <Link href="/orders/" className="back-link"><ArrowLeft size={15} /> {t("Back to orders", "অর্ডারে ফিরুন")}</Link>
+        {order.batchId ? (
+          <div className="alert alert-info small" style={{ marginBottom: 12 }}>
+            {t("This order was placed in a multi-store checkout — each store has its own order, rider and delivery PIN.", "এই অর্ডারটি একাধিক দোকানের চেকআউট থেকে এসেছে — প্রতিটি দোকানের আলাদা অর্ডার, রাইডার ও ডেলিভারি পিন আছে।")}{" "}
+            <Link href="/orders/" className="link">{t("See all orders", "সব অর্ডার দেখুন")}</Link>
+          </div>
+        ) : null}
 
         <div className="track-hero">
           <div className="big-em" aria-hidden>{cancelled ? "❌" : label.emoji}</div>

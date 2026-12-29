@@ -176,6 +176,7 @@ export default function OrdersPage() {
                             <h3>{order.id}</h3>
                             <OrderStatusBadge status={order.status} locale={locale} />
                             <PaymentBadge method={order.paymentMethod} locale={locale} />
+                            {order.batchId ? <span className="badge badge-blue">{t("Same checkout", "একই চেকআউট")}</span> : null}
                           </div>
                           <p className="small muted mt-1">
                             {pick(locale, order.storeName, order.storeNameBn)} · {formatDate(order.createdAt, locale)}

@@ -88,6 +88,7 @@ export interface LiveOrderReview {
 export interface LiveOrder {
   id: string;
   kind: "order";
+  batchId?: string;
   service: string;
   status: "searching" | "accepted" | "arrived" | "picked_up" | "delivered" | "cancelled" | "expired";
   payment: "cash";
@@ -100,6 +101,7 @@ export interface LiveOrder {
   deliveryFee: number;
   discount?: number;
   couponCode?: string;
+  couponSkipped?: string;
   total: number;
   km?: number;
   durationS?: number;
@@ -211,6 +213,7 @@ export function liveOrderToLocal(o: LiveOrder): Order {
   pushEvent(events, "cancelled", o.cancelledAt || (o.status === "expired" ? o.createdAt : undefined));
   return {
     id: o.id,
+    batchId: o.batchId || undefined,
     storeId: o.store.id,
     storeName: o.store.en,
     storeNameBn: o.store.bn || o.store.en,
@@ -233,6 +236,7 @@ export function liveOrderToLocal(o: LiveOrder): Order {
     phone: o.customer?.phone || "",
     note: o.note || undefined,
     couponCode: o.couponCode || undefined,
+    couponSkipped: o.couponSkipped || undefined,
     events,
     createdAt: iso(o.createdAt),
     riderId: o.rider?.id,
@@ -349,6 +353,38 @@ export async function createLiveOrder(body: Json): Promise<LiveResult<LiveOrder>
   const order = r.data?.order as LiveOrder | undefined;
   if (!order || !order.id) return { ok: false, error: "order_failed" };
   return { ok: true, data: order, status: r.status };
+}
+
+export interface LiveOrderBatch {
+  id: string;
+  count: number;
+  subtotal: number;
+  deliveryFee: number;
+  discount: number;
+  total: number;
+  couponApplied: number;
+  couponSkipped: number;
+}
+
+/** Places a multi-store checkout; each store becomes its own order with its own fee, rider and PIN. */
+export async function createLiveOrdersBatch(body: Json): Promise<LiveResult<{ orders: Order[]; batch: LiveOrderBatch }>> {
+  const r = await request<Json>("POST", "/v1/orders/multi", body);
+  if (!r.ok) return { ...r, data: undefined };
+  const raw = Array.isArray(r.data?.orders) ? (r.data!.orders as LiveOrder[]) : [];
+  const orders = raw.map(liveOrderToLocal).filter((o) => o.id);
+  if (!orders.length) return { ok: false, error: "order_failed" };
+  const batchRaw = (r.data?.batch ?? {}) as Partial<LiveOrderBatch>;
+  const batch: LiveOrderBatch = {
+    id: String(batchRaw.id ?? ""),
+    count: Number(batchRaw.count) || orders.length,
+    subtotal: Number(batchRaw.subtotal) || orders.reduce((s, o) => s + o.subtotal, 0),
+    deliveryFee: Number(batchRaw.deliveryFee) || orders.reduce((s, o) => s + o.deliveryFee, 0),
+    discount: Number(batchRaw.discount) || orders.reduce((s, o) => s + o.discount, 0),
+    total: Number(batchRaw.total) || orders.reduce((s, o) => s + o.total, 0),
+    couponApplied: Number(batchRaw.couponApplied) || 0,
+    couponSkipped: Number(batchRaw.couponSkipped) || 0,
+  };
+  return { ok: true, data: { orders, batch }, status: r.status };
 }
 
 export async function getLiveOrder(id: string): Promise<LiveResult<Order>> {

@@ -353,3 +353,136 @@ test("nearby-first dispatch applies to delivery orders too, with 45 s fallback",
   assert.equal(fr.requests[0].nearby, false);
   assert.ok(fr.requests[0].pickupDistanceM > 3000);
 });
+
+test("multi-store checkout creates one order per store with own fee, PIN, rider and coupon per eligible store", async () => {
+  const env = await makeEnv();
+  const res = await j(env, "POST", "/v1/orders/multi", {
+    stores: [
+      { storeId: "meera-kitchen", items: [{ productId: "mk-1", variant: 0, qty: 2 }] },
+      { storeId: "fresh-bazar", items: [{ productId: "fb-2", variant: 0, qty: 1 }] },
+      { storeId: "meera-sweets", items: [{ productId: "ms-1", variant: 0, qty: 1 }], couponCode: "FLAT50" }
+    ],
+    delivery: { name: "Home", label: "House 12, Road 5, Dhanmondi", lat: 23.7461, lng: 90.3742 },
+    customer: { name: "Rahim Uddin", phone: "01812345678" },
+    note: "Call before arrival",
+    couponCode: "MEERA20",
+    notifyKey: "device_notify_key_123456"
+  });
+  assert.equal(res.ok, true, JSON.stringify(res));
+  assert.equal(res.orders.length, 3);
+  assert.equal(res.batch.count, 3);
+  assert.match(res.batch.id, /^OB-[A-F0-9]{8}$/);
+  assert.equal(res.batch.subtotal, 640 + 185 + 420);
+  assert.equal(res.batch.deliveryFee, 40 + 30 + 35);
+  assert.equal(res.batch.discount, 120 + 0 + 50);
+  assert.equal(res.batch.total, 560 + 215 + 405);
+  assert.equal(res.batch.couponApplied, 2);
+  assert.equal(res.batch.couponSkipped, 1);
+
+  const [kitchen, bazar, sweets] = res.orders;
+  assert.equal(kitchen.store.id, "meera-kitchen");
+  assert.equal(kitchen.subtotal, 640);
+  assert.equal(kitchen.deliveryFee, 40);
+  assert.equal(kitchen.discount, 120);
+  assert.equal(kitchen.couponCode, "MEERA20");
+  assert.equal(kitchen.total, 560);
+  assert.equal(bazar.store.id, "fresh-bazar");
+  assert.equal(bazar.subtotal, 185);
+  assert.equal(bazar.deliveryFee, 30);
+  assert.equal(bazar.discount, 0);
+  assert.equal(bazar.couponCode, "");
+  assert.equal(bazar.couponSkipped, "coupon_min_order");
+  assert.equal(bazar.total, 215);
+  assert.equal(sweets.store.id, "meera-sweets");
+  assert.equal(sweets.subtotal, 420);
+  assert.equal(sweets.deliveryFee, 35);
+  assert.equal(sweets.discount, 50);
+  assert.equal(sweets.couponCode, "FLAT50");
+  assert.equal(sweets.total, 405);
+
+  const ids = res.orders.map((o) => o.id);
+  const otps = res.orders.map((o) => o.deliveryOtp);
+  assert.equal(new Set(ids).size, 3);
+  assert.equal(new Set(otps).size, 3);
+  for (const o of res.orders) {
+    assert.equal(o.batchId, res.batch.id);
+    assert.equal(o.status, "searching");
+    assert.equal(o.payment, "cash");
+    assert.match(o.deliveryOtp, /^\d{4}$/);
+    assert.equal(o.customer.phone, "+8801812345678");
+    assert.equal(o.drop.label, "House 12, Road 5, Dhanmondi");
+    assert.equal(o.note, "Call before arrival");
+    assert.equal(o.rider, null);
+  }
+  assert.equal(kitchen.pickup.name, "Meera Kitchen");
+  assert.equal(bazar.pickup.name, "Fresh Bazar");
+
+  const list = await j(env, "POST", "/v1/orders/list", { ids: [ids[0], ids[1], ids[2]] });
+  assert.equal(list.orders.length, 3);
+
+  // Each store order is dispatched separately to online riders; accepting one
+  // keeps the other store orders open for the next rider (or after delivery).
+  const rider = await approvedRider(env);
+  await j(env, "POST", "/v1/rider/status", { online: true }, { token: rider.token });
+  await j(env, "POST", "/v1/rider/location", { lat: 23.7461, lng: 90.3742 }, { token: rider.token });
+  const reqs = await j(env, "GET", "/v1/rider/requests", null, { token: rider.token });
+  assert.equal(reqs.requests.length, 3);
+  assert.deepEqual(new Set(reqs.requests.map((o) => o.batchId)), new Set([res.batch.id]));
+  const accepted = await j(env, "POST", "/v1/rider/orders/" + ids[0] + "/accept", {}, { token: rider.token });
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.booking.batchId, res.batch.id);
+  const other = await j(env, "GET", "/v1/orders/" + ids[1]);
+  assert.equal(other.order.status, "searching");
+  assert.equal(other.order.rider, null);
+});
+
+test("multi-store checkout validates every store before creating any order", async () => {
+  const env = await makeEnv();
+  let r = await j(env, "POST", "/v1/orders/multi", { stores: [] });
+  assert.equal(r.error, "invalid_stores");
+  r = await j(env, "POST", "/v1/orders/multi", {
+    stores: Array.from({ length: 6 }, () => ({ storeId: "meera-kitchen", items: [{ productId: "mk-1", qty: 1 }] }))
+  });
+  assert.equal(r.error, "invalid_stores");
+  r = await j(env, "POST", "/v1/orders/multi", {
+    stores: [
+      { storeId: "meera-kitchen", items: [{ productId: "mk-1", qty: 1 }] },
+      { storeId: "meera-kitchen", items: [{ productId: "mk-1", qty: 1 }] }
+    ],
+    delivery: orderBody().delivery, customer: orderBody().customer
+  });
+  assert.equal(r.error, "duplicate_store");
+
+  // An invalid item in the second store rejects the whole checkout.
+  r = await j(env, "POST", "/v1/orders/multi", {
+    stores: [
+      { storeId: "meera-kitchen", items: [{ productId: "mk-1", qty: 1 }] },
+      { storeId: "fresh-bazar", items: [{ productId: "mk-1", qty: 1 }] }
+    ],
+    delivery: orderBody().delivery, customer: orderBody().customer
+  });
+  assert.equal(r.error, "invalid_item");
+  assert.equal(r.index, 1);
+  const persisted = await env.KV.list({ prefix: "order:" });
+  assert.equal(persisted.keys.length, 0);
+
+  r = await j(env, "POST", "/v1/orders/multi", {
+    stores: [
+      { storeId: "meera-kitchen", items: [{ productId: "mk-1", qty: 1 }] },
+      { storeId: "fresh-bazar", items: [{ productId: "fb-2", qty: 1 }] }
+    ],
+    delivery: orderBody().delivery, customer: orderBody().customer, couponCode: "NOPE"
+  });
+  assert.equal(r.error, "invalid_coupon");
+  r = await j(env, "POST", "/v1/orders/multi", {
+    stores: [{ storeId: "meera-kitchen", items: [{ productId: "mk-1", qty: 1 }] }],
+    delivery: { name: "X", lat: 51.5, lng: -0.12 }, customer: orderBody().customer
+  });
+  assert.equal(r.error, "outside_bd");
+  r = await j(env, "POST", "/v1/orders/multi", {
+    stores: [{ storeId: "meera-kitchen", items: [{ productId: "mk-1", qty: 1 }] }],
+    delivery: orderBody().delivery, customer: { name: "R", phone: "01812345678" }
+  });
+  assert.equal(r.error, "invalid_customer_name");
+  assert.equal((await env.KV.list({ prefix: "order:" })).keys.length, 0);
+});
