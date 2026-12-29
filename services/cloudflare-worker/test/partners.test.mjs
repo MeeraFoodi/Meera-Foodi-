@@ -350,9 +350,11 @@ test("catalogue and partner admin stay responsive when KV.list throws (daily quo
   const ov = await adminCall(env, "GET", "/v1/admin/ops/overview");
   assert.equal(ov.ok, true, JSON.stringify(ov));
   assert.equal(ov.products.total, 1);
+  assert.equal(ov.listLimited, true);
   const partners = await adminCall(env, "GET", "/v1/admin/ops/partners");
   assert.equal(partners.ok, true);
   assert.equal(partners.total, 1);
+  assert.equal(partners.listLimited, true);
 });
 
 test("CORS allows website/mobile origins for partner routes with PUT/DELETE", async () => {

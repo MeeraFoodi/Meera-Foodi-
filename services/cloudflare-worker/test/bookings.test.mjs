@@ -251,6 +251,144 @@ test("KV.list quota failure never breaks rider login, profile, dispatch or ledge
   assert.ok(Array.isArray(earn.entries));
 });
 
+test("legacy rider without email index or papps:all heals after phone OTP login while KV.list is blocked", async () => {
+  const env = await makeEnv();
+  const app = await applyRider(env);
+  const id = app.application.id;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + id + "/decision", { decision: "approve", note: "ok" });
+
+  // Legacy shape: phone index exists, email index / papps:all never written.
+  await env.KV.delete("pidx:email:rider:karim.rider@gmail.com");
+  await env.KV.delete("papps:all");
+  await env.KV.delete("papps:allfull");
+  env.KV.list = async () => { const e = new Error("KV list daily limit reached"); e.code = 10048; throw e; };
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const emailToken = await signToken(env, { kind: "google", email: "Karim.Rider@Gmail.com", iat: nowSec, exp: nowSec + 3600 });
+  const smsToken = await signToken(env, { kind: "sms", target: "+8801712345678", iat: nowSec, exp: nowSec + 3600 });
+
+  // Google cannot see the legacy record while both the index and KV.list are unavailable.
+  let res = await call(env, "POST", "/v1/rider/login", { loginToken: emailToken });
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).error, "not_applied");
+
+  // Phone OTP finds it through the phone index and repairs email + papps:all.
+  let r = await j(env, "POST", "/v1/rider/login", { loginToken: smsToken });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.rider.id, id);
+  assert.equal(await env.KV.get("pidx:email:rider:karim.rider@gmail.com"), id);
+  assert.deepEqual(JSON.parse(await env.KV.get("papps:all")), [id]);
+
+  // Google login now works even though KV.list is still blocked.
+  r = await j(env, "POST", "/v1/rider/login", { loginToken: emailToken });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.rider.id, id);
+
+  // Admin responses flag the incomplete index honestly until a list scan succeeds.
+  let ov = await adminCall(env, "GET", "/v1/admin/ops/overview");
+  assert.equal(ov.listLimited, true);
+  let partners = await adminCall(env, "GET", "/v1/admin/ops/partners");
+  assert.equal(partners.listLimited, true);
+  assert.equal(partners.total, 1);
+
+  // Once KV.list works again (after the retry cooldown) the full scan merges the list and clears the flag.
+  delete env.KV.list;
+  await env.KV.delete("papps:allretry");
+  partners = await adminCall(env, "GET", "/v1/admin/ops/partners");
+  assert.equal(partners.listLimited, false);
+  assert.equal(partners.total, 1);
+  assert.equal(await env.KV.get("papps:allfull"), "1");
+});
+
+test("legacy rider present in papps:all but missing email/phone indexes heals on Google login", async () => {
+  const env = await makeEnv();
+  const app = await applyRider(env);
+  const id = app.application.id;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + id + "/decision", { decision: "approve", note: "ok" });
+  await env.KV.delete("pidx:email:rider:karim.rider@gmail.com");
+  await env.KV.delete("pidx:phone:rider:+8801712345678");
+  await env.KV.delete("papps:allfull");
+  env.KV.list = async () => { const e = new Error("KV list daily limit reached"); e.code = 10048; throw e; };
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const emailToken = await signToken(env, { kind: "email", target: "karim.rider@gmail.com", iat: nowSec, exp: nowSec + 3600 });
+  let r = await j(env, "POST", "/v1/rider/login", { loginToken: emailToken });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.rider.id, id);
+  assert.equal(await env.KV.get("pidx:email:rider:karim.rider@gmail.com"), id);
+  assert.equal(await env.KV.get("pidx:phone:rider:+8801712345678"), id);
+
+  // Restored phone index now also lets SMS OTP login through with list blocked.
+  const smsToken = await signToken(env, { kind: "sms", target: "+8801712345678", iat: nowSec, exp: nowSec + 3600 });
+  r = await j(env, "POST", "/v1/rider/login", { loginToken: smsToken });
+  assert.equal(r.ok, true, JSON.stringify(r));
+});
+
+test("admin detail, decision and list backfill legacy indexes; failed index writes never break login", async () => {
+  const env = await makeEnv();
+  const realList = env.KV.list;
+  const first = await applyRider(env);
+  const id1 = first.application.id;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + id1 + "/decision", { decision: "approve", note: "ok" });
+  await env.KV.delete("pidx:email:rider:karim.rider@gmail.com");
+  await env.KV.delete("pidx:phone:rider:+8801712345678");
+  await env.KV.delete("papps:all");
+  await env.KV.delete("papps:allfull");
+  env.KV.list = async () => { const e = new Error("KV list daily limit reached"); e.code = 10048; throw e; };
+
+  // Admin detail GET repairs the missing indexes.
+  let detail = await adminCall(env, "GET", "/v1/admin/ops/partners/" + id1);
+  assert.equal(detail.ok, true);
+  assert.equal(await env.KV.get("pidx:email:rider:karim.rider@gmail.com"), id1);
+  assert.equal(await env.KV.get("pidx:phone:rider:+8801712345678"), id1);
+  assert.deepEqual(JSON.parse(await env.KV.get("papps:all")), [id1]);
+
+  // Admin decision POST repairs missing indexes for a second legacy application.
+  const second = await applyRider(env, { phone: "01788888888", nidNumber: "1990123456791", vehicleReg: "Dhaka Metro-HA-99-0000", email: "second.rider@gmail.com" });
+  const id2 = second.application.id;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + id2 + "/decision", { decision: "approve", note: "ok" });
+  await env.KV.delete("pidx:email:rider:second.rider@gmail.com");
+  await env.KV.delete("pidx:phone:rider:+8801788888888");
+  let dec = await adminCall(env, "POST", "/v1/admin/ops/partners/" + id2 + "/decision", { decision: "needs_info", note: "recheck" });
+  assert.equal(dec.ok, true);
+  assert.equal(await env.KV.get("pidx:email:rider:second.rider@gmail.com"), id2);
+  assert.equal(await env.KV.get("pidx:phone:rider:+8801788888888"), id2);
+  // Found via the healed index (403 needs_info, not 404 not_applied) with list blocked.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const secondToken = await signToken(env, { kind: "google", email: "second.rider@gmail.com", iat: nowSec, exp: nowSec + 3600 });
+  let res = await call(env, "POST", "/v1/rider/login", { loginToken: secondToken });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error, "application_needs_info");
+
+  // A successful full list scan repairs indexes for legacy apps in papps:all.
+  await env.KV.delete("pidx:email:rider:karim.rider@gmail.com");
+  await env.KV.delete("pidx:phone:rider:+8801712345678");
+  await env.KV.delete("papps:allfull");
+  env.KV.list = realList;
+  const partners = await adminCall(env, "GET", "/v1/admin/ops/partners");
+  assert.equal(partners.ok, true);
+  assert.equal(partners.listLimited, false);
+  assert.equal(partners.total, 2);
+  assert.equal(await env.KV.get("pidx:email:rider:karim.rider@gmail.com"), id1);
+  assert.equal(await env.KV.get("pidx:phone:rider:+8801712345678"), id1);
+
+  // Index write failures (e.g. KV write quota) must never fail a valid login.
+  const third = await applyRider(env, { phone: "01777777777", nidNumber: "1990123456792", vehicleReg: "Dhaka Metro-HA-11-1111", email: "third.rider@gmail.com" });
+  const id3 = third.application.id;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + id3 + "/decision", { decision: "approve", note: "ok" });
+  await env.KV.delete("pidx:email:rider:third.rider@gmail.com");
+  await env.KV.delete("papps:allfull");
+  const realPut = env.KV.put;
+  env.KV.put = async (k, v, opts) => {
+    if (String(k).startsWith("pidx:") || k === "papps:all") { const e = new Error("KV write quota reached"); e.code = 10048; throw e; }
+    return realPut(k, v, opts);
+  };
+  const sms3 = await signToken(env, { kind: "sms", target: "+8801777777777", iat: nowSec, exp: nowSec + 3600 });
+  const login3 = await j(env, "POST", "/v1/rider/login", { loginToken: sms3 });
+  assert.equal(login3.ok, true, JSON.stringify(login3));
+  assert.equal(login3.rider.id, id3);
+});
+
 test("full live flow: request -> accept -> arrive -> OTP start -> complete -> ledger + rating", async () => {
   const env = await makeEnv();
   const app = await applyRider(env);

@@ -29,7 +29,7 @@
  *  - Cloudflare KV free tier allows ~1,000 writes/day; fine for onboarding + catalogue pilot, not high-volume orders.
  */
 
-import { adminBookings, ledgerEntries, kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe } from "./bookings.mjs";
+import { adminBookings, ledgerEntries, kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe, ensurePartnerIndexes } from "./bookings.mjs";
 import { adminOrders } from "./orders.mjs";
 
 const enc = new TextEncoder();
@@ -721,17 +721,20 @@ export async function handlePartnerRoute(req, env, p, method, url) {
 }
 
 /* --------------------------------- admin --------------------------------- */
-async function listApplications(env) {
+async function listApplicationsState(env) {
   let ids = await kvIndexRead(env, "papps:all");
+  let didScan = false;
   if (ids === null || !(await env.KV.get("papps:allfull"))) {
     if (!(await env.KV.get("papps:allretry"))) {
       const keys = await kvListSafe(env, "papp:", 500);
       if (keys !== null) {
         const fromList = keys.map((k) => k.slice(5));
         ids = Array.from(new Set([...(ids || []), ...fromList]));
+        didScan = true;
         try {
           await env.KV.put("papps:all", JSON.stringify(ids));
           await env.KV.put("papps:allfull", "1");
+          await env.KV.delete("papps:allretry");
         } catch (e) {}
       } else {
         try { await env.KV.put("papps:allretry", "1", { expirationTtl: 600 }); } catch (e) {}
@@ -743,11 +746,21 @@ async function listApplications(env) {
     const a = await kvGetJson(env, "papp:" + id);
     if (a) apps.push(a);
   }
+  if (didScan) {
+    // One-time repair of legacy email/phone indexes after a successful full list.
+    for (const a of apps) await ensurePartnerIndexes(env, a);
+  }
   apps.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
-  return apps;
+  // `limited` = the index is not known to be complete (a list scan has not
+  // succeeded yet), so legacy records may still be missing from this response.
+  const full = await env.KV.get("papps:allfull");
+  return { apps, limited: !full };
+}
+async function listApplications(env) {
+  return (await listApplicationsState(env)).apps;
 }
 async function adminOverview(env) {
-  const apps = await listApplications(env);
+  const { apps, limited } = await listApplicationsState(env);
   const now = Date.now();
   const partners = { total: apps.length, rider: 0, merchant: 0, pending_review: 0, needs_info: 0, approved: 0, rejected: 0, overdue: 0 };
   for (const a of apps) {
@@ -762,7 +775,7 @@ async function adminOverview(env) {
     if (pr && pr.status in products) products[pr.status]++;
   }
   const fees = await getFees(env);
-  return jres({ ok: true, partners, products, feesUpdatedAt: fees.updatedAt || 0, reviewSlaHours: 24, time: now });
+  return jres({ ok: true, partners, products, feesUpdatedAt: fees.updatedAt || 0, reviewSlaHours: 24, time: now, listLimited: limited });
 }
 
 export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
@@ -793,19 +806,20 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
   if (method === "GET" && p === "/v1/admin/ops/partners") {
     const type = url.searchParams.get("type") || "";
     const status = url.searchParams.get("status") || "";
-    const apps = await listApplications(env);
+    const { apps, limited } = await listApplicationsState(env);
     const origin = new URL(req.url).origin;
     const list = apps.filter(a => (!type || a.type === type) && (!status || a.status === status)).map(a => {
       const v = publicApplication(a);
       return Object.assign(v, { faceCheck: "manual_review", history: a.history || [], ageMs: Date.now() - (a.submittedAt || 0) });
     });
-    return jres({ ok: true, applications: list, total: list.length });
+    return jres({ ok: true, applications: list, total: list.length, listLimited: limited });
   }
 
   const one = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})$/.exec(p);
   if (one && method === "GET") {
     const app = await kvGetJson(env, "papp:" + one[1]);
     if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    await ensurePartnerIndexes(env, app);
     const ledger = await ledgerEntries(env, app.id);
     const origin = new URL(req.url).origin;
     const products = app.type === "merchant" ? (await merchantProducts(env, app.id)).map(x => productView(x, origin)) : [];
@@ -835,6 +849,7 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
     app.updatedAt = now;
     app.history = (app.history || []).concat([{ at: now, action: "admin_" + (decision === "approve" ? "approved" : decision === "reject" ? "rejected" : "needs_info"), by, note }]).slice(-30);
     await kvPutJson(env, "papp:" + app.id, app);
+    await ensurePartnerIndexes(env, app);
     await log("partner." + (decision === "needs_info" ? "needs_info" : decision === "reject" ? "rejected" : "approved"), { id: app.id, type: app.type, note });
     return jres({ ok: true, application: publicApplication(app) });
   }
@@ -842,6 +857,7 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
   if (led && (method === "GET" || method === "POST")) {
     const app = await kvGetJson(env, "papp:" + led[1]);
     if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    await ensurePartnerIndexes(env, app);
     if (method === "GET") {
       const ledger = await ledgerEntries(env, app.id);
       return jres({ ok: true, partnerId: app.id, balance: ledger.balance, entries: ledger.entries });

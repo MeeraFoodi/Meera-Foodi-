@@ -672,15 +672,15 @@
   /* ------------------------- partner & catalogue ops ---------------------- */
   var OPS = {
     tab: "overview", loading: "",
-    overview: null, ovErr: "",
-    list: null, listErr: "", type: "", status: "",
+    overview: null, ovErr: "", ovLimited: false,
+    list: null, listErr: "", listLimited: false, type: "", status: "",
     detail: null, detailErr: "", detailId: "",
     products: null, prodErr: "", prodStatus: "pending",
     fees: null, feesErr: "", notice: "", error: ""
   };
   function resetOps() {
-    OPS.tab = "overview"; OPS.loading = ""; OPS.overview = null; OPS.ovErr = "";
-    OPS.list = null; OPS.listErr = ""; OPS.type = ""; OPS.status = "";
+    OPS.tab = "overview"; OPS.loading = ""; OPS.overview = null; OPS.ovErr = ""; OPS.ovLimited = false;
+    OPS.list = null; OPS.listErr = ""; OPS.listLimited = false; OPS.type = ""; OPS.status = "";
     OPS.detail = null; OPS.detailErr = ""; OPS.detailId = "";
     OPS.products = null; OPS.prodErr = ""; OPS.prodStatus = "pending";
     OPS.fees = null; OPS.feesErr = ""; OPS.notice = ""; OPS.error = "";
@@ -743,7 +743,7 @@
     OPS.loading = "overview"; OPS.ovErr = "";
     var r = await opsApi("/v1/admin/ops/overview");
     OPS.loading = "";
-    if (r.ok) { OPS.overview = r; OPS.ovErr = ""; } else OPS.ovErr = r.error || "server_error";
+    if (r.ok) { OPS.overview = r; OPS.ovErr = ""; OPS.ovLimited = !!r.listLimited; } else OPS.ovErr = r.error || "server_error";
     render();
   }
   async function loadOpsPartners() {
@@ -752,7 +752,7 @@
     var qs = "?type=" + encodeURIComponent(OPS.type) + "&status=" + encodeURIComponent(OPS.status);
     var r = await opsApi("/v1/admin/ops/partners" + qs);
     OPS.loading = "";
-    if (r.ok) { OPS.list = r.applications || []; OPS.listErr = ""; } else OPS.listErr = r.error || "server_error";
+    if (r.ok) { OPS.list = r.applications || []; OPS.listErr = ""; OPS.listLimited = !!r.listLimited; } else OPS.listErr = r.error || "server_error";
     render();
   }
   async function loadOpsPartner(id) {
@@ -799,7 +799,7 @@
     OPS.notice = ""; OPS.error = "";
     if (OPS.tab === "overview") { OPS.overview = null; OPS.ovErr = ""; }
     else if (OPS.tab === "partners") {
-      OPS.list = null; OPS.listErr = "";
+      OPS.list = null; OPS.listErr = ""; OPS.listLimited = false;
       if (OPS.detailId) { OPS.detail = null; OPS.detailErr = ""; }
     } else if (OPS.tab === "products") { OPS.products = null; OPS.prodErr = ""; }
     else if (OPS.tab === "fees") { OPS.fees = null; OPS.feesErr = ""; }
@@ -810,6 +810,7 @@
     var box = h("div", { class: "ops-panel" });
     OPS.loading === "overview" && !OPS.overview ? box.appendChild(spinner(L("সারসংক্ষেপ আনা হচ্ছে…", "Loading overview…"))) : null;
     addAlert(box, "error", OPS.ovErr ? errText(OPS.ovErr) : "");
+    if (OPS.ovLimited) addAlert(box, "warn", L("সারসংক্ষেপ অসম্পূর্ণ হতে পারে: কিছু পুরোনো আবেদন/পণ্য এখনো তালিকায় যোগ হয়নি (সার্ভারের দৈনিক তালিকা সীমা)। কিছুক্ষণ পর রিফ্রেশ করুন।", "Counts may be incomplete: some older applications/products are not in the index yet (daily server list quota). Refresh again later."));
     if (OPS.overview) {
       var p = OPS.overview.partners || {}, pr = OPS.overview.products || {};
       var grid = h("div", { class: "grid-2" });
@@ -837,14 +838,14 @@
     if (OPS.detailId) return opsPartnerDetail(box);
     var bar = h("div", { class: "ops-filters" },
       h("label", { class: "field" }, h("span", { text: L("ধরন", "Type") }),
-        h("select", { class: "input", onchange: function (e) { OPS.type = e.target.value; OPS.list = null; OPS.listErr = ""; render(); } },
+        h("select", { class: "input", onchange: function (e) { OPS.type = e.target.value; OPS.list = null; OPS.listErr = ""; OPS.listLimited = false; render(); } },
           h("option", { value: "", text: L("সব", "All") }),
           h("option", { value: "rider", text: L("রাইডার", "Rider") }),
           h("option", { value: "merchant", text: L("দোকানদার", "Merchant") })
         )
       ),
       h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }),
-        h("select", { class: "input", onchange: function (e) { OPS.status = e.target.value; OPS.list = null; OPS.listErr = ""; render(); } },
+        h("select", { class: "input", onchange: function (e) { OPS.status = e.target.value; OPS.list = null; OPS.listErr = ""; OPS.listLimited = false; render(); } },
           h("option", { value: "", text: L("সব", "All") }),
           h("option", { value: "pending_review", text: L("পর্যালোচনার অপেক্ষায়", "Pending review") }),
           h("option", { value: "needs_info", text: L("তথ্য বাকি", "Needs info") }),
@@ -852,7 +853,7 @@
           h("option", { value: "rejected", text: L("প্রত্যাখ্যাত", "Rejected") })
         )
       ),
-      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.list = null; OPS.listErr = ""; render(); } }, L("রিফ্রেশ", "Refresh"))
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.list = null; OPS.listErr = ""; OPS.listLimited = false; render(); } }, L("রিফ্রেশ", "Refresh"))
     );
     // keep select values in sync (h() ignores `selected` on option; set after creation)
     var sels = bar.querySelectorAll("select");
@@ -860,6 +861,7 @@
     if (sels[1]) sels[1].value = OPS.status;
     box.appendChild(bar);
     addAlert(box, "error", OPS.listErr ? errText(OPS.listErr) : "");
+    if (OPS.listLimited) addAlert(box, "warn", L("তালিকায় কিছু পুরোনো আবেদন দেখা যাচ্ছে না (সার্ভারের দৈনিক তালিকা সীমা)। রাইডার ফোন OTP দিয়ে লগইন করলে বা কিছুক্ষণ পর রিফ্রেশ করলে আবেদন ফিরে আসবে।", "Some older applications are missing from this list (daily server list quota). They return after the rider logs in with phone OTP or after a later refresh."));
     if (OPS.loading === "partners" || OPS.list === null) { if (!OPS.listErr) box.appendChild(spinner(L("আবেদন তালিকা আনা হচ্ছে…", "Loading applications…"))); return box; }
     if (!OPS.list.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো আবেদন নেই।", "No applications match this filter.") })); return box; }
     var list = h("div", { class: "ops-list" });

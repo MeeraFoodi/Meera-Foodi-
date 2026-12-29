@@ -193,6 +193,30 @@ export async function kvIndexRemove(env, key, id) {
   if (next.length) await env.KV.put(key, JSON.stringify(next));
   else await env.KV.delete(key);
 }
+
+/** Best-effort repair of a partner application's lookup/list indexes.
+ * Legacy applications (submitted before the email index or `papps:all` existed)
+ * are otherwise invisible to Google/email login while KV.list is quota-limited.
+ * Missing keys are filled in; existing keys are never overwritten. Never throws:
+ * index maintenance must not break login or admin actions. */
+export async function ensurePartnerIndexes(env, app) {
+  if (!app || !app.id || !app.type || !env || !env.KV) return;
+  const d = app.data || {};
+  try {
+    if (d.phone) {
+      const key = "pidx:phone:" + app.type + ":" + d.phone;
+      if (!(await env.KV.get(key))) await env.KV.put(key, app.id);
+    }
+  } catch (e) {}
+  try {
+    const email = String(d.email || "").trim().toLowerCase();
+    if (email) {
+      const key = "pidx:email:" + app.type + ":" + email;
+      if (!(await env.KV.get(key))) await env.KV.put(key, app.id);
+    }
+  } catch (e) {}
+  try { await kvIndexAdd(env, "papps:all", app.id); } catch (e) {}
+}
 export async function kvGetJson(env, key) {
   const raw = await env.KV.get(key);
   if (!raw) return null;
@@ -494,6 +518,10 @@ async function riderLogin(env, req) {
   if (found.error) return jres({ ok: false, error: found.error }, 401);
   const app = found.app;
   if (!app) return jres({ ok: false, error: "not_applied", applyUrl: "https://meerafoodi.xyz/rider" }, 404);
+  // Heal legacy/missing lookup indexes (email, phone, papps:all) on every
+  // successful login, whichever identifier found the application. For example
+  // one phone-OTP login makes the same rider visible to Google/email login.
+  await ensurePartnerIndexes(env, app);
   if (app.status !== "approved") {
     const code = app.status === "pending_review" ? "application_pending"
       : app.status === "needs_info" ? "application_needs_info"

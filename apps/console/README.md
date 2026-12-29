@@ -41,6 +41,7 @@ After login the console has an **Operations** workspace backed by `/v1/admin/ops
 
 - **Overview:** partner counts by type/status, pending products, ledger totals, recent audit.
 - **Partners:** filter by type/status, open a partner to see the application data, photo thumbnails, history, products and ledger; record a decision (`approve` / `reject` / `needs_info` with note); add ledger entries (`earning`, `payout`, `commission`, `fee`, `adjustment`). Approved riders/merchants see the result and their balance in the partner portal (mobile + website).
+- When `/v1/admin/ops/overview` or `/v1/admin/ops/partners` returns `listLimited:true` (Cloudflare free-tier daily KV list quota exhausted, so legacy records may not be indexed yet), the Overview and Applications tabs show a warning alert instead of silently showing incomplete counts; opening a partner or a rider phone-OTP login repairs that partner's lookup indexes.
 - **Products:** moderation queue of merchant products (approve / reject with reason); only approved products appear in the public `/catalogue`.
 - **Fees:** edit and save the transparent rider/merchant commission and payout schedule (`fees:v1`), used by both portals immediately.
 - **Audit:** recent admin actions.
@@ -49,7 +50,7 @@ All of these routes enforce `super_admin` server-side and are locked to `ADMIN_O
 
 ## Honest limits
 
-- Customer accounts, orders, wallets and rides still live in the customer app/website local storage; Cloudflare KV now stores partner applications, media, products, fees and ledger entries, but there is no payment gateway, payout automation, catalogue checkout, or server-side ride/order dispatch database. Ledger entries are recorded manually by admin.
+- Cloudflare KV stores partner applications, media, products, fees, ledger entries, ride/parcel bookings and catalogue orders (customer order/booking history is kept on the device as capability IDs), but there is no payment gateway, payout automation, wallet or push notification service. Ledger entries are recorded manually by admin. The website store checkout is not wired to the Worker order API (the Flutter customer app places live catalogue orders).
 - Face verification is manual: the partner submits a selfie and a ready time, and the admin reviews it (no automatic face-match provider).
 - Cloudflare KV free tier allows ≈ 1,000 writes/day across the Worker; partner uploads are capped at 80/IP/day and 450 KB per photo.
 - The console requires a real browser with WebAuthn support (Chrome/Safari on a phone or computer with a
