@@ -3,9 +3,15 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Android 13+ notification permission (FCM push). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- Live GPS while the rider is online or on a trip (foreground only). -->
+    <!-- Live GPS while the rider is online or on an active trip. A foreground
+         service keeps location updates running when the app is backgrounded or
+         the screen is locked, with a persistent low-priority notification. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- In-app APK update: lets Android show the system install/update prompt. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application

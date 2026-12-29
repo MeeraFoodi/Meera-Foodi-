@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,6 +11,7 @@ import 'package:meera_rider/core/app_release.dart';
 import 'package:meera_rider/core/models.dart';
 import 'package:meera_rider/core/navigation.dart';
 import 'package:meera_rider/core/offer_alert.dart';
+import 'package:meera_rider/core/permissions.dart';
 import 'package:meera_rider/core/state.dart';
 import 'package:meera_rider/core/strings.dart';
 import 'package:meera_rider/core/theme.dart';
@@ -530,8 +532,8 @@ void main() {
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
     expect(release.version, '1.4.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.4.0');
-    expect(mfIsNewerVersion('1.4.1', kAppVersion), isTrue);
+    expect(kAppVersion, '1.5.0');
+    expect(mfIsNewerVersion('1.5.1', kAppVersion), isTrue);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
@@ -1029,6 +1031,62 @@ void main() {
     final progress = routeProgressMeters(geometry, 23.77, 90.39);
     expect(progress, isNotNull);
     expect(progress!, greaterThan(1000));
+  });
+
+  test('permission bridge reads native status and routes permission actions', () async {
+    const channel = MethodChannel('xyz.meerafoodi.rider/permissions');
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      switch (call.method) {
+        case 'status':
+          return {'fineLocation': true, 'coarseLocation': false, 'backgroundLocation': false, 'notifications': true};
+        case 'requestBackgroundLocation':
+          return 'settings';
+        case 'requestNotifications':
+          return false;
+        case 'openAppSettings':
+        case 'openNotificationSettings':
+        case 'openLocationSettings':
+          return true;
+      }
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+
+    final st = await RiderPermissions.status();
+    expect(st.foregroundLocation, isTrue);
+    expect(st.backgroundLocation, isFalse);
+    expect(st.notifications, isTrue);
+    expect(await RiderPermissions.requestBackgroundLocation(), 'settings');
+    expect(await RiderPermissions.requestNotifications(), isFalse);
+    expect(await RiderPermissions.openAppSettings(), isTrue);
+    expect(await RiderPermissions.openNotificationSettings(), isTrue);
+    expect(await RiderPermissions.openLocationSettings(), isTrue);
+    expect(calls, [
+      'status',
+      'requestBackgroundLocation',
+      'requestNotifications',
+      'openAppSettings',
+      'openNotificationSettings',
+      'openLocationSettings',
+    ]);
+
+    // Missing fields fall back to granted so tests/desktop never fake a prompt.
+    final fallback = RiderPermissionStatus.fromMap(const <Object?, Object?>{});
+    expect(fallback, RiderPermissionStatus.allGranted);
+    final parsed = RiderPermissionStatus.fromMap(const {'backgroundLocation': false});
+    expect(parsed.foregroundLocation, isTrue);
+    expect(parsed.backgroundLocation, isFalse);
+  });
+
+  test('rider state tracks the one-time background location prompt', () async {
+    final state = await _state(_fakeClient());
+    expect(state.bgLocPromptSeen, isFalse);
+    await state.markBgLocPromptSeen();
+    expect(state.bgLocPromptSeen, isTrue);
+    expect(state.tracker.backgroundGranted, isTrue);
+    state.tracker.stop();
   });
 
   test('external navigation targets prefer Google Maps turn-by-turn then web and geo', () {

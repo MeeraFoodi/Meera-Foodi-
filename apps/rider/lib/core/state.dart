@@ -8,6 +8,7 @@ import 'api.dart';
 import 'app_release.dart';
 import 'location_tracker.dart';
 import 'models.dart';
+import 'permissions.dart';
 import 'push.dart';
 import 'strings.dart';
 import 'updater.dart';
@@ -22,6 +23,8 @@ class RiderState extends ChangeNotifier {
       if (!_disposed) notifyListeners();
     };
     tracker.tokenProvider = () => _token;
+    tracker.notificationTitle = () => t('bgLocationNotifTitle');
+    tracker.notificationText = () => t('bgLocationNotifText');
   }
 
   final SharedPreferences _prefs;
@@ -50,6 +53,7 @@ class RiderState extends ChangeNotifier {
   static const _kBlockCode = 'mr.blockCode';
   static const _kApplication = 'mr.application';
   static const _kPortalUrl = 'mr.portalUrl';
+  static const _kBgLocAsked = 'mr.bgLocAsked';
 
   // ----------------------------- preferences -----------------------------
   String get langCode => _prefs.getString(_kLang) ?? MfStrings.bnCode;
@@ -343,6 +347,33 @@ class RiderState extends ChangeNotifier {
     }
   }
 
+  /// Whether the one-time background-location explanation dialog was shown.
+  bool get bgLocPromptSeen => _prefs.getBool(_kBgLocAsked) ?? false;
+
+  Future<void> markBgLocPromptSeen() => _prefs.setBool(_kBgLocAsked, true);
+
+  /// Current Android runtime permission state (foreground location, background
+  /// location, notifications). Safe no-op on hosts without the native channel.
+  Future<RiderPermissionStatus> permissionStatus() => RiderPermissions.status();
+
+  /// Re-reads background location permission state without prompting.
+  Future<bool> refreshBackgroundPermission() async {
+    await tracker.refreshBackgroundPermission();
+    _notify();
+    return tracker.backgroundGranted;
+  }
+
+  /// Asks Android for "Allow all the time" location (Android 10 dialog,
+  /// Android 11+ opens the app settings page — the UI re-checks on resume).
+  Future<String> requestBackgroundLocation() async {
+    final result = await tracker.requestBackgroundPermission();
+    _notify();
+    return result;
+  }
+
+  /// Re-checks permissions/GPS after returning from Android settings.
+  Future<void> recheckLocationPermissions() => tracker.recheckOnResume();
+
   /// Turns the rider online / offline. Going online needs a GPS fix and the
   /// location permission; throws [RiderApiException] when the server call fails.
   Future<void> setOnline(bool value) async {
@@ -411,10 +442,14 @@ class RiderState extends ChangeNotifier {
         );
       }
       _notify();
-      // Keep GPS alive while on an active trip even if the rider toggled off.
-      if (snap.booking != null && snap.booking!.isActive && !tracker.running) {
+      // Keep GPS (foreground service) alive while online or on an active trip,
+      // including after an app restart or a dropped stream; stop when offline
+      // with no active trip.
+      final hasActive = snap.booking != null && snap.booking!.isActive;
+      final shouldTrack = hasActive || _online || snap.online;
+      if (shouldTrack && !tracker.running) {
         unawaited(tracker.start());
-      } else if (snap.booking == null && !_online && tracker.running) {
+      } else if (snap.booking == null && !shouldTrack && tracker.running) {
         tracker.stop();
       }
       if (hadActive != _active?.id && _active == null) unawaited(refreshMe(silent: true));

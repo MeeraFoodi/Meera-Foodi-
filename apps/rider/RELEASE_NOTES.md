@@ -1,3 +1,29 @@
+## Meera Foodi Rider — Android APK (v1.5.0)
+
+The separate Android app for **approved Meera Foodi riders**. v1.5.0 keeps your live location updating for customers in the background while you are online or on a trip, with a clear persistent notification and battery-aware settings.
+
+### New in v1.5.0
+- **Background GPS while online or on a trip** — starting when you go online (or accept a trip), the Rider app runs a foreground location service with a quiet, persistent "Meera Foodi Rider — live location" notification and a partial wake lock. Customers keep seeing your live location when the app is in the background or the screen is locked; tracking stops as soon as you go offline with no active trip, finish the trip, log out or close the app.
+- **Sequential location permission flow** — the first time you go online the app asks for foreground location and then explains and opens the "Allow all the time" background-location step (Android 10 dialog, Android 11+ app settings). Declining does not block going online; the Home screen strip and **Profile → Permissions & location** show live permission status with one-tap actions and re-check automatically when you return from Android settings. Notification permission and location settings are available in the same sheet.
+- **Everything from v1.4.0 stays** — background push notifications for new ride, parcel and delivery order requests, Rider blue/violet/cream/navy design, one-tap external navigation, in-app turn-by-turn instructions, live route/ETA, food/grocery/shop delivery orders with the customer's 4-digit delivery PIN, original looping request ringtone + vibration, nearby-first dispatch and cash earning ledger.
+
+### Payment & limits (honest notes)
+- **Cash only** in this release. For orders, collect the full cash total shown (items + delivery fee) from the customer at handoff; your ledger records the delivery fee (+) and platform commission (−). In-app payout requests are not built yet.
+- **Battery & OEM notes** — the foreground notification is low priority (silent, no vibration). Some phone makers' aggressive battery savers may still stop background updates unless you allow the app to run without battery restrictions. Tracking never runs while you are offline with no active trip.
+- **Orders cannot be cancelled after pickup**; before pickup you can give the order up and it is re-queued to other online riders.
+- **External navigation** requires a map app that accepts Google Maps / `geo:` links on your phone; in-app turn instructions fall back to distance/ETA if steps are unavailable.
+- **Google sign-in** uses the Chrome Custom Tab flow (`meerafoodirider://oauth`), not a native Google picker.
+
+### Notes
+- App id `xyz.meerafoodi.rider`, version `1.5.0` (6). Minimum Android 7.0 (API 24).
+- Signed with the Meera Foodi release keystore (same certificate as the Meera Foodi customer app), so future Rider updates install in place.
+- Permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS`, `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_LOCATION` / `WAKE_LOCK`, `REQUEST_INSTALL_PACKAGES`.
+- Map tiles: © OpenStreetMap contributors. Routing: OpenRouteService / OSRM via the Meera Foodi Worker.
+- Website: [meerafoodi.xyz](https://meerafoodi.xyz) · Rider portal: [meerafoodi.xyz/rider](https://meerafoodi.xyz/rider) · API: [api.meerafoodi.xyz](https://api.meerafoodi.xyz)
+- Built on Flutter 3.50.4. `flutter analyze` clean; 24 automated tests pass.
+
+---
+
 ## Meera Foodi Rider — Android APK (v1.4.0)
 
 The separate Android app for **approved Meera Foodi riders**. v1.4.0 adds background push notifications for new ride, parcel and delivery order requests.

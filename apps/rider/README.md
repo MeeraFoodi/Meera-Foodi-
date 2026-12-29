@@ -1,4 +1,4 @@
-# Meera Foodi Rider (v1.4.0)
+# Meera Foodi Rider (v1.5.0)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
 live ride, parcel and food/grocery/shop delivery order requests from the
@@ -8,7 +8,7 @@ track earnings. Bangla by default, English toggle, light / dark / system theme,
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.4.0+5`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.5.0+6`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - **Rider-only palette** (`lib/core/theme.dart`): primary blue `#1D4ED8`,
   secondary violet `#6D28D9`, light cream background `#FEF6E5`, dark navy
   background `#0E1626` (injected into `meera_ui` via `MfThemeColors`; the
@@ -44,9 +44,25 @@ Meera Foodi logo, colours and header — original code and design.
    foreground polling, the request card and the looping ringtone/vibration are
    unchanged. If Firebase or permission is unavailable the app keeps working
    with foreground polling.
-4. **Home** (`screens/home_screen.dart`) — live OpenStreetMap map with cached
+4. **Background GPS (v1.5.0)** — while the rider is online or has an active
+   trip, `core/location_tracker.dart` streams location through the Android
+   foreground location service (geolocator `foregroundNotificationConfig`) with
+   a persistent, low-priority "Meera Foodi Rider — live location" notification
+   (`geolocator_channel_01`, no sound or vibration) and a partial wake lock, so
+   the Worker keeps receiving fixes when the app is backgrounded or the screen
+   is locked. Tracking stops as soon as the rider goes offline with no active
+   trip, finishes the trip, logs out or the app is closed. The first time the
+   rider goes online the app asks for foreground location, then explains and
+   opens the sequential "Allow all the time" background-location step (Android
+   10 dialog / Android 11+ app settings); denying it never blocks going online,
+   the Home strip and Profile → **Permissions & location** offer one-tap
+   retry/open-settings and re-check on resume. Foreground→background permission
+   state, notification status and location settings are handled through the
+   native `xyz.meerafoodi.rider/permissions` channel (`MainActivity.kt`,
+   `core/permissions.dart`).
+5. **Home** (`screens/home_screen.dart`) — live OpenStreetMap map with cached
    tiles, online / offline switch, GPS status strip with permission / settings
-   actions, incoming request card (service, fare, your earning, pickup, drop,
+   actions (plus a background-location notice when needed), incoming request card (service, fare, your earning, pickup, drop,
    note, distance, ETA, 2-minute acceptance countdown with progress bar,
    Accept / Decline), and the active trip panel:
    - accepted → **I've arrived at pickup** (or give up the trip with
@@ -94,15 +110,17 @@ Meera Foodi logo, colours and header — original code and design.
      ringtone stream with a repeating vibration while an offer counts down
      (`core/offer_alert.dart` → `MainActivity.kt` channel
      `xyz.meerafoodi.rider/ringtone`); stops on accept/decline/expiry/pause.
-5. **Trips** (`screens/trips_screen.dart`) — every trip this rider accepted,
+6. **Trips** (`screens/trips_screen.dart`) — every trip this rider accepted,
    newest first, with status, route, fare, earning and customer rating.
-6. **Earnings** (`screens/earnings_screen.dart`) — ledger balance, today's
+7. **Earnings** (`screens/earnings_screen.dart`) — ledger balance, today's
    earnings / trips, lifetime trips, earning (+) and commission (−) ledger
    entries, commission percentages and payout rules from `fees:v1`.
-7. **Profile** (`screens/profile_screen.dart`) — rider identity, rating / trips,
+8. **Profile** (`screens/profile_screen.dart`) — rider identity, rating / trips,
    vehicle and licence, payout account (masked), language, theme, in-app
-   update, rider portal link and logout (turns the rider offline first).
-8. **In-app updates** (`core/updater.dart`, `core/app_release.dart`,
+   update, **Permissions & location** sheet (live location / background
+   location / notification status with actions, location settings, app
+   settings), rider portal link and logout (turns the rider offline first).
+9. **In-app updates** (`core/updater.dart`, `core/app_release.dart`,
    `widgets/update_sheet.dart`) — checks `GET /v1/app/latest/rider` on launch
    and from Profile, downloads `MeeraFoodiRider-v<version>.apk` with progress,
    verifies SHA-256 and opens the Android installer through the native channel
@@ -141,7 +159,13 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
 - **Background push is best-effort and only while online.** FCM offers are sent
   to riders whose online state is fresh and who registered a token; declining
   notifications or lacking Play services falls back to foreground polling.
-  Location remains foreground-only (no background location service).
+- **Background GPS is an Android foreground service.** It runs while the rider
+  is online or on an active trip and stops when offline with no active trip,
+  after logout, or when the app is force-stopped. The persistent low-priority
+  notification stays visible while tracking. Aggressive OEM battery savers may
+  still need "no battery restrictions" for the app; if "Allow all the time"
+  location is denied, tracking runs while the app process is alive and the Home
+  strip / Profile sheet show how to enable it.
 - **Cash only.** Fares and delivery orders are collected in cash from the
   customer (for orders, the full items + delivery total shown on the card); the
   earnings ledger records the fare / delivery fee (+) and platform commission
@@ -149,10 +173,6 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
   show the rules instead.
 - **Orders after pickup cannot be cancelled** — complete the handoff with the
   customer's 4-digit delivery PIN; before pickup you can give the order up.
-- **Foreground GPS only.** Location streams while the app is open
-  (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`); no background location
-  service is requested. If Android pauses the app, updates resume on return
-  (the Worker treats location older than 45 s as stale).
 - **Pilot-scale dispatch.** Matching uses the Worker KV store; a request is
   offered to online riders of the matching vehicle type and first accept wins
   (KV has no compare-and-swap). Polling is every ~4 s while online and GPS is
@@ -166,14 +186,17 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
 cd apps/rider
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 22 tests: strings parity, models, API (incl. route steps + push token), state flow (ride/parcel + order delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn UI, layouts
+flutter test        # 24 tests: strings parity, models, API (incl. route steps + push token), state flow (ride/parcel + order delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn UI, layouts
 flutter run         # needs an attached Android device
 ```
 
 CI: `.github/workflows/rider-android.yml` builds, signs, tests and publishes
-`MeeraFoodiRider-v1.4.0.apk` on GitHub Release `rider-v1.4.0` (tag prefix
+`MeeraFoodiRider-v1.5.0.apk` on GitHub Release `rider-v1.5.0` (tag prefix
 `rider-v` keeps it separate from customer releases). The workflow writes
 `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` GitHub
-secret before the build; the file is git-ignored and never committed. Add
-`POST_NOTIFICATIONS` to the Android permissions (requested at runtime for
-background push).
+secret before the build; the file is git-ignored and never committed. Android permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS` (Android 13+
+runtime prompt for push), `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`
+(asked when going online), `ACCESS_BACKGROUND_LOCATION` (asked sequentially
+with the "Allow all the time" step), `FOREGROUND_SERVICE` /
+`FOREGROUND_SERVICE_LOCATION` / `WAKE_LOCK` (background GPS foreground
+service), `REQUEST_INSTALL_PACKAGES` (in-app updates).

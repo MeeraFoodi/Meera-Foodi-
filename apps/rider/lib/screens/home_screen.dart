@@ -42,6 +42,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _pollFails = 0;
   bool _actionBusy = false;
   bool _onlineBusy = false;
+  bool _awaitingBgPermission = false;
 
   String _routeKey = '';
   int _routeToken = 0;
@@ -94,9 +95,61 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       widget.onPaused(DateTime.now());
     } else if (s == AppLifecycleState.resumed) {
       widget.onResumed(DateTime.now());
-      _syncOfferAlert();
-      _syncRouteAndCamera(AppScope.read(context));
+      final state = AppScope.read(context);
+      unawaited(state.recheckLocationPermissions().then((_) {
+        if (!mounted) return;
+        if (_awaitingBgPermission) {
+          _awaitingBgPermission = false;
+          if (state.tracker.backgroundGranted) {
+            showMfToast(context, state.t('bgLocationEnabled'), tone: MfToastTone.success);
+          }
+        }
+        setState(() {});
+        _syncOfferAlert();
+        _syncRouteAndCamera(state);
+        if (state.online || state.active != null) unawaited(_maybePromptBackgroundLocation());
+      }));
     }
+  }
+
+  /// First time the rider goes online without "Allow all the time" location,
+  /// explain why background tracking needs it and open the permission step.
+  /// The foreground-service notification still tracks while the app process is
+  /// alive if they choose "Later"; the Home strip keeps a quick action.
+  Future<void> _maybePromptBackgroundLocation() async {
+    if (!mounted) return;
+    final state = AppScope.read(context);
+    if (!state.tracker.backgroundSupported) return;
+    if (!state.online && state.active == null) return;
+    if (state.bgLocPromptSeen) return;
+    final granted = await state.refreshBackgroundPermission();
+    if (!mounted || granted || state.bgLocPromptSeen) return;
+    if (!state.online && state.active == null) return;
+    await state.markBgLocPromptSeen();
+    if (!mounted) return;
+    final allow = await showMfConfirm(
+      context: context,
+      title: state.t('bgLocationTitle'),
+      message: state.t('bgLocationText'),
+      confirmLabel: state.t('bgLocationAllow'),
+      cancelLabel: state.t('bgLocationLater'),
+    );
+    if (allow == true) await _requestBackgroundLocation();
+  }
+
+  Future<void> _requestBackgroundLocation() async {
+    if (!mounted) return;
+    final state = AppScope.read(context);
+    setState(() => _awaitingBgPermission = true);
+    final result = await state.requestBackgroundLocation();
+    if (!mounted) return;
+    if (result == 'granted' && state.tracker.backgroundGranted) {
+      _awaitingBgPermission = false;
+      showMfToast(context, state.t('bgLocationEnabled'), tone: MfToastTone.success);
+    } else if (result != 'settings' && result != 'requested') {
+      _awaitingBgPermission = false;
+    }
+    setState(() {});
   }
 
   /// Keeps the incoming-request ringtone/vibration in sync with the live offer
@@ -151,6 +204,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _syncOfferAlert();
         _syncRouteAndCamera(state);
         setState(() {});
+        if (state.online || state.active != null) unawaited(_maybePromptBackgroundLocation());
       }
     } on RiderApiException {
       if (mounted) setState(() => _pollFails++);
@@ -399,6 +453,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         tone: MfToastTone.info,
       );
       _poll();
+      if (next && state.online) unawaited(_maybePromptBackgroundLocation());
     } on RiderApiException catch (e) {
       if (!mounted) return;
       setState(() => _onlineBusy = false);
@@ -756,7 +811,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               onTap: _toggleOnline,
             ),
           ),
-          _LocationStrip(state: state, onRetry: () => _retryLocation(state)),
+          _LocationStrip(
+            state: state,
+            onRetry: () => _retryLocation(state),
+            onAllowBackground: _requestBackgroundLocation,
+          ),
           Expanded(
             child: Stack(
               children: [
@@ -1123,10 +1182,11 @@ class _OnlineButton extends StatelessWidget {
 }
 
 class _LocationStrip extends StatelessWidget {
-  const _LocationStrip({required this.state, required this.onRetry});
+  const _LocationStrip({required this.state, required this.onRetry, required this.onAllowBackground});
 
   final RiderState state;
   final VoidCallback onRetry;
+  final VoidCallback onAllowBackground;
 
   @override
   Widget build(BuildContext context) {
@@ -1162,9 +1222,27 @@ class _LocationStrip extends StatelessWidget {
         strip = _row(context, MfColors.danger, Icons.gps_off_rounded, state.t('locationUnavailable'), state.t('retry'), onRetry);
         break;
     }
+    final needsBackground = state.tracker.backgroundSupported && state.tracker.running && !state.tracker.backgroundGranted;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: strip,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          strip,
+          if (needsBackground)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _row(
+                context,
+                RiderColors.secondary,
+                Icons.location_searching_rounded,
+                state.t('bgLocationOff'),
+                state.t('bgLocationAllow'),
+                onAllowBackground,
+              ),
+            ),
+        ],
+      ),
     );
   }
 

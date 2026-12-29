@@ -1,9 +1,12 @@
 package xyz.meerafoodi.rider
 
+import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
@@ -13,6 +16,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -22,16 +27,36 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val channelName = "xyz.meerafoodi.rider/installer"
     private val ringtoneChannelName = "xyz.meerafoodi.rider/ringtone"
+    private val permissionsChannelName = "xyz.meerafoodi.rider/permissions"
     private var ringPlayer: MediaPlayer? = null
     private var ringVibrator: Vibrator? = null
+
+    private companion object {
+        const val REQ_BACKGROUND_LOCATION = 4101
+        const val REQ_NOTIFICATIONS = 4102
+        // Same channel id the geolocator plugin uses for its foreground service
+        // notification. Pre-creating it with IMPORTANCE_LOW keeps it visible but
+        // silent (no sound/vibration) and battery-friendly.
+        const val LOCATION_CHANNEL_ID = "geolocator_channel_01"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
-            val channel = NotificationChannel("meera_updates", "Meera Foodi Rider offers", NotificationManager.IMPORTANCE_HIGH)
-            channel.description = "New ride, parcel and delivery requests"
-            manager?.createNotificationChannel(channel)
+            val offers = NotificationChannel("meera_updates", "Meera Foodi Rider offers", NotificationManager.IMPORTANCE_HIGH)
+            offers.description = "New ride, parcel and delivery requests"
+            manager?.createNotificationChannel(offers)
+            val live = NotificationChannel(
+                LOCATION_CHANNEL_ID,
+                "Meera Foodi Rider — live location",
+                NotificationManager.IMPORTANCE_LOW,
+            )
+            live.description = "Shown while you are online or on an active trip so customers can follow your live location."
+            live.setSound(null, null)
+            live.enableVibration(false)
+            live.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            manager?.createNotificationChannel(live)
         }
     }
 
@@ -45,6 +70,37 @@ class MainActivity : FlutterActivity() {
                 }
                 "stop" -> {
                     stopOfferAlert()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, permissionsChannelName).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "status" -> result.success(permissionStatus())
+                "requestBackgroundLocation" -> result.success(requestBackgroundLocation())
+                "requestNotifications" -> result.success(requestNotifications())
+                "openAppSettings" -> {
+                    openAppDetails()
+                    result.success(true)
+                }
+                "openNotificationSettings" -> {
+                    try {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        intent.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        openAppDetails()
+                    }
+                    result.success(true)
+                }
+                "openLocationSettings" -> {
+                    try {
+                        startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (e: Exception) {
+                        // Ignore: the system location settings page is unavailable.
+                    }
                     result.success(true)
                 }
                 else -> result.notImplemented()
@@ -91,6 +147,65 @@ class MainActivity : FlutterActivity() {
 
     private fun canInstall(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+    private fun granted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun notificationsEnabled(): Boolean {
+        val manager = getSystemService(NotificationManager::class.java)
+        return manager?.areNotificationsEnabled() ?: true
+    }
+
+    private fun permissionStatus(): Map<String, Boolean> = mapOf(
+        "fineLocation" to granted(Manifest.permission.ACCESS_FINE_LOCATION),
+        "coarseLocation" to granted(Manifest.permission.ACCESS_COARSE_LOCATION),
+        "backgroundLocation" to (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)),
+        "notifications" to notificationsEnabled(),
+    )
+
+    /**
+     * Android 10 asks for ACCESS_BACKGROUND_LOCATION with a normal dialog; on
+     * Android 11+ the system only allows "Allow all the time" from the app's
+     * settings page, so open that page and let Dart re-check on resume.
+     */
+    private fun requestBackgroundLocation(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
+            return "granted"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            openAppDetails()
+            return "settings"
+        }
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
+            REQ_BACKGROUND_LOCATION,
+        )
+        return "requested"
+    }
+
+    private fun requestNotifications(): Boolean {
+        if (notificationsEnabled()) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQ_NOTIFICATIONS,
+            )
+            return false
+        }
+        return false
+    }
+
+    private fun openAppDetails() {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (e: Exception) {
+            // Ignore: settings page unavailable.
+        }
+    }
 
     /**
      * Loops the original Meera Foodi Rider request tone (bundled WAV) on the
