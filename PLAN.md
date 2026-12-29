@@ -8,7 +8,7 @@ Meera Foodi is a super app for Dhaka: food delivery, grocery, shopping, rides (b
 | --- | --- | --- |
 | Customer website | `apps/web` → https://meerafoodi.xyz | Live (Cloudflare Pages) |
 | Merchant portal | https://meerafoodi.xyz/merchant | Live (web + mobile) — Worker partner API; applications, fees, products, payout account, earnings |
-| Rider portal | https://meerafoodi.xyz/rider | Live (web + mobile) — Worker partner API; applications, fees, payout account, earnings, alert sound |
+| Rider portal | https://meerafoodi.xyz/rider | Live (web + mobile) — Worker partner API; applications, fees, payout account, earnings, products |
 | Public shop catalogue | https://meerafoodi.xyz/catalogue | Live (web) — approved merchant products from `/v1/catalog/products` |
 | Admin | Private console (`apps/console`) on a separate, unguessable subdomain (hostname only in gitignored env + Cloudflare) | Live — passkey + Google Authenticator 2FA server-side in Worker; enrollment awaits the owner in a real browser |
 | Customer Android app (v2.0.0) | `apps/flutter` → GitHub Release `v2.0.0` APK (`MeeraFoodi-v2.0.0.apk`) | Built in CI (`.github/workflows/flutter-android.yml`) |

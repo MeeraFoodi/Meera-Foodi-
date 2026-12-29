@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
-  Bell,
   Bike,
   Camera,
   CheckCircle2,
@@ -22,7 +21,6 @@ import {
   ShieldCheck,
   Store,
   Trash2,
-  Volume2,
   Wallet,
   X,
 } from "lucide-react";
@@ -314,9 +312,6 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
   const [accErr, setAccErr] = useState("");
   const [accMsg, setAccMsg] = useState("");
 
-  /* rider alert sound */
-  const [tone, setTone] = useState<PA.RiderTone>("chime");
-
   /* product editor (merchant) */
   const [prodOpen, setProdOpen] = useState(false);
   const [prod, setProd] = useState({
@@ -393,11 +388,10 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
     else setEarnErr(r.error || "network");
   }, []);
 
-  /* initial: session from storage + fees + sound + session events */
+  /* initial: session from storage + fees + session events */
   useEffect(() => {
     setSession(PA.getPartnerSession(kind));
     setSessionReady(true);
-    setTone(PA.getRiderTone());
     void loadFees();
     return PA.onPartnerSession(() => {
       setSession(PA.getPartnerSession(kind));
@@ -968,7 +962,7 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
               <span className="small">
                 {isMerchant
                   ? t("Congratulations! Your shop is approved. Manage your payout account, earnings and add products below — new or edited products go to admin moderation before appearing in the public catalogue.", "অভিনন্দন! আপনার দোকান অনুমোদিত হয়েছে। নিচে পেআউট অ্যাকাউন্ট, আয়ের হিসাব দেখুন ও পণ্য যোগ করুন — নতুন বা সম্পাদিত পণ্য অ্যাডমিন মডারেশনের পর পাবলিক ক্যাটালগে দেখা যায়।")
-                  : t("Congratulations! You are approved. Manage your payout account, earnings and ride alert sound below.", "অভিনন্দন! আপনি অনুমোদিত হয়েছেন। নিচে পেআউট অ্যাকাউন্ট, আয়ের হিসাব ও রাইড অ্যালার্ট সাউন্ড দেখুন।")}
+                  : t("Congratulations! You are approved. Manage your payout account, earnings and products below.", "অভিনন্দন! আপনি অনুমোদিত হয়েছেন। নিচে পেআউট অ্যাকাউন্ট, আয়ের হিসাব ও পণ্য দেখুন।")}
               </span>
             </div>
           ) : null}
@@ -1010,49 +1004,6 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
         </div>
 
         {!isMerchant && app.status === "approved" ? <RiderDownload locale={locale} /> : null}
-
-        {/* rider alert sound */}
-        {!isMerchant ? (
-          <div className="card">
-            <div className="row-between" style={{ alignItems: "flex-start" }}>
-              <div>
-                <h3>
-                  <Bell size={18} aria-hidden style={{ display: "inline", verticalAlign: "-3px", marginRight: 6 }} />
-                  {t("Incoming ride sound", "নতুন রাইডের সাউন্ড")}
-                </h3>
-                <p className="hint">
-                  {t("When a ride is assigned this sound plays on your phone. Pick a sound and preview it — your choice is saved on this device.", "রাইড অ্যাসাইন হলে ফোনে এই সাউন্ড বাজবে। সাউন্ড বেছে সঙ্গে সঙ্গে শুনে নিন — পছন্দের সাউন্ড এই ডিভাইসে সেভ থাকবে।")}
-                </p>
-              </div>
-            </div>
-            <div className="chips mt-2">
-              {PA.RIDER_TONES.map((tn) => (
-                <button
-                  key={tn.id}
-                  type="button"
-                  className={`chip${tone === tn.id ? " active" : ""}`}
-                  aria-pressed={tone === tn.id}
-                  onClick={() => {
-                    setTone(tn.id);
-                    PA.setRiderTone(tn.id);
-                    PA.playRiderTone(tn.id);
-                  }}
-                >
-                  {tn.emoji} {pick(locale, tn.en, tn.bn)}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="btn mt-2" onClick={() => PA.playRiderTone(tone)}>
-              <Volume2 size={16} aria-hidden /> {t("Play sound", "সাউন্ড শুনুন")}
-            </button>
-            <p className="hint mt-2" style={{ lineHeight: 1.6 }}>
-              {t(
-                "Note: live ride and parcel requests are shown on screen in the Meera Foodi Rider app (with a 2-minute acceptance timer). The sound chosen here is saved on this device for the portal and is not played by the Rider app yet.",
-                "নোট: লাইভ রাইড ও পার্সেলের অনুরোধ মীরা ফুডি রাইডার অ্যাপে স্ক্রিনে দেখানো হয় (২ মিনিটের গ্রহণের সময়সহ)। এখানে বাছাই করা সাউন্ড এই ডিভাইসে পোর্টালের জন্য সেভ থাকে; রাইডার অ্যাপে এটি এখনো বাজে না।",
-              )}
-            </p>
-          </div>
-        ) : null}
 
         {/* payout account */}
         <div className="card">
@@ -1705,7 +1656,7 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
                 <span>
                   {isMerchant
                     ? t("After approval, add your products with photos; approved products appear in the public catalogue.", "অনুমোদনের পর ছবিসহ পণ্য যোগ করুন; অনুমোদিত পণ্য পাবলিক ক্যাটালগে দেখা যায়।")
-                    : t("After approval, manage your payout account, watch your earnings ledger and set your incoming ride alert sound.", "অনুমোদনের পর পেআউট অ্যাকাউন্ট সামলান, আয়ের লেজার দেখুন ও নতুন রাইডের অ্যালার্ট সাউন্ড ঠিক করুন।")}
+                    : t("After approval, manage your payout account, watch your earnings ledger and products.", "অনুমোদনের পর পেআউট অ্যাকাউন্ট সামলান, আয়ের লেজার ও পণ্য দেখুন।")}
                 </span>
               </li>
             </ol>
