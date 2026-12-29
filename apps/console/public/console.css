@@ -214,3 +214,9 @@ h2 { font-size: 19px; line-height: 1.35; }
   .ops-dl dd { margin-bottom: 8px; }
   .ops-led-form { grid-template-columns: 1fr; }
 }
+
+/* orders & bookings tabs (7 tabs) */
+.ops-tabs { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+@media (max-width: 640px) {
+  .ops-tabs { grid-template-columns: repeat(2, 1fr); }
+}

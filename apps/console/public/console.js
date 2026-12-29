@@ -676,16 +676,20 @@
     list: null, listErr: "", listLimited: false, type: "", status: "",
     detail: null, detailErr: "", detailId: "",
     products: null, prodErr: "", prodStatus: "pending",
-    tickets: null, ticketsErr: "", ticketStatus: "", ticketBusy: "",
-    fees: null, feesErr: "", notice: "", error: ""
+    tickets: null, ticketsErr: "", ticketStatus: "", ticketBusy: "", ticketQuery: "",
+    fees: null, feesErr: "", notice: "", error: "",
+    orders: null, ordersErr: "", orderStatus: "", ordersStats: null, orderDetailId: "",
+    bookings: null, bookingsErr: "", bookingStatus: "", bookingsStats: null, bookingDetailId: ""
   };
   function resetOps() {
     OPS.tab = "overview"; OPS.loading = ""; OPS.overview = null; OPS.ovErr = ""; OPS.ovLimited = false;
     OPS.list = null; OPS.listErr = ""; OPS.listLimited = false; OPS.type = ""; OPS.status = "";
     OPS.detail = null; OPS.detailErr = ""; OPS.detailId = "";
     OPS.products = null; OPS.prodErr = ""; OPS.prodStatus = "pending";
-    OPS.tickets = null; OPS.ticketsErr = ""; OPS.ticketStatus = ""; OPS.ticketBusy = "";
+    OPS.tickets = null; OPS.ticketsErr = ""; OPS.ticketStatus = ""; OPS.ticketBusy = ""; OPS.ticketQuery = "";
     OPS.fees = null; OPS.feesErr = ""; OPS.notice = ""; OPS.error = "";
+    OPS.orders = null; OPS.ordersErr = ""; OPS.orderStatus = ""; OPS.ordersStats = null; OPS.orderDetailId = "";
+    OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingStatus = ""; OPS.bookingsStats = null; OPS.bookingDetailId = "";
   }
   async function opsApi(path, opts) {
     opts = opts || {};
@@ -790,6 +794,22 @@
     if (r.ok) { OPS.fees = r.fees; OPS.feesErr = ""; } else OPS.feesErr = r.error || "server_error";
     render();
   }
+  async function loadOpsOrders() {
+    if (OPS.loading) return;
+    OPS.loading = "orders"; OPS.ordersErr = "";
+    var r = await opsApi("/v1/admin/ops/orders?status=" + encodeURIComponent(OPS.orderStatus));
+    OPS.loading = "";
+    if (r.ok) { OPS.orders = r.orders || []; OPS.ordersStats = r.stats || null; OPS.ordersErr = ""; } else OPS.ordersErr = r.error || "server_error";
+    render();
+  }
+  async function loadOpsBookings() {
+    if (OPS.loading) return;
+    OPS.loading = "bookings"; OPS.bookingsErr = "";
+    var r = await opsApi("/v1/admin/ops/bookings?status=" + encodeURIComponent(OPS.bookingStatus));
+    OPS.loading = "";
+    if (r.ok) { OPS.bookings = r.bookings || []; OPS.bookingsStats = r.stats || null; OPS.bookingsErr = ""; } else OPS.bookingsErr = r.error || "server_error";
+    render();
+  }
   function ensureOps() {
     if (OPS.loading || S.view !== "console") return;
     if (OPS.tab === "overview" && !OPS.overview && !OPS.ovErr) { loadOpsOverview(); return; }
@@ -801,9 +821,19 @@
     if (OPS.tab === "products" && !OPS.products && !OPS.prodErr) { loadOpsProducts(); return; }
     if (OPS.tab === "support" && !OPS.tickets && !OPS.ticketsErr) { loadOpsTickets(); return; }
     if (OPS.tab === "fees" && !OPS.fees && !OPS.feesErr) { loadOpsFees(); return; }
+    if (OPS.tab === "orders" && !OPS.orders && !OPS.ordersErr) { loadOpsOrders(); return; }
+    if (OPS.tab === "bookings" && !OPS.bookings && !OPS.bookingsErr) { loadOpsBookings(); return; }
   }
   function setOpsTab(tab) {
     OPS.tab = tab; OPS.notice = ""; OPS.error = ""; OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
+    if (tab !== "support") OPS.ticketQuery = "";
+    OPS.orderDetailId = ""; OPS.bookingDetailId = "";
+    render();
+  }
+  function openSupportFor(ref) {
+    OPS.tab = "support"; OPS.notice = ""; OPS.error = ""; OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
+    OPS.orderDetailId = ""; OPS.bookingDetailId = "";
+    OPS.ticketStatus = ""; OPS.ticketQuery = ref || ""; OPS.tickets = null; OPS.ticketsErr = "";
     render();
   }
   function refreshOps() {
@@ -815,6 +845,8 @@
     } else if (OPS.tab === "products") { OPS.products = null; OPS.prodErr = ""; }
     else if (OPS.tab === "support") { OPS.tickets = null; OPS.ticketsErr = ""; }
     else if (OPS.tab === "fees") { OPS.fees = null; OPS.feesErr = ""; }
+    else if (OPS.tab === "orders") { OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null; }
+    else if (OPS.tab === "bookings") { OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingsStats = null; }
     render();
   }
 
@@ -836,6 +868,8 @@
       box.appendChild(h("div", { class: "row mt-3" },
         h("button", { type: "button", class: "btn btn-primary btn-sm", onclick: function () { setOpsTab("partners"); } }, L("আবেদন দেখুন", "View applications")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("products"); } }, L("পণ্য মডারেশন", "Product moderation")),
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("orders"); } }, L("অর্ডার", "Orders")),
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("bookings"); } }, L("রাইড ও পার্সেল", "Rides & parcels")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("support"); } }, L("সাপোর্ট টিকেট", "Support tickets")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("fees"); } }, L("চার্জ ও কমিশন", "Fees & commission"))
       ));
@@ -1110,6 +1144,274 @@
     return box;
   }
 
+  var ORDER_STATUS = {
+    searching: ["রাইডার খোঁজা হচ্ছে", "Searching for rider", "warn"],
+    accepted: ["গ্রহণ করেছে", "Accepted", "warn"],
+    arrived: ["পৌঁছেছে", "Arrived", "warn"],
+    picked_up: ["পিকআপ হয়েছে", "Picked up", "warn"],
+    delivered: ["ডেলিভারি হয়েছে", "Delivered", ""],
+    cancelled: ["বাতিল", "Cancelled", "red"],
+    expired: ["মেয়াদ শেষ", "Expired", "red"]
+  };
+  var BOOKING_STATUS = {
+    searching: ["রাইডার খোঁজা হচ্ছে", "Searching for rider", "warn"],
+    accepted: ["গ্রহণ করেছে", "Accepted", "warn"],
+    arrived: ["পৌঁছেছে", "Arrived", "warn"],
+    in_progress: ["চলছে", "In progress", "warn"],
+    completed: ["সম্পন্ন", "Completed", ""],
+    cancelled: ["বাতিল", "Cancelled", "red"],
+    expired: ["মেয়াদ শেষ", "Expired", "red"]
+  };
+  var SERVICE_TEXT = {
+    food: ["খাবার", "Food"], grocery: ["গ্রোসারি", "Grocery"], shop: ["শপ", "Shops"],
+    ride: ["রাইড", "Ride"], parcel: ["পার্সেল", "Parcel"], document: ["ডকুমেন্ট", "Document"], gift: ["গিফট", "Gift"], other: ["অন্যান্য", "Other"]
+  };
+  var OPS_BY = { customer: ["গ্রাহক", "Customer"], rider: ["রাইডার", "Rider"], support: ["সাপোর্ট", "Support"], system: ["সিস্টেম", "System"], admin: ["অ্যাডমিন", "Admin"] };
+  var OPS_ACT = {
+    created: "তৈরি / created", accepted: "গ্রহণ / accepted", arrived: "পৌঁছেছে / arrived", picked_up: "পিকআপ / picked up",
+    delivered: "ডেলিভারি / delivered", started: "শুরু / started", completed: "সম্পন্ন / completed", cancelled: "বাতিল / cancelled",
+    expired: "মেয়াদ শেষ / expired", rider_cancelled: "রাইডার বাতিল / rider cancelled", expired_requeued: "আবার খোঁজা / requeued"
+  };
+  function opsStatusPill(status, map) {
+    var m = map[status] || [status, status, "warn"];
+    return h("span", { class: "pill" + (m[2] === "red" ? " pill-red" : m[2] === "warn" ? " pill-warn" : ""), text: L(m[0], m[1]) });
+  }
+  function serviceText(svc) {
+    var m = SERVICE_TEXT[svc] || [svc || "—", svc || "—"];
+    return L(m[0], m[1]);
+  }
+  function opsPointText(p) {
+    if (!p) return "—";
+    return [p.name, p.label].filter(Boolean).join(" · ");
+  }
+  function opsPointCell(p) {
+    if (!p) return "—";
+    var txt = opsPointText(p);
+    if (typeof p.lat === "number" && typeof p.lng === "number") {
+      var url = "https://www.openstreetmap.org/?mlat=" + p.lat + "&mlon=" + p.lng + "#map=16/" + p.lat + "/" + p.lng;
+      return h("span", null, txt + " ", h("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: L("ম্যাপে দেখুন", "View on map") }));
+    }
+    return txt;
+  }
+  function opsHistRow(x) {
+    var by = x.by ? (OPS_BY[x.by] ? L(OPS_BY[x.by][0], OPS_BY[x.by][1]) : x.by) : "";
+    var act = OPS_ACT[x.action] || x.action || "";
+    return h("div", { class: "ops-hist-row", text: [fmtDate(x.at), act, by, x.note].filter(Boolean).join(" · ") });
+  }
+  function opsHistoryBox(hist, title) {
+    if (!hist || !hist.length) return null;
+    var box = h("details", { class: "ops-hist", open: true }, h("summary", { text: (title || L("ইতিহাস", "History")) + " (" + hist.length + ")" }));
+    hist.slice().reverse().forEach(function (x) { box.appendChild(opsHistRow(x)); });
+    return box;
+  }
+  function opsMiniStat(k, v, s) {
+    return h("div", { class: "stat" }, h("div", { class: "k", text: k }), h("div", { class: "v", text: v }), s ? h("div", { class: "s", text: s }) : null);
+  }
+  function opsFact(det, k, v) {
+    if (v === undefined || v === null || v === "") return;
+    det.appendChild(h("dt", { text: k }));
+    det.appendChild(h("dd", null, v));
+  }
+  function opsDetailShell(box, backFn, eyebrow, title, pill, err, loading, hasData) {
+    box.appendChild(h("button", { type: "button", class: "btn btn-sm", onclick: backFn }, L("← তালিকায় ফিরুন", "← Back to list")));
+    addAlert(box, "error", err ? errText(err) : "");
+    if (loading && !hasData) { if (!err) box.appendChild(spinner(L("বিস্তারিত আনা হচ্ছে…", "Loading details…"))); return false; }
+    if (!hasData) return false;
+    box.appendChild(h("div", { class: "ops-detail-head" },
+      h("div", null, h("div", { class: "eyebrow", text: eyebrow }), h("h3", { text: title })),
+      pill
+    ));
+    return true;
+  }
+
+  function opsOrdersPanel() {
+    var box = h("div", { class: "ops-panel" });
+    if (OPS.orderDetailId) return opsOrderDetail(box);
+    var bar = h("div", { class: "ops-filters" },
+      h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }),
+        h("select", { class: "input", "aria-label": "Order status", onchange: function (e) { OPS.orderStatus = e.target.value; OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null; render(); } },
+          h("option", { value: "", text: L("সব", "All") }),
+          h("option", { value: "searching", text: L("রাইডার খোঁজা হচ্ছে", "Searching for rider") }),
+          h("option", { value: "accepted", text: L("গ্রহণ করেছে", "Accepted") }),
+          h("option", { value: "arrived", text: L("পৌঁছেছে", "Arrived") }),
+          h("option", { value: "picked_up", text: L("পিকআপ হয়েছে", "Picked up") }),
+          h("option", { value: "delivered", text: L("ডেলিভারি হয়েছে", "Delivered") }),
+          h("option", { value: "cancelled", text: L("বাতিল", "Cancelled") }),
+          h("option", { value: "expired", text: L("মেয়াদ শেষ", "Expired") })
+        )
+      ),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null; render(); } }, L("রিফ্রেশ", "Refresh"))
+    );
+    var sel = bar.querySelector("select"); if (sel) sel.value = OPS.orderStatus;
+    box.appendChild(bar);
+    addAlert(box, "error", OPS.ordersErr ? errText(OPS.ordersErr) : "");
+    if (OPS.loading === "orders" || OPS.orders === null) { if (!OPS.ordersErr) box.appendChild(spinner(L("অর্ডার তালিকা আনা হচ্ছে…", "Loading orders…"))); return box; }
+    var st = OPS.ordersStats;
+    if (st) {
+      var active = (st.searching || 0) + (st.accepted || 0) + (st.arrived || 0) + (st.picked_up || 0);
+      var g = h("div", { class: "grid-2" });
+      g.appendChild(opsMiniStat(L("মোট অর্ডার", "Total orders"), String(st.total || 0), L("সক্রিয় ", "Active ") + active + L(" · ডেলিভারি ", " · delivered ") + (st.delivered || 0)));
+      g.appendChild(opsMiniStat(L("বাতিল / মেয়াদ শেষ", "Cancelled / expired"), String((st.cancelled || 0) + (st.expired || 0)), L("বাতিল ", "Cancelled ") + (st.cancelled || 0) + L(" · মেয়াদ ", " · expired ") + (st.expired || 0)));
+      g.appendChild(opsMiniStat(L("ডেলিভারি হওয়া অর্ডারের মূল্য", "Delivered order value"), taka(st.deliveredTotal || 0), L("ক্যাশ অন ডেলিভারি", "Cash on delivery")));
+      g.appendChild(opsMiniStat(L("রাইডার আয় (ডেলিভারি)", "Rider earnings (delivered)"), taka(st.riderEarning || 0), L("কমিশন বাদে", "After commission")));
+      box.appendChild(g);
+      box.appendChild(h("p", { class: "hint", text: L("সবচেয়ে নতুন ১২০টি অর্ডার দেখানো হয়; ভিন্ন অবস্থা দেখতে উপরের ফিল্টার ব্যবহার করুন।", "The newest 120 orders are shown; use the filter above for a specific status.") }));
+    }
+    if (!OPS.orders.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো অর্ডার নেই। গ্রাহকরা অ্যাপ বা ওয়েবসাইট থেকে অর্ডার করলে এখানে দেখা যাবে।", "No orders match this filter. Orders placed from the app or website appear here.") })); return box; }
+    var list = h("div", { class: "ops-list" });
+    OPS.orders.forEach(function (o) {
+      var storeName = o.store ? (S.lang === "en" ? o.store.en : o.store.bn) : "—";
+      list.appendChild(h("div", { class: "ops-item" },
+        h("div", { class: "ops-item-main" },
+          h("div", { class: "ops-item-title" }, h("b", { text: (o.store && o.store.emoji ? o.store.emoji + " " : "") + storeName + " " }), h("span", { class: "ops-id", text: "#" + o.id })),
+          h("div", { class: "ops-item-sub", text: [serviceText(o.service), o.customer ? o.customer.name : "", o.customer ? o.customer.phone : "", taka(o.total), (o.itemCount || 0) + L(" আইটেম", " items"), fmtDate(o.createdAt)].filter(Boolean).join(" · ") })
+        ),
+        opsStatusPill(o.status, ORDER_STATUS),
+        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.orderDetailId = o.id; OPS.notice = ""; render(); } }, L("খুলুন", "Open"))
+      ));
+    });
+    box.appendChild(list);
+    return box;
+  }
+
+  function opsOrderDetail(box) {
+    var o = null;
+    (OPS.orders || []).forEach(function (x) { if (x.id === OPS.orderDetailId) o = x; });
+    var ok = opsDetailShell(box, function () { OPS.orderDetailId = ""; render(); },
+      L("ডেলিভারি অর্ডার", "Delivery order"),
+      o ? ((o.store && o.store.emoji ? o.store.emoji + " " : "") + (o.store ? (S.lang === "en" ? o.store.en : o.store.bn) : "—") + " · #" + o.id) : ("#" + OPS.orderDetailId),
+      o ? opsStatusPill(o.status, ORDER_STATUS) : null,
+      OPS.ordersErr, OPS.loading === "orders", !!o);
+    if (!ok) return box;
+    var facts = h("div", { class: "grid-2" });
+    facts.appendChild(opsMiniStat(L("মোট (ক্যাশ অন ডেলিভারি)", "Total (cash on delivery)"), taka(o.total), L("পণ্য ", "Items ") + taka(o.subtotal) + L(" · ডেলিভারি ", " · delivery ") + taka(o.deliveryFee) + (o.discount ? L(" · ছাড় ", " · discount ") + taka(o.discount) : "")));
+    facts.appendChild(opsMiniStat(L("সময়", "Timeline"), fmtDate(o.createdAt), [o.deliveredAt ? L("ডেলিভারি ", "delivered ") + fmtDate(o.deliveredAt) : "", o.cancelledAt ? L("বাতিল ", "cancelled ") + fmtDate(o.cancelledAt) : ""].filter(Boolean).join(" · ") || L("আপডেট ", "updated ") + fmtDate(o.updatedAt)));
+    facts.appendChild(opsMiniStat(L("গ্রাহক", "Customer"), o.customer ? (o.customer.name || "—") : "—", o.customer ? o.customer.phone : ""));
+    facts.appendChild(opsMiniStat(L("রাইডার", "Rider"), o.rider ? (o.rider.name || "—") : L("এখনো নয়", "Not assigned yet"), o.rider ? [o.rider.phone, o.rider.vehicleType, o.rider.vehicleModel, o.rider.vehicleReg].filter(Boolean).join(" · ") : (o.riderId || "")));
+    box.appendChild(facts);
+    var act = h("div", { class: "row mt-2" },
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { openSupportFor(o.id); } }, L("এই অর্ডারের সাপোর্ট টিকেট", "Support tickets for this order"))
+    );
+    box.appendChild(act);
+
+    var det = h("dl", { class: "ops-dl" });
+    opsFact(det, L("সার্ভিস", "Service"), serviceText(o.service) + " · " + (o.store ? (o.store.areaBn || o.store.areaEn || "") : ""));
+    opsFact(det, L("পিকআপ (দোকান)", "Pickup (store)"), opsPointCell(o.pickup));
+    opsFact(det, L("ডেলিভারি ঠিকানা", "Delivery address"), opsPointCell(o.drop));
+    opsFact(det, L("দূরত্ব", "Distance"), o.km !== undefined ? (o.km + " km") : "");
+    opsFact(det, L("কুপন", "Coupon"), o.couponCode || "");
+    opsFact(det, L("গ্রাহকের নোট", "Customer note"), o.note);
+    opsFact(det, L("বাতিলের কারণ", "Cancellation reason"), o.cancelReason ? ((o.cancelBy ? o.cancelBy + " — " : "") + o.cancelReason) : "");
+    opsFact(det, L("রাইডার কমিশন", "Rider commission"), (o.commission !== undefined ? (taka(o.commission) + " (" + (o.commissionPct || 0) + "%) · " + L("রাইডার আয় ", "rider earns ") + taka(o.riderEarning || 0)) : ((o.commissionPct || 0) + "%")));
+    if (o.rating) opsFact(det, L("গ্রাহকের রেটিং", "Customer rating"), "★ " + (o.rating.stars || "—") + (o.rating.note ? " — " + o.rating.note : ""));
+    box.appendChild(det);
+
+    var itBox = h("div", { class: "ops-sub" }, h("h4", { text: L("পণ্য (" + (o.itemCount || 0) + " আইটেম)", "Items (" + (o.itemCount || 0) + ")") }));
+    if (!(o.items || []).length) itBox.appendChild(h("p", { class: "hint", text: "—" }));
+    else {
+      var il = h("div", { class: "ops-list" });
+      o.items.forEach(function (it) {
+        var nm = S.lang === "en" ? (it.nameEn || it.nameBn) : (it.nameBn || it.nameEn);
+        var vr = S.lang === "en" ? (it.variantEn || "") : (it.variantBn || "");
+        il.appendChild(h("div", { class: "ops-item" },
+          h("div", { class: "ops-item-main" },
+            h("div", { class: "ops-item-title" }, h("b", { text: (it.emoji ? it.emoji + " " : "") + (nm || it.name || "—") + (vr ? " · " + vr : "") })),
+            h("div", { class: "ops-item-sub", text: taka(it.unitPrice || 0) + " × " + (it.qty || 0) })
+          ),
+          h("span", { class: "ops-amount pos", text: taka(it.lineTotal || 0) })
+        ));
+      });
+      itBox.appendChild(il);
+    }
+    box.appendChild(itBox);
+    var hist = opsHistoryBox(o.history, L("অর্ডারের ইতিহাস", "Order history"));
+    if (hist) box.appendChild(hist);
+    return box;
+  }
+
+  function opsBookingsPanel() {
+    var box = h("div", { class: "ops-panel" });
+    if (OPS.bookingDetailId) return opsBookingDetail(box);
+    var bar = h("div", { class: "ops-filters" },
+      h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }),
+        h("select", { class: "input", "aria-label": "Booking status", onchange: function (e) { OPS.bookingStatus = e.target.value; OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingsStats = null; render(); } },
+          h("option", { value: "", text: L("সব", "All") }),
+          h("option", { value: "searching", text: L("রাইডার খোঁজা হচ্ছে", "Searching for rider") }),
+          h("option", { value: "accepted", text: L("গ্রহণ করেছে", "Accepted") }),
+          h("option", { value: "arrived", text: L("পৌঁছেছে", "Arrived") }),
+          h("option", { value: "in_progress", text: L("চলছে", "In progress") }),
+          h("option", { value: "completed", text: L("সম্পন্ন", "Completed") }),
+          h("option", { value: "cancelled", text: L("বাতিল", "Cancelled") }),
+          h("option", { value: "expired", text: L("মেয়াদ শেষ", "Expired") })
+        )
+      ),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingsStats = null; render(); } }, L("রিফ্রেশ", "Refresh"))
+    );
+    var sel = bar.querySelector("select"); if (sel) sel.value = OPS.bookingStatus;
+    box.appendChild(bar);
+    addAlert(box, "error", OPS.bookingsErr ? errText(OPS.bookingsErr) : "");
+    if (OPS.loading === "bookings" || OPS.bookings === null) { if (!OPS.bookingsErr) box.appendChild(spinner(L("রাইড ও পার্সেল বুকিং আনা হচ্ছে…", "Loading rides & parcels…"))); return box; }
+    var st = OPS.bookingsStats;
+    if (st) {
+      var active = (st.searching || 0) + (st.accepted || 0) + (st.arrived || 0) + (st.in_progress || 0);
+      var g = h("div", { class: "grid-2" });
+      g.appendChild(opsMiniStat(L("মোট বুকিং", "Total bookings"), String(st.total || 0), L("সক্রিয় ", "Active ") + active + L(" · সম্পন্ন ", " · completed ") + (st.completed || 0)));
+      g.appendChild(opsMiniStat(L("বাতিল / মেয়াদ শেষ", "Cancelled / expired"), String((st.cancelled || 0) + (st.expired || 0)), L("বাতিল ", "Cancelled ") + (st.cancelled || 0) + L(" · মেয়াদ ", " · expired ") + (st.expired || 0)));
+      g.appendChild(opsMiniStat(L("সম্পন্ন বুকিংয়ের ভাড়া", "Completed booking fares"), taka(st.completedFare || 0), L("ক্যাশ অন ডেলিভারি", "Cash on delivery")));
+      g.appendChild(opsMiniStat(L("রাইডার আয় (সম্পন্ন)", "Rider earnings (completed)"), taka(st.riderEarning || 0), L("কমিশন বাদে", "After commission")));
+      box.appendChild(g);
+      box.appendChild(h("p", { class: "hint", text: L("সবচেয়ে নতুন ১২০টি বুকিং দেখানো হয়; ভিন্ন অবস্থা দেখতে উপরের ফিল্টার ব্যবহার করুন।", "The newest 120 bookings are shown; use the filter above for a specific status.") }));
+    }
+    if (!OPS.bookings.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো বুকিং নেই। গ্রাহকরা রাইড বা পার্সেল বুক করলে এখানে দেখা যাবে।", "No bookings match this filter. Rides and parcels booked by customers appear here.") })); return box; }
+    var list = h("div", { class: "ops-list" });
+    OPS.bookings.forEach(function (b) {
+      var icon = b.kind === "ride" ? "🚗 " : "📦 ";
+      list.appendChild(h("div", { class: "ops-item" },
+        h("div", { class: "ops-item-main" },
+          h("div", { class: "ops-item-title" }, h("b", { text: icon + serviceText(b.service) + " " }), h("span", { class: "ops-id", text: "#" + b.id })),
+          h("div", { class: "ops-item-sub", text: [opsPointText(b.pickup), "→", opsPointText(b.drop), b.customer ? b.customer.phone : "", taka(b.fare), fmtDate(b.createdAt)].filter(Boolean).join(" · ") })
+        ),
+        opsStatusPill(b.status, BOOKING_STATUS),
+        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.bookingDetailId = b.id; OPS.notice = ""; render(); } }, L("খুলুন", "Open"))
+      ));
+    });
+    box.appendChild(list);
+    return box;
+  }
+
+  function opsBookingDetail(box) {
+    var b = null;
+    (OPS.bookings || []).forEach(function (x) { if (x.id === OPS.bookingDetailId) b = x; });
+    var ok = opsDetailShell(box, function () { OPS.bookingDetailId = ""; render(); },
+      b && b.kind === "parcel" ? L("পার্সেল বুকিং", "Parcel booking") : L("রাইড বুকিং", "Ride booking"),
+      b ? ((b.kind === "ride" ? "🚗 " : "📦 ") + serviceText(b.service) + " · #" + b.id) : ("#" + OPS.bookingDetailId),
+      b ? opsStatusPill(b.status, BOOKING_STATUS) : null,
+      OPS.bookingsErr, OPS.loading === "bookings", !!b);
+    if (!ok) return box;
+    var facts = h("div", { class: "grid-2" });
+    facts.appendChild(opsMiniStat(L("ভাড়া (ক্যাশ অন ডেলিভারি)", "Fare (cash on delivery)"), taka(b.fare), b.km !== undefined ? (b.km + " km") : ""));
+    facts.appendChild(opsMiniStat(L("সময়", "Timeline"), fmtDate(b.createdAt), [b.completedAt ? L("সম্পন্ন ", "completed ") + fmtDate(b.completedAt) : "", b.cancelledAt ? L("বাতিল ", "cancelled ") + fmtDate(b.cancelledAt) : ""].filter(Boolean).join(" · ") || L("আপডেট ", "updated ") + fmtDate(b.updatedAt)));
+    facts.appendChild(opsMiniStat(L("গ্রাহক", "Customer"), b.customer ? (b.customer.name || "—") : "—", b.customer ? b.customer.phone : ""));
+    facts.appendChild(opsMiniStat(L("রাইডার", "Rider"), b.rider ? (b.rider.name || "—") : L("এখনো নয়", "Not assigned yet"), b.rider ? [b.rider.phone, b.rider.vehicleType, b.rider.vehicleModel, b.rider.vehicleReg].filter(Boolean).join(" · ") : (b.riderId || "")));
+    box.appendChild(facts);
+    box.appendChild(h("div", { class: "row mt-2" },
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { openSupportFor(b.id); } }, L("এই বুকিংয়ের সাপোর্ট টিকেট", "Support tickets for this booking"))
+    ));
+    var det = h("dl", { class: "ops-dl" });
+    opsFact(det, L("ধরন", "Kind"), (b.kind === "ride" ? L("রাইড", "Ride") : L("পার্সেল", "Parcel")) + " · " + serviceText(b.service));
+    opsFact(det, L("পিকআপ", "Pickup"), opsPointCell(b.pickup));
+    opsFact(det, L("গন্তব্য", "Drop"), opsPointCell(b.drop));
+    opsFact(det, L("দূরত্ব", "Distance"), b.km !== undefined ? (b.km + " km") : "");
+    opsFact(det, L("গ্রাহকের নোট", "Customer note"), b.note);
+    opsFact(det, L("বাতিলের কারণ", "Cancellation reason"), b.cancelReason ? ((b.cancelBy ? b.cancelBy + " — " : "") + b.cancelReason) : "");
+    opsFact(det, L("রাইডার কমিশন", "Rider commission"), (b.commission !== undefined ? (taka(b.commission) + " (" + (b.commissionPct || 0) + "%) · " + L("রাইডার আয় ", "rider earns ") + taka(b.riderEarning || 0)) : ((b.commissionPct || 0) + "%")));
+    if (b.rating) opsFact(det, L("গ্রাহকের রেটিং", "Customer rating"), "★ " + (b.rating.stars || "—") + (b.rating.note ? " — " + b.rating.note : ""));
+    box.appendChild(det);
+    var hist = opsHistoryBox(b.history, L("বুকিংয়ের ইতিহাস", "Booking history"));
+    if (hist) box.appendChild(hist);
+    return box;
+  }
+
   function supportHistory(t) {
     var hist = h("div", { class: "ops-hist" });
     (t.history || []).forEach(function (m) {
@@ -1131,6 +1433,9 @@
           h("option", { value: "resolved", text: L("সমাধান হয়েছে", "Resolved") })
         )
       ),
+      h("label", { class: "field" }, h("span", { text: L("খুঁজুন (আইডি / অর্ডার / ফোন)", "Search (id / order / phone)") }),
+        h("input", { id: "ops-sup-search", class: "input", type: "search", maxlength: "60", value: OPS.ticketQuery, placeholder: L("যেমন OD-… বা ফোন নম্বর", "e.g. OD-… or phone number"), onchange: function (e) { OPS.ticketQuery = String(e.target.value || "").trim(); render(); } })
+      ),
       h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.tickets = null; OPS.ticketsErr = ""; render(); } }, L("রিফ্রেশ", "Refresh"))
     );
     var sel = bar.querySelector("select");
@@ -1138,9 +1443,14 @@
     box.appendChild(bar);
     addAlert(box, "error", OPS.ticketsErr ? errText(OPS.ticketsErr) : "");
     if (OPS.loading === "tickets" || OPS.tickets === null) { if (!OPS.ticketsErr) box.appendChild(spinner(L("সাপোর্ট টিকেট আনা হচ্ছে…", "Loading support tickets…"))); return box; }
-    if (!OPS.tickets.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো সাপোর্ট টিকেট নেই। গ্রাহকরা অ্যাপ বা ওয়েবসাইটের Help & Support থেকে টিকেট পাঠালে এখানে দেখা যাবে।", "No support tickets in this filter. Tickets sent from Help & Support in the app or website appear here.") })); return box; }
+    var q = String(OPS.ticketQuery || "").trim().toLowerCase();
+    var rows = !q ? OPS.tickets : OPS.tickets.filter(function (t) {
+      return [t.id, t.subject, t.name, t.phone, t.orderId, t.message].filter(Boolean).join(" ").toLowerCase().indexOf(q) >= 0;
+    });
+    if (q) box.appendChild(h("p", { class: "hint", text: L("“" + OPS.ticketQuery + "” এর সাথে মিলে এমন " + rows.length + "টি টিকেট।", rows.length + " ticket(s) matching “" + OPS.ticketQuery + "”.") }));
+    if (!rows.length) { box.appendChild(h("p", { class: "hint", text: q ? L("এই খোঁজে কোনো সাপোর্ট টিকেট মেলেনি।", "No support tickets match this search.") : L("এই ফিল্টারে কোনো সাপোর্ট টিকেট নেই। গ্রাহকরা অ্যাপ বা ওয়েবসাইটের Help & Support থেকে টিকেট পাঠালে এখানে দেখা যাবে।", "No support tickets in this filter. Tickets sent from Help & Support in the app or website appear here.") })); return box; }
     var list = h("div", { class: "ops-list" });
-    OPS.tickets.forEach(function (t) {
+    rows.forEach(function (t) {
       var item = h("div", { class: "ops-item ops-ticket" });
       item.appendChild(h("div", { class: "ops-item-main" },
         h("div", { class: "ops-item-title" },
@@ -1260,7 +1570,7 @@
     sec.appendChild(h("div", { class: "row-between" },
       h("div", null,
         h("div", { class: "eyebrow", text: L("সার্ভার-সাইড পার্টনার প্ল্যাটফর্ম", "Server-side partner platform") }),
-        h("h2", { text: L("পার্টনার, পণ্য, চার্জ ও টাকার হিসাব", "Partners, products, fees & money") })
+        h("h2", { text: L("পার্টনার, পণ্য, অর্ডার, বুকিং, চার্জ ও টাকার হিসাব", "Partners, products, orders, bookings, fees & money") })
       ),
       h("button", { type: "button", class: "btn btn-sm", onclick: refreshOps }, L("রিফ্রেশ", "Refresh"))
     ));
@@ -1268,7 +1578,7 @@
     else if (OPS.notice) addAlert(sec, "ok", OPS.notice);
     addAlert(sec, "error", OPS.error);
     var tabs = h("div", { class: "tabs ops-tabs", role: "tablist" });
-    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
+    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
       tabs.appendChild(h("button", { type: "button", class: "tab" + (OPS.tab === t[0] ? " on" : ""), role: "tab", "aria-selected": OPS.tab === t[0] ? "true" : "false", onclick: function () { setOpsTab(t[0]); } }, t[1]));
     });
     sec.appendChild(tabs);
@@ -1276,6 +1586,8 @@
     else if (OPS.tab === "partners") sec.appendChild(opsPartnersPanel());
     else if (OPS.tab === "products") sec.appendChild(opsProductsPanel());
     else if (OPS.tab === "support") sec.appendChild(opsSupportPanel());
+    else if (OPS.tab === "orders") sec.appendChild(opsOrdersPanel());
+    else if (OPS.tab === "bookings") sec.appendChild(opsBookingsPanel());
     else sec.appendChild(opsFeesPanel());
     return sec;
   }
@@ -1359,7 +1671,7 @@
     var notes = h("section", { class: "card" });
     notes.appendChild(h("div", { class: "eyebrow", text: L("এখনকার অবস্থা", "Current status") }));
     notes.appendChild(h("h2", { text: L("কী সার্ভারে আছে, কী এখনো ডিভাইসে", "What is on the server and what is still on-device") }));
-    notes.appendChild(h("p", { class: "lead", text: L("রাইডার/দোকানদার আবেদন (ছবি ও ডকুমেন্টসহ), পণ্যের ক্যাটালগ ও মডারেশন, কমিশন/চার্জ, পার্টনারদের আয়-পেআউট লেজার এবং গ্রাহকদের সাপোর্ট টিকেট এখন Cloudflare KV-তে সার্ভারে থাকে ও উপরের অপারেশন সেকশন থেকে নিয়ন্ত্রণ করা যায়। গ্রাহক অর্ডার, রাইড ও পার্সেলও সার্ভারে (KV) থাকে এবং অ্যাপ/রাইডার/ওয়েবসাইট সেগুলো প্রসেস করে; এই কনসোলে আলাদা অর্ডার/বুকিং তালিকা এখনো যোগ করা হয়নি। অনলাইন পেমেন্ট ও ওয়ালেট চালু নেই — শুধু ক্যাশ।", "Rider/merchant applications (with photos and documents), the product catalogue and moderation, commission/fees, partner earnings-payout ledgers and customer support tickets now live server-side in Cloudflare KV and are controlled from the operations section above. Customer orders, rides and parcels are also server-side (KV) and processed by the apps, Rider app and website; a separate orders/bookings list is not built in this console yet. Online payment and wallet are not enabled — cash only.") }));
+    notes.appendChild(h("p", { class: "lead", text: L("রাইডার/দোকানদার আবেদন (ছবি ও ডকুমেন্টসহ), পণ্যের ক্যাটালগ ও মডারেশন, কমিশন/চার্জ, পার্টনারদের আয়-পেআউট লেজার এবং গ্রাহকদের সাপোর্ট টিকেট এখন Cloudflare KV-তে সার্ভারে থাকে ও উপরের অপারেশন সেকশন থেকে নিয়ন্ত্রণ করা যায়। গ্রাহক অর্ডার (খাবার/গ্রোসারি/শপ), রাইড ও পার্সেলও সার্ভারে (KV) থাকে এবং অ্যাপ/রাইডার/ওয়েবসাইট সেগুলো প্রসেস করে; উপরের “অর্ডার” ও “রাইড ও পার্সেল” ট্যাব থেকে অবস্থা-ফিল্টারসহ তালিকা, বিস্তারিত (পণ্য, ঠিকানা, গ্রাহক, রাইডার, ভাড়া/মোট, ইতিহাস) ও সংশ্লিষ্ট সাপোর্ট টিকেট দেখা যায়। অনলাইন পেমেন্ট ও ওয়ালেট চালু নেই — শুধু ক্যাশ।", "Rider/merchant applications (with photos and documents), the product catalogue and moderation, commission/fees, partner earnings-payout ledgers and customer support tickets live server-side in Cloudflare KV and are controlled from the operations section above. Customer orders (food/grocery/shop), rides and parcels are also server-side (KV) and processed by the apps, Rider app and website; the Orders and Rides & parcels tabs above show status-filtered lists, full details (items, addresses, customer, rider, totals/history) and related support tickets. Online payment and wallet are not enabled — cash only.") }));
     notes.appendChild(h("p", { class: "hint", text: L("সীমাবদ্ধতা: KV ফ্রি টিয়ারে দিনে প্রায় ১,০০০ লেখা যায় — পাইলটের জন্য যথেষ্ট, বেশি অর্ডার এলে ডাটাবেসে (D1) সরানো দরকার। সেলফি ফেস ম্যাচিং স্বয়ংক্রিয় নয় — ম্যানুয়াল রিভিউ।", "Limits: the KV free tier allows about 1,000 writes/day — fine for the pilot, but high order volume needs a real database (D1). Selfie face matching is not automatic — it is reviewed manually.") }));
     wrap.appendChild(notes);
 
