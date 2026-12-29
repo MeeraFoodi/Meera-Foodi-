@@ -99,7 +99,7 @@ class _SplashScreenState extends State<SplashScreen> {
               top: false,
               child: Center(
                 child: Text(
-                  'v2.0.0',
+                  'v2.1.0',
                   style: context.mfText.labelSmall?.copyWith(letterSpacing: 0.8),
                 ),
               ),

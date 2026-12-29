@@ -34,7 +34,8 @@ android {
 
     defaultConfig {
         applicationId = "xyz.meerafoodi.app"
-        minSdk = 23
+        // google_sign_in (Credential Manager) needs API 24+.
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

@@ -611,7 +611,13 @@ async function route(req, env, fetchImpl, url, p, method) {
     const caps = capabilities(env);
     return json({
       ok: true, apiVersion: "1", capabilities: caps,
-      google: { enabled: caps.google, startUrl: caps.google ? "/v1/auth/google/start" : null },
+      google: {
+        enabled: caps.google,
+        startUrl: caps.google ? "/v1/auth/google/start" : null,
+        // Public OAuth client id so native apps can run Google Sign-In (serverClientId) and post the ID token to /v1/auth/google/token.
+        clientId: caps.google ? env.GOOGLE_CLIENT_ID : null,
+        tokenUrl: caps.google ? "/v1/auth/google/token" : null
+      },
       sms: { enabled: caps.sms }, email: { enabled: caps.email, from: caps.email ? cfg(env, "EMAIL_FROM") : null },
       routing: { enabled: true, provider: env.ORS_API_KEY ? "openrouteservice" : "osrm", fallback: "osrm" },
       tracking: { enabled: true, minIntervalMs: 4000 },
@@ -738,6 +744,29 @@ async function route(req, env, fetchImpl, url, p, method) {
     return new Response(null, { status: 302, headers: { "Location": target, "Cache-Control": "no-store" } });
   }
   if (method === "GET" && p === "/v1/auth/google/callback") return handleGoogleCallback({ env, fetchImpl, url, req });
+  if (method === "POST" && p === "/v1/auth/google/token") {
+    // Native Google Sign-In: the app obtains an ID token on-device and we verify it with Google.
+    if (!capabilities(env).google) return json({ ok: false, error: "google_not_configured" }, 503);
+    const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
+    const idToken = String(body.idToken || "");
+    if (!/^[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+$/.test(idToken) || idToken.length > 4096) return json({ ok: false, error: "invalid_token" }, 400);
+    const ip = req.headers.get("CF-Connecting-IP") || "local";
+    if (await bumpDaily(env, "gtok:" + ip + ":" + new Date().toISOString().slice(0, 10), 60)) return json({ ok: false, error: "rate_limited" }, 429);
+    const infoRes = await fetchImpl("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken));
+    let info = null;
+    try { info = await infoRes.json(); } catch (e) {}
+    if (!infoRes.ok || !info || info.aud !== env.GOOGLE_CLIENT_ID || !info.sub) return json({ ok: false, error: "token_invalid" }, 401);
+    const issOk = info.iss === "https://accounts.google.com" || info.iss === "accounts.google.com";
+    if (!issOk) return json({ ok: false, error: "token_invalid" }, 401);
+    if (String(info.email_verified) !== "true") return json({ ok: false, error: "email_not_verified" }, 403);
+    const profile = {
+      sub: String(info.sub), email: String(info.email || "").toLowerCase(), name: String(info.name || ""),
+      picture: String(info.picture || ""), emailVerified: true
+    };
+    await env.KV.put("guser:" + profile.sub, JSON.stringify({ profile, updatedAt: Date.now() }), { expirationTtl: 60 * 60 * 24 * 365 * 2 });
+    const token = await signToken(env, { kind: "google", sub: profile.sub, email: profile.email, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 30 * 86400 });
+    return json({ ok: true, profile, token });
+  }
   if (method === "POST" && p === "/v1/auth/google/exchange") {
     const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
     const ticket = String(body.ticket || "");

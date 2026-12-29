@@ -20,11 +20,20 @@ class ApiException implements Exception {
 
 /// Result of a road-route query from the Worker (`/v1/route`).
 class RouteEstimate {
-  const RouteEstimate({required this.distanceM, required this.durationS, required this.provider});
+  const RouteEstimate({
+    required this.distanceM,
+    required this.durationS,
+    required this.provider,
+    this.geometry = const <List<double>>[],
+  });
 
   final double distanceM;
   final double durationS;
   final String provider;
+
+  /// Road geometry as `[lat, lng]` pairs (may be empty when the provider did
+  /// not return a shape).
+  final List<List<double>> geometry;
 
   double get km => distanceM / 1000;
   int get minutes => (durationS / 60).round();
@@ -94,6 +103,10 @@ class MeeraApi {
   Future<Map<String, dynamic>> exchangeGoogleTicket(String ticket) =>
       _post('/v1/auth/google/exchange', {'ticket': ticket});
 
+  /// Native Google Sign-In: the Worker verifies the on-device ID token.
+  Future<Map<String, dynamic>> verifyGoogleIdToken(String idToken) =>
+      _post('/v1/auth/google/token', {'idToken': idToken});
+
   Future<RouteEstimate> route({
     required double fromLat,
     required double fromLng,
@@ -109,6 +122,29 @@ class MeeraApi {
     if (distance == null || duration == null) {
       throw ApiException('route_failed');
     }
-    return RouteEstimate(distanceM: distance, durationS: duration, provider: (json['provider'] ?? 'osrm').toString());
+    return RouteEstimate(
+      distanceM: distance,
+      durationS: duration,
+      provider: (json['provider'] ?? 'osrm').toString(),
+      geometry: parseGeometry(json['geometry']),
+    );
+  }
+
+  /// Converts the Worker `geometry` array into `[lat, lng]` doubles, dropping
+  /// malformed entries.
+  static List<List<double>> parseGeometry(Object? raw) {
+    if (raw is! List) return const <List<double>>[];
+    final out = <List<double>>[];
+    for (final item in raw) {
+      if (item is List && item.length >= 2) {
+        final a = item[0];
+        final b = item[1];
+        if (a is! num || b is! num) continue;
+        final lat = a.toDouble();
+        final lng = b.toDouble();
+        if (lat.abs() <= 90 && lng.abs() <= 180) out.add([lat, lng]);
+      }
+    }
+    return out;
   }
 }

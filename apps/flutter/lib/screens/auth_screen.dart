@@ -7,6 +7,7 @@ import 'package:meera_ui/meera_ui.dart';
 import '../app.dart';
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/google_auth.dart';
 import '../core/ui.dart';
 import 'google_signin_screen.dart';
 
@@ -173,11 +174,9 @@ class _AuthScreenState extends State<AuthScreen> {
     if (_googleBusy) return;
     final state = AppScope.read(context);
     setState(() => _googleBusy = true);
-    bool available = false;
+    GoogleAuthResult result;
     try {
-      final cfg = await state.api.config();
-      final caps = cfg['capabilities'];
-      available = caps is Map && caps['google'] == true;
+      result = await GoogleAuthFlow(state.api).signIn();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _googleBusy = false);
@@ -186,14 +185,30 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     if (!mounted) return;
     setState(() => _googleBusy = false);
-    if (!available) {
-      showMfToast(context, state.t('googleUnavailable'), tone: MfToastTone.warning);
-      return;
+    switch (result.outcome) {
+      case GoogleAuthOutcome.success:
+        final email = result.email;
+        final name = result.name;
+        await state.setSession(MfSession(
+          name: name.isNotEmpty ? name : (email.isNotEmpty ? email.split('@').first : 'Google user'),
+          contact: email,
+          provider: 'google',
+        ));
+        if (!mounted) return;
+        widget.onDone();
+      case GoogleAuthOutcome.cancelled:
+        return;
+      case GoogleAuthOutcome.notConfigured:
+        showMfToast(context, state.t('googleUnavailable'), tone: MfToastTone.warning);
+      case GoogleAuthOutcome.failed:
+        showMfToast(context, state.t('googleFailed'), tone: MfToastTone.error);
+      case GoogleAuthOutcome.browserUnavailable:
+        // No browser that supports auth tabs: last resort is the in-app WebView flow.
+        final ok = await Navigator.of(context).push<bool>(
+          MaterialPageRoute<bool>(builder: (_) => const GoogleSignInScreen()),
+        );
+        if (ok == true && mounted) widget.onDone();
     }
-    final result = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => const GoogleSignInScreen()),
-    );
-    if (result == true && mounted) widget.onDone();
   }
 
   Future<void> _guest() async {
@@ -223,14 +238,27 @@ class _AuthScreenState extends State<AuthScreen> {
                       children: [
                         MfLogoMark(assetPath: 'assets/brand/icon-original.png', size: 30),
                         const SizedBox(width: 8),
-                        Text('Meera Foodi', style: context.mfText.titleLarge?.copyWith(fontSize: 17)),
+                        Flexible(
+                          child: Text(
+                            'Meera Foodi',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.mfText.titleLarge?.copyWith(fontSize: 17),
+                          ),
+                        ),
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton.icon(
                     onPressed: state.toggleLang,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      minimumSize: const Size(0, 40),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                     icon: const Icon(Icons.translate_rounded, size: 17),
-                    label: Text(isBn ? 'English' : 'বাংলা'),
+                    label: Text(isBn ? 'English' : 'বাংলা', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ],
               ),

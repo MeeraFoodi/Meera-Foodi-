@@ -194,7 +194,10 @@ class _StoreCard extends StatelessWidget {
                             style: context.mfText.titleMedium?.copyWith(fontSize: 15.5, fontWeight: FontWeight.w700),
                           ),
                         ),
-                        if (badge != null && badge.isNotEmpty) MfPill(label: badge, tone: MfTone.brand),
+                        if (badge != null && badge.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Flexible(child: MfPill(label: badge, tone: MfTone.brand)),
+                        ],
                       ],
                     ),
                     if (item['subtitle'] != null) ...[

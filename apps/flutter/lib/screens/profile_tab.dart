@@ -132,13 +132,15 @@ class ProfileTab extends StatelessWidget {
                       ),
                       if (!loggedIn) ...[
                         const SizedBox(width: 8),
-                        MfButton(
-                          label: state.t('loginNow'),
-                          size: MfButtonSize.sm,
-                          expanded: false,
-                          color: Colors.white,
-                          foreground: MfColors.brand,
-                          onPressed: onRequireAuth,
+                        Flexible(
+                          child: MfButton(
+                            label: state.t('loginNow'),
+                            size: MfButtonSize.sm,
+                            expanded: false,
+                            color: Colors.white,
+                            foreground: MfColors.brand,
+                            onPressed: onRequireAuth,
+                          ),
                         ),
                       ],
                     ],
@@ -327,7 +329,7 @@ class ProfileTab extends StatelessWidget {
                 const SizedBox(height: 22),
                 Center(
                   child: Text(
-                    'Meera Foodi · v2.0.0',
+                    'Meera Foodi · v2.1.0',
                     style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, letterSpacing: 0.4),
                   ),
                 ),

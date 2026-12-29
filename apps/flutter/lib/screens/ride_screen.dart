@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
@@ -9,6 +10,7 @@ import '../core/fare.dart';
 import '../core/nav.dart';
 import '../core/ui.dart';
 import '../widgets/area_picker.dart';
+import '../widgets/mf_map.dart';
 import '../widgets/page_header.dart';
 import '../widgets/route_parts.dart';
 
@@ -177,6 +179,14 @@ class _RideScreenState extends State<RideScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        MfRouteMap(
+                          accent: MfColors.ride,
+                          pickup: pickup == null ? null : LatLng(pickup.lat, pickup.lng),
+                          drop: drop == null ? null : LatLng(drop.lat, drop.lng),
+                          geometry: route?.geometry ?? const <List<double>>[],
+                          emptyLabel: state.t('routeMapHint'),
+                        ),
+                        const SizedBox(height: 12),
                         MfRoutePickers(
                           pickup: pickup,
                           drop: drop,
@@ -219,23 +229,27 @@ class _RideScreenState extends State<RideScreen> {
                         const SizedBox(height: 18),
                         MfSectionHeader(title: state.t('vehicleLabel')),
                         const SizedBox(height: 10),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < _vehicles(state).length; i++) ...[
-                              if (i > 0) const SizedBox(width: 10),
-                              Expanded(
-                                child: _VehicleCard(
-                                  vehicle: _vehicles(state)[i],
-                                  selected: _vehicles(state)[i].id == (vehicle?.id ?? _vehicleId),
-                                  isBn: isBn,
-                                  km: km,
-                                  onTap: () => setState(() => _vehicleId = _vehicles(state)[i].id),
-                                  strings: state.t,
+                        // IntrinsicHeight gives the Row a bounded cross axis inside the
+                        // scroll view; a bare stretch Row here has no height and renders nothing.
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < _vehicles(state).length; i++) ...[
+                                if (i > 0) const SizedBox(width: 10),
+                                Expanded(
+                                  child: _VehicleCard(
+                                    vehicle: _vehicles(state)[i],
+                                    selected: _vehicles(state)[i].id == (vehicle?.id ?? _vehicleId),
+                                    isBn: isBn,
+                                    km: km,
+                                    onTap: () => setState(() => _vehicleId = _vehicles(state)[i].id),
+                                    strings: state.t,
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                         const SizedBox(height: 18),
                         if (route != null && km != null && vehicle != null && fare != null)

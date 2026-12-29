@@ -466,3 +466,45 @@ test("live tracking: push/get, validation, write throttling, staleness", async (
   res = await call(webEnv, "OPTIONS", "/v1/track/push", null, { Origin: "https://evil.example" }, null);
   assert.equal(res.headers.get("Access-Control-Allow-Origin"), null);
 });
+
+test("native Google Sign-In: /v1/auth/google/token verifies the ID token and config exposes the client id", async () => {
+  const env = { KV: makeKV(), ...BASE_ENV };
+  const cfgRes = await call(env, "GET", "/v1/config");
+  const cfgData = await cfgRes.json();
+  assert.equal(cfgData.google.clientId, env.GOOGLE_CLIENT_ID);
+  assert.equal(cfgData.google.tokenUrl, "/v1/auth/google/token");
+
+  const idToken = "aaa.bbb.ccc";
+  const good = fakeFetch([], [
+    ["oauth2.googleapis.com/tokeninfo", () => new Response(JSON.stringify({
+      aud: env.GOOGLE_CLIENT_ID, sub: "777", email: "Native@Gmail.com", email_verified: "true",
+      name: "Native User", picture: "", iss: "accounts.google.com"
+    }), { status: 200 })]
+  ]);
+  let res = await call(env, "POST", "/v1/auth/google/token", { idToken }, {}, good);
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.profile.email, "native@gmail.com");
+  assert.equal(data.profile.sub, "777");
+  assert.equal((await verifyToken(env, data.token)).kind, "google");
+
+  res = await call(env, "POST", "/v1/auth/google/token", { idToken: "not a jwt" }, {}, good);
+  assert.equal(res.status, 400);
+
+  const wrongAud = fakeFetch([], [
+    ["oauth2.googleapis.com/tokeninfo", () => new Response(JSON.stringify({ aud: "someone-else", sub: "1", email: "x@gmail.com", email_verified: "true", iss: "accounts.google.com" }), { status: 200 })]
+  ]);
+  res = await call(env, "POST", "/v1/auth/google/token", { idToken }, {}, wrongAud);
+  assert.equal(res.status, 401);
+
+  const unverified = fakeFetch([], [
+    ["oauth2.googleapis.com/tokeninfo", () => new Response(JSON.stringify({ aud: env.GOOGLE_CLIENT_ID, sub: "1", email: "x@gmail.com", email_verified: "false", iss: "accounts.google.com" }), { status: 200 })]
+  ]);
+  res = await call(env, "POST", "/v1/auth/google/token", { idToken }, {}, unverified);
+  assert.equal(res.status, 403);
+
+  const off = { KV: makeKV() };
+  res = await call(off, "POST", "/v1/auth/google/token", { idToken }, {}, good);
+  assert.equal(res.status, 503);
+});

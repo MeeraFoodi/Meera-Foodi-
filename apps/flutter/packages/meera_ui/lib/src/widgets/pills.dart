@@ -66,14 +66,18 @@ class MfPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[Icon(icon, size: 13, color: fg), const SizedBox(width: 4)],
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: MfTheme.fontBody,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: fg,
-              height: 1.25,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: MfTheme.fontBody,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: fg,
+                height: 1.25,
+              ),
             ),
           ),
         ],
@@ -181,29 +185,37 @@ class MfPriceText extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Text(
-          price,
-          style: TextStyle(
-            fontFamily: MfTheme.fontDisplay,
-            fontFamilyFallback: const [MfTheme.fontBody],
-            fontSize: size,
-            fontWeight: FontWeight.w700,
-            color: color ?? context.mfInk,
-            height: 1.15,
+        Flexible(
+          child: Text(
+            price,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: MfTheme.fontDisplay,
+              fontFamilyFallback: const [MfTheme.fontBody],
+              fontSize: size,
+              fontWeight: FontWeight.w700,
+              color: color ?? context.mfInk,
+              height: 1.15,
+            ),
           ),
         ),
         if (oldPrice != null) ...[
           const SizedBox(width: 6),
-          Text(
-            oldPrice!,
-            style: TextStyle(
-              fontFamily: MfTheme.fontDisplay,
-              fontSize: size * 0.8,
-              fontWeight: FontWeight.w500,
-              color: context.mfMuted,
-              decoration: TextDecoration.lineThrough,
-              decorationColor: context.mfMuted,
-              height: 1.15,
+          Flexible(
+            child: Text(
+              oldPrice!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: MfTheme.fontDisplay,
+                fontSize: size * 0.8,
+                fontWeight: FontWeight.w500,
+                color: context.mfMuted,
+                decoration: TextDecoration.lineThrough,
+                decorationColor: context.mfMuted,
+                height: 1.15,
+              ),
             ),
           ),
         ],

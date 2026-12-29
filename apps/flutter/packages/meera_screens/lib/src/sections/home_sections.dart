@@ -448,14 +448,18 @@ class _BannerCard extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                cta,
-                                style: TextStyle(
-                                  fontFamily: MfTheme.fontDisplay,
-                                  fontFamilyFallback: const [MfTheme.fontBody],
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: darkTone,
+                              Flexible(
+                                child: Text(
+                                  cta,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontFamily: MfTheme.fontDisplay,
+                                    fontFamilyFallback: const [MfTheme.fontBody],
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: darkTone,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 2),
@@ -519,26 +523,34 @@ class MfCategoryGridSection extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            itemCount: items.length,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 8,
-              childAspectRatio: 0.8,
-            ),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              final tone = _tones[index % _tones.length];
-              return _CategoryTile(
-                label: ctx.resolve(item['label']),
-                emoji: item['emoji']?.toString(),
-                image: item['image']?.toString(),
-                tone: tone,
-                onTap: () => ctx.onAction(MfActionSpec.fromJson(mfAsMap(item['action']))),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const spacing = 8.0;
+              final tileWidth = (constraints.maxWidth - spacing * (columns - 1)) / columns;
+              // Square image + gap + one line of label (Bangla glyphs need the extra height).
+              final labelHeight = 12 * 1.5 * MediaQuery.textScalerOf(context).scale(1) + 4;
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                itemCount: items.length,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: spacing,
+                  mainAxisExtent: tileWidth + 6 + labelHeight,
+                ),
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  final tone = _tones[index % _tones.length];
+                  return _CategoryTile(
+                    label: ctx.resolve(item['label']),
+                    emoji: item['emoji']?.toString(),
+                    image: item['image']?.toString(),
+                    tone: tone,
+                    onTap: () => ctx.onAction(MfActionSpec.fromJson(mfAsMap(item['action']))),
+                  );
+                },
               );
             },
           ),
@@ -590,7 +602,8 @@ class _CategoryTile extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Text(
+            Flexible(
+              child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -599,6 +612,7 @@ class _CategoryTile extends StatelessWidget {
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: context.mfInk,
+              ),
               ),
             ),
           ],

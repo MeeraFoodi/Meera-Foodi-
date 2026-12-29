@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
@@ -10,6 +11,7 @@ import '../core/fare.dart';
 import '../core/nav.dart';
 import '../core/ui.dart';
 import '../widgets/area_picker.dart';
+import '../widgets/mf_map.dart';
 import '../widgets/page_header.dart';
 import '../widgets/route_parts.dart';
 
@@ -210,6 +212,14 @@ class _ParcelScreenState extends State<ParcelScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        MfRouteMap(
+                          accent: MfColors.parcel,
+                          pickup: from == null ? null : LatLng(from.lat, from.lng),
+                          drop: to == null ? null : LatLng(to.lat, to.lng),
+                          geometry: _route?.geometry ?? const <List<double>>[],
+                          emptyLabel: state.t('routeMapHint'),
+                        ),
+                        const SizedBox(height: 12),
                         MfRoutePickers(
                           pickup: from,
                           drop: to,

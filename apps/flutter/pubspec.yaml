@@ -1,7 +1,7 @@
 name: meera_customer
 description: "Meera Foodi — food, grocery, ride, shops and parcel in one app."
 publish_to: 'none'
-version: 2.0.0+200
+version: 2.1.0+210
 
 environment:
   sdk: ^3.9.0
@@ -17,6 +17,11 @@ dependencies:
   shared_preferences: ^2.3.3
   url_launcher: ^6.3.1
   webview_flutter: ^4.10.0
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  geolocator: ^14.2.0
+  google_sign_in: ^7.2.0
+  flutter_web_auth_2: ^6.1.0
 
 dev_dependencies:
   flutter_test:

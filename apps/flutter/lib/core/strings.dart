@@ -81,7 +81,7 @@ class MfStrings {
       'অতিথি হিসেবে সব দেখা যায়; অর্ডার ও সেভ করা তথ্যের জন্য লগইন লাগবে।',
       'You can browse everything as a guest; logging in is needed for orders and saved data.',
     ],
-    'loginNow': ['লগইন / সাইনআপ', 'Log in / Sign up'],
+    'loginNow': ['লগইন করুন', 'Log in'],
     'logout': ['লগআউট', 'Log out'],
     'loggedInAs': ['লগইন করা আছে', 'Signed in'],
     'guestName': ['অতিথি', 'Guest'],
@@ -221,7 +221,7 @@ class MfStrings {
       'ভাড়া আনুমানিক; রাস্তার অবস্থা ও অপেক্ষার সময় অনুযায়ী বদলাতে পারে।',
       'Fare is an estimate and may change with traffic and waiting time.',
     ],
-    'bookRide': ['রাইড বুক করুন', 'Book ride'],
+    'bookRide': ['বুক করুন', 'Book ride'],
     'rideBookingSoonTitle': ['রাইড বুকিং শীঘ্রই আসছে', 'Ride booking is coming soon'],
     'rideBookingSoonMsg': [
       'লাইভ ড্রাইভার নিয়োগ ও ট্র্যাকিং এখনো সার্ভারে যুক্ত হয়নি। দূরত্ব ও ভাড়ার হিসাব এখনই ব্যবহার করতে পারেন।',
@@ -258,7 +258,7 @@ class MfStrings {
       'খরচ আনুমানিক; পার্সেলের ওজন ও আকার অনুযায়ী চূড়ান্ত ভাড়া নির্ধারিত হবে।',
       'Estimate only; final fare depends on parcel weight and size.',
     ],
-    'bookParcel': ['পার্সেল বুক করুন', 'Book parcel'],
+    'bookParcel': ['বুক করুন', 'Book parcel'],
     'parcelSoonTitle': ['পার্সেল বুকিং শীঘ্রই আসছে', 'Parcel booking is coming soon'],
     'parcelSoonMsg': [
       'লাইভ পার্সেল বুকিং ও ট্র্যাকিং এখনো সার্ভারে যুক্ত হয়নি। খরচের আনুমানিক হিসাব এখনই দেখতে পারেন।',
@@ -378,8 +378,8 @@ class MfStrings {
       'Meera Foodi is a super app — food, grocery, ride, shops and parcel together.',
     ],
     'aboutNote': [
-      'এটি নতুন ডিজাইনের রিলিজ ২.০.০। কিছু সেবা ধাপে ধাপে চালু হচ্ছে।',
-      'This is release 2.0.0 with the new design. Some services are being switched on step by step.',
+      'এটি নতুন ডিজাইনের রিলিজ ২.১.০। কিছু সেবা ধাপে ধাপে চালু হচ্ছে।',
+      'This is release 2.1.0 with the new design. Some services are being switched on step by step.',
     ],
     'partnerLoadError': ['পোর্টাল লোড করা যায়নি। ইন্টারনেট দেখুন বা ব্রাউজারে খুলুন।', 'Could not load the portal. Check your connection or open in browser.'],
     'openInBrowser': ['ব্রাউজারে খুলুন', 'Open in browser'],
@@ -405,6 +405,24 @@ class MfStrings {
     'viewCart': ['কার্ট দেখুন', 'View cart'],
     'favouriteAdded': ['ফেভারিটে যোগ হয়েছে', 'Added to favourites'],
     'favouriteRemoved': ['ফেভারিট থেকে সরানো হয়েছে', 'Removed from favourites'],
+
+    // Location / maps (v2.1)
+    'useMyLocation': ['আমার বর্তমান লোকেশন', 'Use my current location'],
+    'pickOnMap': ['ম্যাপে বেছে নিন', 'Pick on map'],
+    'mapPickTitle': ['ম্যাপ সরিয়ে পিনটি আপনার ঠিকানায় রাখুন', 'Move the map to place the pin on your address'],
+    'confirmLocation': ['এই লোকেশন নিশ্চিত করুন', 'Confirm this location'],
+    'nearestArea': ['কাছের এলাকা', 'Nearest area'],
+    'outsideService': ['এই জায়গাটি এখনো আমাদের সার্ভিস এলাকার বাইরে (ঢাকা শহর)।', 'This point is outside our service area (Dhaka city) for now.'],
+    'locating': ['লোকেশন খোঁজা হচ্ছে…', 'Finding your location…'],
+    'gpsOff': ['ফোনের লোকেশন (GPS) বন্ধ আছে। চালু করে আবার চেষ্টা করুন।', 'Location (GPS) is turned off on this phone. Turn it on and try again.'],
+    'gpsDenied': ['লোকেশনের অনুমতি দেওয়া হয়নি। তালিকা থেকে এলাকা বেছে নিন বা ম্যাপ ব্যবহার করুন।', 'Location permission was not granted. Pick an area from the list or use the map.'],
+    'gpsDeniedForever': ['লোকেশনের অনুমতি বন্ধ করা আছে। ফোনের Settings → Apps → Meera Foodi → Permissions থেকে চালু করুন।', 'Location permission is blocked. Enable it in Settings → Apps → Meera Foodi → Permissions.'],
+    'gpsFailed': ['লোকেশন পাওয়া যায়নি। খোলা জায়গায় গিয়ে আবার চেষ্টা করুন।', 'Could not get a location fix. Try again in an open area.'],
+    'gpsOutside': ['আপনার বর্তমান লোকেশন ঢাকা সার্ভিস এলাকার বাইরে। তালিকা থেকে এলাকা বেছে নিন।', 'Your current location is outside the Dhaka service area. Pick an area from the list.'],
+    'locatedNear': ['আপনি আছেন', 'You are near'],
+    'pinSaved': ['ম্যাপ পিন সেভ হয়েছে', 'Map pin saved'],
+    'routeMapHint': ['যাত্রা শুরু ও গন্তব্য বেছে নিলে ম্যাপে রাস্তা দেখা যাবে।', 'Pick pickup and destination to see the road on the map.'],
+    'onMap': ['ম্যাপে', 'On map'],
   };
 
   /// Returns the localised value for [key]; falls back to the key itself so

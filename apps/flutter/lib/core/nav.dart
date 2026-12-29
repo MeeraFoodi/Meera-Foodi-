@@ -27,8 +27,8 @@ void goTab(BuildContext context, int index) {
   }
 }
 
-void _push(BuildContext context, Widget screen) {
-  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+Future<T?> _push<T>(BuildContext context, Widget screen) {
+  return Navigator.of(context).push<T>(MaterialPageRoute<T>(builder: (_) => screen));
 }
 
 Future<void> pushLocation(BuildContext context) async {
@@ -163,4 +163,4 @@ Future<void> showComingSoonSheet(
 }
 
 /// Pushes an arbitrary screen onto the navigation stack.
-void pushScreen(BuildContext context, Widget screen) => _push(context, screen);
+Future<T?> pushScreen<T>(BuildContext context, Widget screen) => _push<T>(context, screen);

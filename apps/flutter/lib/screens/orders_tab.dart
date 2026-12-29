@@ -22,9 +22,16 @@ class OrdersTab extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Row(
               children: [
-                Text(state.t('ordersTitle'), style: context.mfText.displaySmall?.copyWith(fontSize: 22)),
-                const Spacer(),
-                MfPill(label: state.t('comingSoon'), tone: MfTone.amber, icon: Icons.schedule_rounded),
+                Expanded(
+                  child: Text(
+                    state.t('ordersTitle'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.mfText.displaySmall?.copyWith(fontSize: 22),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(child: MfPill(label: state.t('comingSoon'), tone: MfTone.amber, icon: Icons.schedule_rounded)),
               ],
             ),
           ),

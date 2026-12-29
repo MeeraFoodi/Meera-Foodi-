@@ -102,7 +102,9 @@ class MfHomeSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MfShimmer(
-      child: Column(
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const MfSkeletonBox(width: 140, height: 16, radius: 6),
@@ -145,6 +147,7 @@ class MfHomeSkeleton extends StatelessWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }

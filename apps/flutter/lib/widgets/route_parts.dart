@@ -426,12 +426,15 @@ class MfBookingBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              MfButton(
-                label: actionLabel,
-                icon: icon,
-                expanded: false,
-                color: accent,
-                onPressed: onAction,
+              Flexible(
+                flex: 2,
+                child: MfButton(
+                  label: actionLabel,
+                  icon: icon,
+                  expanded: false,
+                  color: accent,
+                  onPressed: onAction,
+                ),
               ),
             ],
           ),

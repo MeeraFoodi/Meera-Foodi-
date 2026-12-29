@@ -62,6 +62,8 @@ class AppState extends ChangeNotifier {
   static const _kTheme = 'mf.theme';
   static const _kArea = 'mf.area';
   static const _kAddress = 'mf.address';
+  static const _kLat = 'mf.lat';
+  static const _kLng = 'mf.lng';
   static const _kSession = 'mf.session';
   static const _kCart = 'mf.cart';
   static const _kFavs = 'mf.favs';
@@ -126,9 +128,22 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setArea(String id, String addressLine) async {
+  /// Exact point chosen on the map or from GPS (null when the user only
+  /// picked an area from the list).
+  double? get pinLat => _prefs.getDouble(_kLat);
+  double? get pinLng => _prefs.getDouble(_kLng);
+  bool get hasPin => pinLat != null && pinLng != null;
+
+  Future<void> setArea(String id, String addressLine, {double? lat, double? lng}) async {
     await _prefs.setString(_kArea, id);
     await _prefs.setString(_kAddress, addressLine.trim());
+    if (lat != null && lng != null) {
+      await _prefs.setDouble(_kLat, lat);
+      await _prefs.setDouble(_kLng, lng);
+    } else {
+      await _prefs.remove(_kLat);
+      await _prefs.remove(_kLng);
+    }
     notifyListeners();
   }
 
