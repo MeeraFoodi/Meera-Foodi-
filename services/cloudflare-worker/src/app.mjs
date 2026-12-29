@@ -765,16 +765,26 @@ async function appLatestRelease(env, fetchImpl, kind) {
   }
   const repo = String(env.GITHUB_REPO || "MeeraFoodi/Meera-Foodi-").trim();
   let list = null;
-  try {
-    const r = await fetchImpl("https://api.github.com/repos/" + repo + "/releases?per_page=30", {
-      headers: {
-        "Accept": "application/vnd.github+json",
-        "User-Agent": "meera-foodi-worker",
-        "X-GitHub-Api-Version": "2022-11-28"
+  const baseHeaders = {
+    "Accept": "application/vnd.github+json",
+    "User-Agent": "meera-foodi-worker",
+    "X-GitHub-Api-Version": "2022-11-28"
+  };
+  const releasesUrl = "https://api.github.com/repos/" + repo + "/releases?per_page=30";
+  // Optional GITHUB_TOKEN raises the GitHub API rate limit; if it is expired
+  // or rejected, retry once anonymously before falling back to the stale copy.
+  for (const auth of env.GITHUB_TOKEN ? [true, false] : [false]) {
+    try {
+      const headers = auth ? Object.assign({}, baseHeaders, { Authorization: "Bearer " + env.GITHUB_TOKEN }) : baseHeaders;
+      const r = await fetchImpl(releasesUrl, { headers });
+      if (r && r.ok) {
+        list = await r.json();
+        break;
       }
-    });
-    if (r && r.ok) list = await r.json();
-  } catch (e) { list = null; }
+    } catch (e) {
+      // Try the next auth mode, then the stale cache below.
+    }
+  }
   let info = null;
   if (Array.isArray(list)) {
     const releases = list.slice().sort((a, b) => {

@@ -5,7 +5,7 @@ import { pick } from "@/lib/hooks";
 import { apiBase } from "@/lib/livemap";
 import type { Locale } from "@/lib/types";
 
-export const RIDER_VERSION = "1.0.0";
+export const RIDER_VERSION = "1.1.0";
 export const RIDER_APK_NAME = `MeeraFoodiRider-v${RIDER_VERSION}.apk`;
 export const RIDER_APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v${RIDER_VERSION}/${RIDER_APK_NAME}`;
 export const RIDER_RELEASES_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases";
@@ -17,7 +17,7 @@ interface RiderRelease {
   sha256: string;
 }
 
-const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 55352413, sha256: "00a7e5431d332f51b5000c745945a40347aa0714702f9de5bc41215b2eebce28" };
+const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 55728181, sha256: "e8c380cf3a99ba7fd147f4b8782b9a8320816414cd56c164b302f9c3888b38f0" };
 
 function sizeLabel(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
@@ -26,7 +26,7 @@ function sizeLabel(bytes: number): string {
 
 /** Download card for the Meera Foodi Rider Android app. Reads the latest
  * published rider APK from the Worker (`/v1/app/latest/rider`) and falls back
- * to the v1.0.0 GitHub release link when the request fails. */
+ * to the v1.1.0 GitHub release link when the request fails. */
 export function RiderDownload({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [rel, setRel] = useState<RiderRelease>(FALLBACK);
@@ -95,8 +95,8 @@ export function RiderDownload({ locale, compact = false }: { locale: Locale; com
       </p>
       <p className="hint mt-1">
         {t(
-          "Limits in v1.0.0: cash payment only (no in-app payout yet); GPS is shared while the Rider app is open in the foreground; in-app updates download new Rider APKs inside the app.",
-          "v1.0.0-এর সীমাবদ্ধতা: শুধু ক্যাশ পেমেন্ট (অ্যাপ থেকে পেআউট এখনো নেই); রাইডার অ্যাপ ফোরগ্রাউন্ডে খোলা থাকলে GPS শেয়ার হয়; অ্যাপের ভেতর থেকেই নতুন রাইডার APK আপডেট ডাউনলোড হয়।",
+          "v1.1.0 adds an original looping request ringtone with vibration, a live rider-to-pickup route with remaining distance/ETA (then pickup-to-drop), nearby-first dispatch and one-tap calling. Limits: cash payment only (no in-app payout yet); GPS is shared while the Rider app is open in the foreground; in-app updates download new Rider APKs inside the app.",
+          "v1.1.0-এ আছে নিজস্ব লুপিং রিকোয়েস্ট রিংটোন ও ভাইব্রেশন, রাইডার থেকে পিকআপ পর্যন্ত লাইভ রুট ও বাকি দূরত্ব/ইটিএ (পরে পিকআপ থেকে গন্তব্য), কাছের রাইডারকে আগে ডিসপ্যাচ আর এক ট্যাপে কল। সীমাবদ্ধতা: শুধু ক্যাশ পেমেন্ট (অ্যাপ থেকে পেআউট এখনো নেই); রাইডার অ্যাপ ফোরগ্রাউন্ডে খোলা থাকলে GPS শেয়ার হয়; অ্যাপের ভেতর থেকেই নতুন রাইডার APK আপডেট ডাউনলোড হয়।",
         )}
       </p>
       {rel.sha256 ? (
