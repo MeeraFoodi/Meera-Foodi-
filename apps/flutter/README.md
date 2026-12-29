@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.0.0)
+# Meera Foodi — Flutter customer app (v2.1.1)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
@@ -10,9 +10,9 @@ offers, favourites, messages and support.
 apps/flutter/
 ├─ lib/
 │  ├─ main.dart / app.dart        app bootstrap + root switcher (splash → onboarding → location → auth → shell)
-│  ├─ core/                       API client, app state, catalogue, fare rules, i18n, navigation
+│  ├─ core/                       API client, place model, app state, catalogue, fare rules, location/geo, Google auth, i18n, navigation
 │  ├─ screens/                    splash, onboarding, location, auth, shell tabs, ride, parcel, product, store…
-│  └─ widgets/                    shared page header, area picker, route/fare widgets
+│  └─ widgets/                    shared page header, place search picker, map (OSM), route/fare widgets
 ├─ packages/
 │  ├─ meera_ui/                   design system (tokens, theme, buttons, cards, inputs, sheets, logo…)
 │  └─ meera_screens/              server-driven JSON section renderer
@@ -34,16 +34,19 @@ apps/flutter/
 Base URL: `https://api.meerafoodi.xyz`. Only endpoints that exist on the Worker
 are called; anything not built yet is shown as **শীঘ্রই আসছে / Coming soon**.
 
-- `GET /v1/config` — capability check before Google Sign-In.
+- `GET /v1/config` — capability + Google client id check before sign-in.
 - `POST /v1/otp/send` · `/v1/otp/verify` — phone OTP login.
 - `POST /v1/email/send` · `/v1/email/verify` — email OTP login.
-- `GET /v1/auth/google/start` → in-app WebView → `/v1/auth/google/exchange` — Google Sign-In.
-- `GET /v1/route?from=lat,lng&to=lat,lng&profile=driving-car` — real road distance/time used by Ride and Parcel estimates.
+- `GET /v1/auth/google/start` → Chrome Custom Tab (`flutter_web_auth_2`, callback `meerafoodi://oauth`) → `POST /v1/auth/google/exchange` — Google Sign-In. The native `google_sign_in` picker is only a fallback when no Custom Tab browser is available.
+- `POST /v1/auth/google/token` — fallback verification of a native Google ID token.
+- `GET /v1/route?from=lat,lng&to=lat,lng&profile=driving-car` — real road distance/time + polyline used by Ride and Parcel maps/estimates.
+- `GET /v1/geocode?q=&near=lat,lng` — place search across Bangladesh (shop, house, road, area, town) via Photon/Nominatim.
+- `GET /v1/geocode/reverse?at=lat,lng` — reverse-geocoded address for GPS and the map pin picker.
 
 Coming soon in-app (no Worker endpoint yet): online checkout/orders, ride and
 parcel booking/tracking/history, wallet, server-side notifications, support
 tickets. Cart, favourites, area and session are stored on the device with
-`shared_preferences`.
+`shared_preferences` (including the saved `MfPlace`).
 
 ## Develop
 
@@ -51,14 +54,14 @@ tickets. Cart, favourites, area and session are stored on the device with
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 12 pure tests: screens, i18n keys, assets, catalogue, fares
+flutter test        # 116 tests: pure logic, place search/merge, Google flow, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-uploads `MeeraFoodi-v2.0.0.apk` and publishes the `v2.0.0` GitHub Release).
+uploads `MeeraFoodi-v2.1.1.apk` and publishes the `v2.1.1` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.
@@ -67,7 +70,9 @@ it, local release builds fall back to the debug key.
 
 - applicationId: `xyz.meerafoodi.app` (upgrade path from v1.x when signed with the same key)
 - namespace / Kotlin package: `xyz.meerafoodi.meera_customer`
-- label: `Meera Foodi`, minSdk 23, adaptive + legacy launcher icons generated from `assets/brand/icon-original.png`
+- label: `Meera Foodi`, minSdk 24 (Android 7.0), adaptive + legacy launcher icons generated from `assets/brand/icon-original.png`
+- `meerafoodi://oauth` callback activity for the browser Google sign-in; `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` requested only when tapping "Use my current location"
+- Map tiles/data © OpenStreetMap contributors (flutter_map)
 
 ## Regenerating data
 
