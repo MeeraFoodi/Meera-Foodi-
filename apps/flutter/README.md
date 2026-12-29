@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.1.3)
+# Meera Foodi — Flutter customer app (v2.2.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
@@ -55,14 +55,14 @@ tickets. Cart, favourites, area and session are stored on the device with
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 122 tests: pure logic, place search/merge, Google flow, per-screen layout (360/320 px, bn/en)
+flutter test        # 127 tests: pure logic, place search/merge, Google flow, booking/tracking flow, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-uploads `MeeraFoodi-v2.1.3.apk` and publishes the `v2.1.3` GitHub Release).
+uploads `MeeraFoodi-v2.2.0.apk` and publishes the `v2.2.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.

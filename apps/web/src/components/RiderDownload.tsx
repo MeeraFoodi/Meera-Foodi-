@@ -17,7 +17,7 @@ interface RiderRelease {
   sha256: string;
 }
 
-const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 0, sha256: "" };
+const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 55352413, sha256: "00a7e5431d332f51b5000c745945a40347aa0714702f9de5bc41215b2eebce28" };
 
 function sizeLabel(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
