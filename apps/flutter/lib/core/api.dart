@@ -309,6 +309,12 @@ class MeeraApi {
 
   /* ------------------- notifications + support tickets ------------------- */
 
+  /// Registers this phone's FCM token under the random device notify key so
+  /// the Worker can deliver order/ride/parcel/support push notifications.
+  Future<void> registerPush(String key, String token, {String platform = 'customer'}) async {
+    await _post('/v1/notifications/register', {'key': key, 'token': token, 'platform': platform});
+  }
+
   Future<List<MfAppNotification>> listNotifications(String key) async {
     final json = await _post('/v1/notifications/list', {'key': key});
     final raw = json['notifications'];

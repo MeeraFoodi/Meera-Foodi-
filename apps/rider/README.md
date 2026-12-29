@@ -1,4 +1,4 @@
-# Meera Foodi Rider (v1.3.0)
+# Meera Foodi Rider (v1.4.0)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
 live ride, parcel and food/grocery/shop delivery order requests from the
@@ -8,7 +8,7 @@ track earnings. Bangla by default, English toggle, light / dark / system theme,
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.3.0+4`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.4.0+5`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - **Rider-only palette** (`lib/core/theme.dart`): primary blue `#1D4ED8`,
   secondary violet `#6D28D9`, light cream background `#FEF6E5`, dark navy
   background `#0E1626` (injected into `meera_ui` via `MfThemeColors`; the
@@ -34,7 +34,17 @@ Meera Foodi logo, colours and header — original code and design.
    issues/review note, refresh button, and a link to the rider portal
    (`https://meerafoodi.xyz/rider`) for applying, updating details or
    downloading the APK after approval.
-3. **Home** (`screens/home_screen.dart`) — live OpenStreetMap map with cached
+3. **Background request push (v1.4.0)** — `core/push.dart` initialises
+   Firebase Messaging, asks notification permission on Android 13+ and, once
+   signed in, registers the phone's FCM token at `POST /v1/rider/push-token`
+   (refreshed on token rotation). The Worker sends a high-priority FCM
+   notification (`meera_updates` channel, Rider blue accent) for new ride
+   (matching vehicle type), parcel and delivery order offers to online riders
+   with a fresh online state and a registered token. Tapping opens the app;
+   foreground polling, the request card and the looping ringtone/vibration are
+   unchanged. If Firebase or permission is unavailable the app keeps working
+   with foreground polling.
+4. **Home** (`screens/home_screen.dart`) — live OpenStreetMap map with cached
    tiles, online / offline switch, GPS status strip with permission / settings
    actions, incoming request card (service, fare, your earning, pickup, drop,
    note, distance, ETA, 2-minute acceptance countdown with progress bar,
@@ -84,15 +94,15 @@ Meera Foodi logo, colours and header — original code and design.
      ringtone stream with a repeating vibration while an offer counts down
      (`core/offer_alert.dart` → `MainActivity.kt` channel
      `xyz.meerafoodi.rider/ringtone`); stops on accept/decline/expiry/pause.
-4. **Trips** (`screens/trips_screen.dart`) — every trip this rider accepted,
+5. **Trips** (`screens/trips_screen.dart`) — every trip this rider accepted,
    newest first, with status, route, fare, earning and customer rating.
-5. **Earnings** (`screens/earnings_screen.dart`) — ledger balance, today's
+6. **Earnings** (`screens/earnings_screen.dart`) — ledger balance, today's
    earnings / trips, lifetime trips, earning (+) and commission (−) ledger
    entries, commission percentages and payout rules from `fees:v1`.
-6. **Profile** (`screens/profile_screen.dart`) — rider identity, rating / trips,
+7. **Profile** (`screens/profile_screen.dart`) — rider identity, rating / trips,
    vehicle and licence, payout account (masked), language, theme, in-app
    update, rider portal link and logout (turns the rider offline first).
-7. **In-app updates** (`core/updater.dart`, `core/app_release.dart`,
+8. **In-app updates** (`core/updater.dart`, `core/app_release.dart`,
    `widgets/update_sheet.dart`) — checks `GET /v1/app/latest/rider` on launch
    and from Profile, downloads `MeeraFoodiRider-v<version>.apk` with progress,
    verifies SHA-256 and opens the Android installer through the native channel
@@ -121,11 +131,17 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
   returns the active booking or order; `GET /v1/rider/trips` and
   `GET /v1/rider/earnings` include delivered orders (earning + delivery fee,
   commission −).
+- `POST /v1/rider/push-token` — registers this phone's FCM token for the
+  signed-in approved rider.
 - `GET /v1/rider/trips`, `GET /v1/rider/earnings`.
 - `GET /v1/route`, `GET /v1/config`, `GET /v1/app/latest/rider`.
 
 ## Honest limits in this release
 
+- **Background push is best-effort and only while online.** FCM offers are sent
+  to riders whose online state is fresh and who registered a token; declining
+  notifications or lacking Play services falls back to foreground polling.
+  Location remains foreground-only (no background location service).
 - **Cash only.** Fares and delivery orders are collected in cash from the
   customer (for orders, the full items + delivery total shown on the card); the
   earnings ledger records the fare / delivery fee (+) and platform commission
@@ -150,10 +166,14 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
 cd apps/rider
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 22 tests: strings parity, models, API (incl. route steps), state flow (ride/parcel + order delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn UI, layouts
+flutter test        # 22 tests: strings parity, models, API (incl. route steps + push token), state flow (ride/parcel + order delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn UI, layouts
 flutter run         # needs an attached Android device
 ```
 
 CI: `.github/workflows/rider-android.yml` builds, signs, tests and publishes
-`MeeraFoodiRider-v1.3.0.apk` on GitHub Release `rider-v1.3.0` (tag prefix
-`rider-v` keeps it separate from customer releases).
+`MeeraFoodiRider-v1.4.0.apk` on GitHub Release `rider-v1.4.0` (tag prefix
+`rider-v` keeps it separate from customer releases). The workflow writes
+`android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` GitHub
+secret before the build; the file is git-ignored and never committed. Add
+`POST_NOTIFICATIONS` to the Android permissions (requested at runtime for
+background push).

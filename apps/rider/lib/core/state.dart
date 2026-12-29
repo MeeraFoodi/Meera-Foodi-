@@ -8,6 +8,7 @@ import 'api.dart';
 import 'app_release.dart';
 import 'location_tracker.dart';
 import 'models.dart';
+import 'push.dart';
 import 'strings.dart';
 import 'updater.dart';
 
@@ -106,6 +107,33 @@ class RiderState extends ChangeNotifier {
   void _setBusy(bool v) {
     _busy = v;
     _notify();
+  }
+
+  bool _pushInitStarted = false;
+
+  /// Initialises Firebase push (best-effort) and registers this phone's FCM
+  /// token for the signed-in rider; refreshes the registration on token change.
+  Future<void> initPush() async {
+    if (_pushInitStarted) return;
+    _pushInitStarted = true;
+    final ok = await MfRiderPush.init();
+    if (!ok) return;
+    await registerPush();
+    MfRiderPush.onTokenRefresh((_) => registerPush());
+  }
+
+  /// Registers the current FCM token for the signed-in rider. Safe to call
+  /// repeatedly (login, startup, token refresh); failures are ignored.
+  Future<void> registerPush() async {
+    final tok = _token;
+    if (tok == null || tok.isEmpty) return;
+    final fcm = await MfRiderPush.token();
+    if (fcm == null || fcm.isEmpty) return;
+    try {
+      await api.registerPushToken(tok, fcm);
+    } catch (_) {
+      // Push registration must never disturb the rider session.
+    }
   }
 
   /// Loads the cached session from disk (called once before `runApp`).
@@ -208,6 +236,7 @@ class RiderState extends ChangeNotifier {
       await _prefs.remove(_kLoginToken);
       await _prefs.remove(_kBlockCode);
       await _prefs.remove(_kApplication);
+      unawaited(registerPush());
       _setBusy(false);
       return '';
     } on RiderApiException catch (e) {

@@ -25,3 +25,6 @@ apps/android/build/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Firebase Android config (injected by CI from the GOOGLE_SERVICES_JSON secret)
+**/google-services.json

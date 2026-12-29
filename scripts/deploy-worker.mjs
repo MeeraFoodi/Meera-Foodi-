@@ -13,6 +13,7 @@
  *   RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO,
  *   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, ORS_API_KEY,
  *   ALLOWED_ORIGINS, APP_SCHEME, TOKEN_SECRET,
+ *   FIREBASE_SERVICE_ACCOUNT (single-line Firebase service-account JSON for FCM push),
  *   ADMIN_HOST (private admin console host), ADMIN_ORIGIN, ADMIN_BOOTSTRAP_TOKEN (single-use first-run secret),
  *   ADMIN_TRUST_TTL (default 259200 = 72 h), ADMIN_SESSION_TTL (default 43200 = 12 h)
  */
@@ -114,8 +115,9 @@ const ordersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/orders.mjs"), "utf8
 const orderCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/order_catalog.mjs"), "utf8");
 const merchantCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/merchant_catalog.mjs"), "utf8");
 const engagementSrc = fs.readFileSync(path.join(WORKER_DIR, "src/engagement.mjs"), "utf8");
+const pushSrc = fs.readFileSync(path.join(WORKER_DIR, "src/push.mjs"), "utf8");
 
-const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN", "GITHUB_TOKEN"];
+const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN", "GITHUB_TOKEN", "FIREBASE_SERVICE_ACCOUNT"];
 const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME", "APP_RIDER_SCHEME",
   "ADMIN_HOST", "ADMIN_ORIGIN", "ADMIN_TRUST_TTL", "ADMIN_SESSION_TTL", "ADMIN_RP_NAME", "ADMIN_MAX_FAILS", "ADMIN_FAIL_WINDOW"];
 
@@ -145,6 +147,7 @@ form.append("orders.mjs", new Blob([ordersSrc], { type: "application/javascript+
 form.append("order_catalog.mjs", new Blob([orderCatalogSrc], { type: "application/javascript+module" }), "order_catalog.mjs");
 form.append("merchant_catalog.mjs", new Blob([merchantCatalogSrc], { type: "application/javascript+module" }), "merchant_catalog.mjs");
 form.append("engagement.mjs", new Blob([engagementSrc], { type: "application/javascript+module" }), "engagement.mjs");
+form.append("push.mjs", new Blob([pushSrc], { type: "application/javascript+module" }), "push.mjs");
 
 let up = await api("PUT", `/accounts/${ACCOUNT}/workers/scripts/${WORKER_NAME}`, form, true);
 if (!up.ok) {

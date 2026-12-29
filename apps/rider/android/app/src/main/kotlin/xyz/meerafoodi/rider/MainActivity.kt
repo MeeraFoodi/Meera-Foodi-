@@ -1,11 +1,14 @@
 package xyz.meerafoodi.rider
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -21,6 +24,16 @@ class MainActivity : FlutterActivity() {
     private val ringtoneChannelName = "xyz.meerafoodi.rider/ringtone"
     private var ringPlayer: MediaPlayer? = null
     private var ringVibrator: Vibrator? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel("meera_updates", "Meera Foodi Rider offers", NotificationManager.IMPORTANCE_HIGH)
+            channel.description = "New ride, parcel and delivery requests"
+            manager?.createNotificationChannel(channel)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

@@ -16,6 +16,8 @@
  * listSupportTickets / replySupportTicket below.
  */
 
+import { registerCustomerPush, sendPushForKey } from "./push.mjs";
+
 const NOTIFY_KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
 const TICKET_ID_RE = /^ST-[A-F0-9]{10}$/;
 const NOTIFY_INDEX_MAX = 60;
@@ -108,6 +110,9 @@ export async function pushNotification(env, rawKey, input) {
   } catch (e) {
     return null; // notifications must never break an order / booking request
   }
+  // Best-effort background push (FCM). A push failure never affects the inbox
+  // or the order/booking request that triggered it.
+  try { await sendPushForKey(env, key, rec); } catch (e) {}
   return rec;
 }
 
@@ -265,6 +270,7 @@ export async function replySupportTicket(env, req, id, by) {
 export async function handleEngagementRoute(req, env, p, method) {
   if (!env || !env.KV) return jres({ ok: false, error: "server_not_configured" }, 503);
   if (method === "POST" && p === "/v1/notifications/list") return listNotifications(env, req);
+  if (method === "POST" && p === "/v1/notifications/register") return registerCustomerPush(env, req);
   if (method === "POST" && p === "/v1/support/tickets") return createTicket(env, req);
   let m = /^\/v1\/support\/tickets\/(ST-[A-F0-9]{10})$/.exec(p);
   if (m && method === "GET") return getTicket(env, m[1]);

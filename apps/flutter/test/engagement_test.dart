@@ -126,6 +126,11 @@ void main() {
     expect(state.catalog.products.length, bundledProducts + 1);
   });
 
+  test('registerPush is a quiet no-op when Firebase is unavailable', () async {
+    final state = await _state(MockClient((_) async => _json({'ok': false}, 500)));
+    await state.registerPush();
+  });
+
   test('notifyKey is generated once and persisted on the device', () async {
     final state = await _state(MockClient((_) async => _json({'ok': false}, 404)));
     final first = state.notifyKey;
@@ -163,6 +168,9 @@ void main() {
     final client = MockClient((req) async {
       calls.add(req);
       final p = req.url.path;
+      if (req.method == 'POST' && p == '/v1/notifications/register') {
+        return _json({'ok': true, 'registered': true, 'push': true});
+      }
       if (req.method == 'POST' && p == '/v1/notifications/list') {
         return _json({
           'ok': true,
@@ -192,6 +200,11 @@ void main() {
       return _json({'ok': false, 'error': 'not_found'}, 404);
     });
     final api = MeeraApi(client: client);
+    await api.registerPush('abcdefghijklmnop', 'fcm-test-token-1234567890abcdefghijklmnop');
+    final reg = jsonDecode(calls.single.body) as Map<String, dynamic>;
+    expect(reg['key'], 'abcdefghijklmnop');
+    expect(reg['token'], 'fcm-test-token-1234567890abcdefghijklmnop');
+    expect(reg['platform'], 'customer');
     final notes = await api.listNotifications('abcdefghijklmnop');
     expect(notes.single.titleOf(true), 'অর্ডার দেওয়া হয়েছে');
     expect(notes.single.ref, 'OD-A1B2C3D4E5');
@@ -205,7 +218,7 @@ void main() {
       notifyKey: 'abcdefghijklmnop',
     );
     expect(ticket.id, 'ST-ABCDEF1234');
-    final sent = jsonDecode(calls[1].body) as Map<String, dynamic>;
+    final sent = jsonDecode(calls[2].body) as Map<String, dynamic>;
     expect(sent['phone'], '01812345678');
     expect(sent['notifyKey'], 'abcdefghijklmnop');
     final thread = await api.getSupportTicket('ST-ABCDEF1234');

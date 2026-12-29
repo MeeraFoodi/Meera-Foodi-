@@ -137,6 +137,7 @@ http.Client _fakeClient({String loginMode = 'ok'}) => MockClient((req) async {
       }
       if (path == '/v1/rider/status') return _json({'ok': true, 'online': body['online'] == true, 'at': 1798500200000});
       if (path == '/v1/rider/location') return _json({'ok': true});
+      if (path == '/v1/rider/push-token') return _json({'ok': true, 'registered': true});
       if (path == '/v1/rider/requests') {
         return _json({
           'ok': true,
@@ -192,9 +193,9 @@ http.Client _fakeClient({String loginMode = 'ok'}) => MockClient((req) async {
         return _json({
           'ok': true,
           'app': 'rider',
-          'version': '1.3.1',
-          'tag': 'rider-v1.3.1',
-          'apkUrl': 'https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v1.3.1/MeeraFoodiRider-v1.3.1.apk',
+          'version': '1.4.1',
+          'tag': 'rider-v1.4.1',
+          'apkUrl': 'https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v1.4.1/MeeraFoodiRider-v1.4.1.apk',
           'size': 1234,
           'sha256': 'abc',
           'publishedAt': '2026-12-29T00:00:00Z',
@@ -488,6 +489,17 @@ void main() {
     expect(login['token'], 'rider-token');
     expect((login['rider'] as Map)['id'], 'R-ABC123');
 
+    String? pushAuth;
+    String? pushBody;
+    final pushApi = RiderApi(client: MockClient((req) async {
+      pushAuth = req.headers['Authorization'];
+      pushBody = req.body;
+      return _json({'ok': true, 'registered': true, 'push': true});
+    }));
+    await pushApi.registerPushToken('rider-token', 'fcm-rider-token-1234567890abcdefghijklmnop');
+    expect(pushAuth, 'Bearer rider-token');
+    expect(jsonDecode(pushBody!)['token'], 'fcm-rider-token-1234567890abcdefghijklmnop');
+
     final snap = await api.requests('rider-token');
     expect(snap.requests.single.id, 'RD-1A2B3C4D5E');
 
@@ -516,10 +528,10 @@ void main() {
     expect(route.distanceM, 1000);
 
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
-    expect(release.version, '1.3.1');
+    expect(release.version, '1.4.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.3.0');
-    expect(mfIsNewerVersion('1.3.1', kAppVersion), isTrue);
+    expect(kAppVersion, '1.4.0');
+    expect(mfIsNewerVersion('1.4.1', kAppVersion), isTrue);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
@@ -542,6 +554,8 @@ void main() {
     expect(state.profile?.fullName, 'Karim Mia');
     expect(state.fees.rideCommissionPct, 15);
     expect(state.online, isFalse);
+    // Push registration is a quiet no-op when Firebase is unavailable.
+    await state.registerPush();
 
     // Persisted session survives a restart.
     final restored = await _state(_fakeClient(), prefs: {'mr.token': 'rider-token', 'mr.profile': jsonEncode(_riderJson())});

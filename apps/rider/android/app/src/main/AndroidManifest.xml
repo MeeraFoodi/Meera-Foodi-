@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Android 13+ notification permission (FCM push). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Live GPS while the rider is online or on a trip (foreground only). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -35,6 +37,10 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- FCM notifications use the high-importance channel created in MainActivity. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="meera_updates" />
         <!-- Shares the downloaded update APK with the Android package installer. -->
         <provider
             android:name="androidx.core.content.FileProvider"

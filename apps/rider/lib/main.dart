@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,4 +17,6 @@ Future<void> main() async {
   final state = RiderState(prefs: prefs, api: RiderApi());
   state.restore();
   runApp(MeeraRiderApp(state: state));
+  // Firebase push is optional and must never delay or block startup.
+  unawaited(state.initPush());
 }

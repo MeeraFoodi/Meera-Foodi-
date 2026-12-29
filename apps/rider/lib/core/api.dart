@@ -202,6 +202,12 @@ class RiderApi {
         if (accuracy != null && accuracy.isFinite && accuracy >= 0) 'accuracy': accuracy,
       }, token: token);
 
+  /// Registers this phone's FCM token for the signed-in rider so new offers
+  /// can be pushed while the app is in the background.
+  Future<void> registerPushToken(String token, String fcmToken) async {
+    await _post('/v1/rider/push-token', {'token': fcmToken}, token: token);
+  }
+
   Future<MfRequestsSnapshot> requests(String token) async =>
       MfRequestsSnapshot.fromJson(await _get('/v1/rider/requests', token: token));
 

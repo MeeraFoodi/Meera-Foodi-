@@ -11,6 +11,7 @@ import 'catalog.dart';
 import 'images.dart';
 import 'order.dart';
 import 'place.dart';
+import 'push.dart';
 import 'strings.dart';
 import 'updater.dart';
 
@@ -185,6 +186,18 @@ class AppState extends ChangeNotifier {
     key = base64Url.encode(bytes).replaceAll('=', '');
     _prefs.setString(_kNotifyKey, key);
     return key;
+  }
+
+  /// Best-effort: registers this phone's FCM token with the Worker under
+  /// [notifyKey]. Silently does nothing when Firebase/push is unavailable.
+  Future<void> registerPush() async {
+    try {
+      final token = await MfPush.token();
+      if (token == null || token.isEmpty) return;
+      await api.registerPush(notifyKey, token, platform: 'customer');
+    } catch (_) {
+      // Push registration must never disturb the app.
+    }
   }
 
   Set<String> get readNotificationIds => (_prefs.getStringList(_kNotifsRead) ?? const <String>[]).toSet();

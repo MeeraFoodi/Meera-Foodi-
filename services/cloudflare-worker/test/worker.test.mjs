@@ -60,10 +60,10 @@ test("health + config report capabilities honestly", async () => {
   let res = await call(env, "GET", "/v1/health");
   let data = await res.json();
   assert.equal(res.status, 200);
-  assert.deepEqual(data.capabilities, { sms: false, email: false, google: false });
+  assert.deepEqual(data.capabilities, { sms: false, email: false, google: false, push: false });
   res = await call({ KV: makeKV(), ...BASE_ENV }, "GET", "/v1/config");
   data = await res.json();
-  assert.deepEqual(data.capabilities, { sms: true, email: true, google: true });
+  assert.deepEqual(data.capabilities, { sms: true, email: true, google: true, push: false });
   assert.equal(data.google.startUrl, "/v1/auth/google/start");
   assert.deepEqual(data.routing, { enabled: true, provider: "osrm", fallback: "osrm" });
   assert.equal(data.tracking.enabled, true);
@@ -413,7 +413,7 @@ test("token signature is verified and tampering fails", async () => {
   assert.equal(await verifyToken(env, tok.slice(0, -2) + (tok.endsWith("A") ? "BB" : "AA")), null);
   const expired = await (await import("../src/app.mjs")).signToken(env, { a: 1, exp: 1 });
   assert.equal(await verifyToken(env, expired), null);
-  assert.deepEqual(capabilities({}), { sms: false, email: false, google: false });
+  assert.deepEqual(capabilities({}), { sms: false, email: false, google: false, push: false });
 });
 
 /* ORS encoded polyline helper (precision 5) for the routing tests. */

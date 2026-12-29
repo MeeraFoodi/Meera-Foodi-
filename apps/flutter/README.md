@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.6.0)
+# Meera Foodi — Flutter customer app (v2.7.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
@@ -45,6 +45,9 @@ are called; anything not built yet is shown as **শীঘ্রই আসছে
 - `GET /v1/geocode/reverse?at=lat,lng` — reverse-geocoded address for GPS and the map pin picker.
 - `POST /v1/bookings` · `GET /v1/bookings/<id>` · `POST /v1/bookings/<id>/cancel` · `POST /v1/bookings/<id>/rate` — live Ride & Parcel booking, tracking, cancel and rating.
 - `POST /v1/orders` · `GET /v1/orders/<id>` · `POST /v1/orders/list` · `POST /v1/orders/<id>/cancel` · `POST /v1/orders/<id>/rate` — real cash-on-delivery food / grocery / shop orders from the catalogue stores: server-priced items + variants, store delivery fee, 8-char `OD-…` id, delivery PIN for the customer, live rider GPS and stage-aware route, cancel before pickup and rating after delivery.
+- `POST /v1/notifications/list` — in-app inbox for this device's random `notifyKey`.
+- `POST /v1/notifications/register` — registers this phone's Firebase Cloud Messaging (FCM) token under the same random `notifyKey`, so the Worker can deliver background push for order / ride / parcel / support updates.
+- `POST /v1/support/tickets` · `GET /v1/support/tickets/<id>` · `POST /v1/support/tickets/<id>/reply` — customer support tickets and replies.
 - `GET /v1/app/latest` — latest published Android release (version, APK URL, size, SHA-256) for the in-app updater.
 
 ## Bangladesh-wide locations (`core/bd_locations.dart`, `widgets/bd_location_browser.dart`)
@@ -77,10 +80,18 @@ in-app inbox (`POST /v1/notifications/list`) keyed by a random device key that i
 attached to orders, bookings and support tickets; Help & Support sends real
 tickets (`/v1/support/tickets*`) with replies.
 
+Background push (v2.7.0): `core/push.dart` initialises Firebase Messaging,
+requests notification permission on Android 13+, shows system notifications on
+the high-importance `meera_updates` channel and registers the phone's FCM token
+under `notifyKey` (`/v1/notifications/register`, refreshed on token rotation).
+If Firebase is unavailable or permission is denied, the app keeps working with
+the in-app inbox and 3.6 s tracking polls. `android/app/google-services.json`
+is git-ignored and written in CI from the `GOOGLE_SERVICES_JSON` GitHub secret;
+for a local Android build place the Firebase config there yourself.
+
 Still shown honestly as “শীঘ্রই আসছে” (coming soon): online payment / wallet
-top-up and product reviews. Background push is not built yet — the tracking
-screen polls every 3.6 s while open and Orders/Messages refresh from the server
-when opened.
+top-up and product reviews. Tracking still polls every 3.6 s while open, and
+Orders/Messages refresh from the server when opened.
 
 ## Develop
 
@@ -88,14 +99,14 @@ when opened.
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 144 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, per-screen layout (360/320 px, bn/en)
+flutter test        # 145 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, push registration, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-uploads `MeeraFoodi-v2.6.0.apk` and publishes the `v2.6.0` GitHub Release).
+writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.7.0.apk` and publishes the `v2.7.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.
@@ -105,7 +116,8 @@ it, local release builds fall back to the debug key.
 - applicationId: `xyz.meerafoodi.app` (upgrade path from v1.x when signed with the same key)
 - namespace / Kotlin package: `xyz.meerafoodi.meera_customer`
 - label: `Meera Foodi`, minSdk 24 (Android 7.0), adaptive + legacy launcher icons generated from `assets/brand/icon-original.png`
-- `meerafoodi://oauth` callback activity for the browser Google sign-in; `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` requested only when tapping location; `REQUEST_INSTALL_PACKAGES` + `FileProvider` (`${applicationId}.fileprovider`, `res/xml/file_paths.xml`) for installing downloaded updates
+- `meerafoodi://oauth` callback activity for the browser Google sign-in; `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` requested only when tapping location; `POST_NOTIFICATIONS` requested for background push updates; `REQUEST_INSTALL_PACKAGES` + `FileProvider` (`${applicationId}.fileprovider`, `res/xml/file_paths.xml`) for installing downloaded updates
+- Firebase Messaging via `firebase_core` / `firebase_messaging` and the `com.google.gms.google-services` Gradle plugin 4.6.0; the `meera_updates` notification channel is created in `MainActivity.kt`; `google-services.json` is never committed
 - In-app portals (`web_portal_screen.dart`) handle WebView file chooser via `image_picker` (camera or files/gallery), returning `file://` URIs to the page
 - Maps (`widgets/mf_map.dart`) share one `NetworkTileProvider` with `BuiltInMapCachingProvider` (7-day fresh age, 300 MB disk cache), instant tile display and settle-only center reporting
 - Map tiles/data © OpenStreetMap contributors (flutter_map)

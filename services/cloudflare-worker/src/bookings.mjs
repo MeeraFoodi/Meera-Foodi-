@@ -31,6 +31,7 @@
 
 import { orderOffersFor, riderOrderView, isOrderId, orderIsActive } from "./orders.mjs";
 import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
+import { registerRiderPush, notifyOnlineRiders } from "./push.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -701,6 +702,13 @@ async function createBooking(env, req) {
     body: "Fare " + quote.fare + " BDT (cash). Searching for a nearby rider.",
     bodyBn: "ভাড়া " + quote.fare + " টাকা (ক্যাশ)। কাছাকাছি রাইডার খোঁজা হচ্ছে।"
   });
+  await notifyOnlineRiders(env, {
+    kind, ref: id, service,
+    title: kind === "ride" ? "New ride request" : "New parcel request",
+    titleBn: kind === "ride" ? "নতুন রাইড অনুরোধ" : "নতুন পার্সেল অনুরোধ",
+    body: "Fare " + quote.fare + " BDT (cash). Tap to view and accept.",
+    bodyBn: "ভাড়া " + quote.fare + " টাকা (ক্যাশ)। দেখে গ্রহণ করতে ট্যাপ করুন।"
+  }).catch(() => null);
   return jres({ ok: true, booking: customerView(booking, null), tracking: { pollMs: 3500, searchTtlSec: Math.round(SEARCH_TTL_MS / 1000) } });
 }
 
@@ -1183,6 +1191,7 @@ export async function handleBookingRoute(req, env, p, method, url) {
     if (method === "GET" && p === "/v1/rider/me") return riderMe(env, req, app);
     if (method === "POST" && p === "/v1/rider/status") return riderSetStatus(env, req, app);
     if (method === "POST" && p === "/v1/rider/location") return riderLocation(env, req, app);
+    if (method === "POST" && p === "/v1/rider/push-token") return registerRiderPush(env, req, app);
     if (method === "GET" && p === "/v1/rider/requests") return riderRequests(env, req, app);
     if (method === "GET" && p === "/v1/rider/trips") return riderTrips(env, app);
     if (method === "GET" && p === "/v1/rider/earnings") return riderEarnings(env, app);

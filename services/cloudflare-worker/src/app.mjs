@@ -19,6 +19,7 @@ import { handlePartnerRoute } from "./partners.mjs";
 import { handleBookingRoute } from "./bookings.mjs";
 import { handleOrderRoute } from "./orders.mjs";
 import { handleEngagementRoute } from "./engagement.mjs";
+import { fcmConfigured } from "./push.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -44,7 +45,8 @@ export function capabilities(env) {
   return {
     sms: !!(env.SMSGATE_USERNAME && env.SMSGATE_PASSWORD),
     email: !!env.RESEND_API_KEY,
-    google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+    google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    push: fcmConfigured(env)
   };
 }
 
@@ -959,7 +961,13 @@ async function route(req, env, fetchImpl, url, p, method) {
       tracking: { enabled: true, minIntervalMs: 4000 },
       map: { tiles: "openstreetmap", engine: "maplibre" },
       partners: { enabled: true, reviewSlaHours: 24, maxPhotoKb: 450 },
-      notifications: { inApp: true, push: false, pushNote: "FCM push needs Firebase credentials; in-app inbox is live." },
+      notifications: {
+        inApp: true,
+        push: fcmConfigured(env),
+        pushNote: fcmConfigured(env)
+          ? "Background push (FCM) is live; devices register after allowing notifications."
+          : "FCM push needs Firebase credentials; in-app inbox is live."
+      },
       support: { enabled: true }
     });
   }

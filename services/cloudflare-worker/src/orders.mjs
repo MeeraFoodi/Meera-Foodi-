@@ -28,6 +28,7 @@
 import { ORDER_STORES, ORDER_PRODUCTS } from "./order_catalog.mjs";
 import { merchantStoreFromApp, merchantCategoryInfo } from "./merchant_catalog.mjs";
 import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
+import { notifyOnlineRiders } from "./push.mjs";
 import {
   SEARCH_TTL_MS, DISPATCH_RADIUS_M, DISPATCH_FALLBACK_MS,
   jres, kvGetJson, kvPutJson, kvList, randomHex, randomOtp, safeEqual, clientIp, cleanStr,
@@ -371,6 +372,13 @@ async function createOrder(env, req) {
     body: store.en + " — cash on delivery " + total + " BDT. Searching for a rider.",
     bodyBn: store.bn + " — ক্যাশ অন ডেলিভারি " + total + " টাকা। রাইডার খোঁজা হচ্ছে।"
   });
+  await notifyOnlineRiders(env, {
+    kind: "order", ref: id, service: store.service,
+    title: "New delivery order",
+    titleBn: "নতুন ডেলিভারি অর্ডার",
+    body: store.en + " — collect " + total + " BDT (cash). Tap to view and accept.",
+    bodyBn: store.bn + " — ক্যাশ " + total + " টাকা নিতে হবে। দেখে গ্রহণ করতে ট্যাপ করুন।"
+  }).catch(() => null);
   return jres({
     ok: true,
     order: customerOrderView(order, null),
