@@ -25,10 +25,12 @@ Map<String, dynamic> _orderJson({
   bool withRider = false,
   Map<String, dynamic>? rating,
   List<Map<String, dynamic>>? reviews,
+  String batchId = '',
 }) =>
     {
       'id': id,
       'kind': 'order',
+      if (batchId.isNotEmpty) 'batchId': batchId,
       'service': 'food',
       'status': status,
       'payment': 'cash',
@@ -219,10 +221,20 @@ void main() {
     expect(state.qtyOf('mk-1'), 0);
     expect(state.qtyOf('mk-1', variant: 1), 2);
 
-    // Adding a product from another store makes the cart mixed.
+    // Adding a product from another store keeps both stores, each with its own
+    // group, subtotal and delivery fee (they check out as separate orders).
     await state.addToCart('fb-2');
     expect(state.cartStoreIds.length, 2);
     expect(state.cartService, 'food');
+    expect(state.cartGroups.length, 2);
+    expect(state.cartGroups.first.storeId, 'meera-kitchen');
+    expect(state.cartGroups.first.subtotal, 960);
+    expect(state.cartGroups.first.deliveryFee, 40);
+    expect(state.cartGroups.last.storeId, 'fresh-bazar');
+    expect(state.cartGroups.last.subtotal, 185);
+    expect(state.cartGroups.last.deliveryFee, 30);
+    expect(state.cartGroups.last.service, 'grocery');
+    expect(state.cartDelivery, 70);
     await state.keepOnlyCartStore('fresh-bazar');
     expect(state.cartStoreIds, ['fresh-bazar']);
     expect(state.cartService, 'grocery');
@@ -243,6 +255,16 @@ void main() {
       final p = req.url.path;
       if (req.method == 'POST' && p == '/v1/orders') {
         return _json({'ok': true, 'order': _orderJson()});
+      }
+      if (req.method == 'POST' && p == '/v1/orders/multi') {
+        return _json({
+          'ok': true,
+          'batch': {'id': 'OB-1234ABCD', 'count': 2},
+          'orders': [
+            _orderJson(batchId: 'OB-1234ABCD'),
+            _orderJson(id: 'OD-2222222222', batchId: 'OB-1234ABCD'),
+          ],
+        });
       }
       if (req.method == 'GET' && p == '/v1/orders/OD-A1B2C3D4E5') {
         return _json({'ok': true, 'order': _orderJson(status: 'accepted', withRider: true)});
@@ -314,6 +336,44 @@ void main() {
     expect((sent['customer'] as Map)['phone'], '+8801812345678');
     expect((sent['delivery'] as Map)['lat'], 23.75);
     expect(sent['note'], 'No onion');
+
+    final batch = await api.createOrders(
+      stores: [
+        {
+          'storeId': 'meera-kitchen',
+          'items': [
+            {'productId': 'mk-1', 'variant': 1, 'qty': 2}
+          ],
+        },
+        {
+          'storeId': 'fresh-bazar',
+          'items': [
+            {'productId': 'fb-2', 'variant': 0, 'qty': 1}
+          ],
+        },
+      ],
+      drop: MfBookingPoint(name: 'Home', label: 'House 12, Road 5, Dhanmondi', lat: 23.75, lng: 90.38),
+      customerName: 'Rahim Uddin',
+      customerPhone: '+8801812345678',
+      note: 'No onion',
+      couponCode: 'MEERA20',
+    );
+    expect(batch.length, 2);
+    expect(batch.first.batchId, 'OB-1234ABCD');
+    expect(batch.last.id, 'OD-2222222222');
+    final batchSent = jsonDecode(calls.last.body) as Map<String, dynamic>;
+    expect((batchSent['stores'] as List).length, 2);
+    expect((batchSent['stores'] as List).first['storeId'], 'meera-kitchen');
+    expect(batchSent['couponCode'], 'MEERA20');
+    expect(batchSent['note'], 'No onion');
+    expect(batchSent['delivery']['lat'], 23.75);
+
+    // Saving several orders keeps every active order resumable.
+    final multi = await _state(MockClient((_) async => _json({'ok': false, 'error': 'not_found'}, 404)));
+    await multi.saveOrders(batch);
+    expect(multi.orderHistory.length, 2);
+    expect(multi.activeOrderIds.toSet(), {'OD-A1B2C3D4E5', 'OD-2222222222'});
+    expect(multi.activeOrderId, 'OD-A1B2C3D4E5');
 
     final got = await api.getOrder('OD-A1B2C3D4E5');
     expect(got.status, 'accepted');

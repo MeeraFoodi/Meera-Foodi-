@@ -177,8 +177,10 @@ class MfOrder {
     required this.km,
     required this.createdAt,
     required this.updatedAt,
+    this.batchId = '',
     this.discount = 0,
     this.couponCode = '',
+    this.couponSkipped = '',
     this.deliveryOtp = '',
     this.customerName = '',
     this.customerPhone = '',
@@ -201,6 +203,10 @@ class MfOrder {
   final String service;
   final String status;
   final String payment;
+
+  /// Shared id for orders created together in one multi-store checkout
+  /// (`POST /v1/orders/multi`); empty for single-store orders.
+  final String batchId;
   final MfOrderStore store;
   final MfBookingPoint pickup;
   final MfBookingPoint drop;
@@ -210,6 +216,10 @@ class MfOrder {
   final int deliveryFee;
   final int discount;
   final String couponCode;
+
+  /// Why a valid coupon was skipped for this store order in a multi-store
+  /// checkout (e.g. `coupon_min_order`); empty when applied or not supplied.
+  final String couponSkipped;
   final int total;
   final double distanceM;
   final double durationS;
@@ -277,6 +287,7 @@ class MfOrder {
     }
     return MfOrder(
       id: (j['id'] ?? '').toString(),
+      batchId: (j['batchId'] ?? '').toString(),
       service: (j['service'] ?? 'food').toString(),
       status: (j['status'] ?? 'searching').toString(),
       payment: (j['payment'] ?? 'cash').toString(),
@@ -289,6 +300,7 @@ class MfOrder {
       deliveryFee: (j['deliveryFee'] as num?)?.toInt() ?? 0,
       discount: (j['discount'] as num?)?.toInt() ?? 0,
       couponCode: (j['couponCode'] ?? '').toString(),
+      couponSkipped: (j['couponSkipped'] ?? '').toString(),
       total: (j['total'] as num?)?.toInt() ?? 0,
       distanceM: (j['distanceM'] as num?)?.toDouble() ?? 0,
       durationS: (j['durationS'] as num?)?.toDouble() ?? 0,
@@ -317,6 +329,7 @@ class MfOrder {
   Map<String, dynamic> toJson() => {
         'id': id,
         'kind': 'order',
+        'batchId': batchId,
         'service': service,
         'status': status,
         'payment': payment,
@@ -329,6 +342,7 @@ class MfOrder {
         'deliveryFee': deliveryFee,
         'discount': discount,
         'couponCode': couponCode,
+        if (couponSkipped.isNotEmpty) 'couponSkipped': couponSkipped,
         'total': total,
         'distanceM': distanceM,
         'durationS': durationS,

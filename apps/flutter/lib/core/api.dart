@@ -309,6 +309,38 @@ class MeeraApi {
     return order;
   }
 
+  /// Places a multi-store cash-on-delivery checkout. Each store becomes its
+  /// own order with its own delivery fee, rider, delivery PIN and coupon
+  /// eligibility (`POST /v1/orders/multi`).
+  Future<List<MfOrder>> createOrders({
+    required List<Map<String, Object>> stores,
+    required MfBookingPoint drop,
+    required String customerName,
+    required String customerPhone,
+    String note = '',
+    String couponCode = '',
+    String notifyKey = '',
+  }) async {
+    final json = await _post('/v1/orders/multi', {
+      'stores': stores,
+      'delivery': {'name': drop.name, 'label': drop.label, 'lat': drop.lat, 'lng': drop.lng},
+      'customer': {'name': customerName, 'phone': customerPhone},
+      'note': note,
+      if (couponCode.trim().isNotEmpty) 'couponCode': couponCode.trim(),
+      if (notifyKey.isNotEmpty) 'notifyKey': notifyKey,
+    });
+    final raw = json['orders'];
+    final out = <MfOrder>[];
+    if (raw is List) {
+      for (final item in raw) {
+        final o = MfOrder.tryParse(item);
+        if (o != null) out.add(o);
+      }
+    }
+    if (out.isEmpty) throw ApiException('order_failed');
+    return out;
+  }
+
   /// Live order view (status, rider info, rider GPS, delivery PIN).
   Future<MfOrder> getOrder(String id) async {
     final json = await _get('/v1/orders/${Uri.encodeComponent(id)}');

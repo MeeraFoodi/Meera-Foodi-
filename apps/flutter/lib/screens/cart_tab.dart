@@ -11,10 +11,10 @@ import '../widgets/route_parts.dart';
 import 'order_track_screen.dart';
 import 'product_screen.dart';
 
-/// Cart tab: items stored on this device with variant-aware quantity steppers,
-/// a bill summary and real cash-on-delivery checkout (`POST /v1/orders`).
-/// Orders are single-store; a mixed-store cart asks the customer to keep one
-/// store first.
+/// Cart tab: items stored on this device grouped by store with variant-aware
+/// quantity steppers, a bill summary and real cash-on-delivery checkout.
+/// A single store uses `POST /v1/orders`; multiple stores are checked out
+/// together with `POST /v1/orders/multi` (one order per store).
 class CartTab extends StatelessWidget {
   const CartTab({super.key, required this.onRequireAuth});
 
@@ -40,22 +40,24 @@ class CartTab extends StatelessWidget {
   }
 
   Future<void> _checkout(BuildContext context, AppState state) async {
-    final storeIds = state.cartStoreIds;
-    if (storeIds.isEmpty) return;
-    if (storeIds.length > 1) {
-      showMfToast(context, state.t('orderMixedStoreMsg'), tone: MfToastTone.error);
+    if (state.cartStoreIds.isEmpty) return;
+    final orders = await showMfOrderCheckoutSheet(context);
+    if (orders == null || orders.isEmpty || !context.mounted) return;
+    if (orders.length == 1) {
+      showMfToast(context, state.t('orderPlacedToast'), tone: MfToastTone.success);
+      await pushScreen<void>(context, OrderTrackScreen(orderId: orders.first.id));
       return;
     }
-    final order = await showMfOrderCheckoutSheet(context, storeId: storeIds.first);
-    if (order == null || !context.mounted) return;
-    showMfToast(context, state.t('orderPlacedToast'), tone: MfToastTone.success);
-    await pushScreen<void>(context, OrderTrackScreen(orderId: order.id));
-  }
-
-  Future<void> _keepOnly(BuildContext context, AppState state, String storeId) async {
-    await state.keepOnlyCartStore(storeId);
-    if (!context.mounted) return;
-    showMfToast(context, state.t('orderKeepOnlyStoreDone'), tone: MfToastTone.info);
+    final anyApplied = orders.any((o) => o.discount > 0);
+    final anySkipped = orders.any((o) => o.couponSkipped.isNotEmpty);
+    showMfToast(
+      context,
+      anySkipped && !anyApplied
+          ? state.t('orderMultiPlacedOneCouponSkipped')
+          : state.t('orderMultiPlacedToast').replaceAll('{n}', digitsFor(state.isBn, orders.length)),
+      tone: MfToastTone.success,
+    );
+    goTab(context, kTabOrders);
   }
 
   @override
@@ -69,7 +71,8 @@ class CartTab extends StatelessWidget {
     final total = subtotal + delivery;
     final count = lines.fold<int>(0, (sum, l) => sum + l.qty);
     final storeIds = state.cartStoreIds;
-    final mixed = storeIds.length > 1;
+    final groups = state.cartGroups;
+    final mixed = groups.length > 1;
 
     return SafeArea(
       bottom: false,
@@ -115,44 +118,56 @@ class CartTab extends StatelessWidget {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                     children: [
-                      if (mixed) ...[
+                      if (groups.length > 1) ...[
                         MfNoticeBanner(
                           message: '${state.t('orderMixedStoreTitle')} — ${state.t('orderMixedStoreMsg')}',
                           icon: Icons.storefront_rounded,
                           color: MfColors.amber,
                         ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final id in storeIds)
-                              OutlinedButton(
-                                onPressed: () => _keepOnly(context, state, id),
-                                child: Text(
-                                  state
-                                      .t('orderKeepOnlyStore')
-                                      .replaceAll('{store}', state.catalog.storeName(id, isBn)),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                        ),
                         const SizedBox(height: 10),
                       ],
-                      for (final line in lines) ...[
-                        _CartRow(
-                          line: line,
-                          storeName: state.catalog.storeName(line.product.storeId, isBn),
-                          accent: _accentFor(line.product, state),
-                          image: state.images.product(line.product.id),
-                          onAdd: () => state.addToCart(line.product.id, variant: line.variantIndex),
-                          onRemove: () => state.removeFromCart(line.product.id, variant: line.variantIndex),
-                          onDelete: () => state.removeLineFromCart(line.key),
-                          onOpen: () => pushScreen(context, ProductScreen(productId: line.product.id)),
-                        ),
-                        const SizedBox(height: 10),
+                      for (var gi = 0; gi < groups.length; gi++) ...[
+                        if (groups.length > 1) ...[
+                          Row(
+                            children: [
+                              Text(
+                                state.catalog.store(groups[gi].storeId)?.emoji ?? '🏪',
+                                style: const TextStyle(fontSize: 16, height: 1.1),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  state.catalog.storeName(groups[gi].storeId, isBn),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.mfText.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w800),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                groups[gi].deliveryFee == 0
+                                    ? state.t('freeDelivery')
+                                    : '${state.t('cartDelivery')}: ${moneyFor(isBn, groups[gi].deliveryFee)}',
+                                style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        for (final line in groups[gi].lines) ...[
+                          _CartRow(
+                            line: line,
+                            storeName: state.catalog.storeName(line.product.storeId, isBn),
+                            accent: _accentFor(line.product, state),
+                            image: state.images.product(line.product.id),
+                            onAdd: () => state.addToCart(line.product.id, variant: line.variantIndex),
+                            onRemove: () => state.removeFromCart(line.product.id, variant: line.variantIndex),
+                            onDelete: () => state.removeLineFromCart(line.key),
+                            onOpen: () => pushScreen(context, ProductScreen(productId: line.product.id)),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                        if (gi < groups.length - 1) const SizedBox(height: 4),
                       ],
                       const SizedBox(height: 6),
                       _BillCard(
@@ -178,9 +193,11 @@ class CartTab extends StatelessWidget {
               label: state.t('cartTotal'),
               value: moneyFor(isBn, total),
               caption: isBn ? '${digitsFor(true, count)} টি পণ্য' : '$count items',
-              actionLabel: mixed ? state.t('orderMixedStoreTitle') : state.t('checkout'),
+              actionLabel: mixed
+                  ? state.t('orderMultiStoresSubtitle').replaceAll('{n}', digitsFor(isBn, groups.length))
+                  : state.t('checkout'),
               actionIcon: mixed ? Icons.storefront_rounded : Icons.arrow_forward_rounded,
-              onAction: mixed ? null : () => _checkout(context, state),
+              onAction: () => _checkout(context, state),
             ),
         ],
       ),

@@ -443,19 +443,51 @@ class AppState extends ChangeNotifier {
     return (id == null || id.isEmpty) ? null : id;
   }
 
+  /// Ids of every unfinished order on this device (a multi-store checkout can
+  /// have several active at once, each with its own rider and PIN).
+  List<String> get activeOrderIds {
+    final out = <String>[];
+    for (final o in orderHistory) {
+      if (o.isActive) out.add(o.id);
+    }
+    if (out.isEmpty) {
+      final pointer = activeOrderId;
+      if (pointer != null) out.add(pointer);
+    }
+    return out;
+  }
+
   /// Saves the latest server view of [order] locally. Active orders become the
   /// resume pointer; finished ones clear it (when it still matches).
-  Future<void> saveOrder(MfOrder order) async {
+  Future<void> saveOrder(MfOrder order) => saveOrders(<MfOrder>[order]);
+
+  /// Saves one or more server order views together (multi-store checkout
+  /// creates several independent orders in one request).
+  Future<void> saveOrders(List<MfOrder> incoming) async {
+    if (incoming.isEmpty) return;
     final list = orderHistory.toList();
-    list.removeWhere((o) => o.id == order.id);
-    if (order.id.isNotEmpty) list.insert(0, order);
+    for (final order in incoming) {
+      list.removeWhere((o) => o.id == order.id);
+      if (order.id.isNotEmpty) list.insert(0, order);
+    }
     await _prefs.setString(
       _kOrders,
       jsonEncode(list.take(30).map((o) => o.toJson()).toList()),
     );
-    if (order.isActive) {
-      await _prefs.setString(_kOrderActive, order.id);
-    } else if (_prefs.getString(_kOrderActive) == order.id) {
+    final active = orderHistory.where((o) => o.isActive).toList();
+    final pointer = _prefs.getString(_kOrderActive);
+    if (active.isNotEmpty) {
+      // Prefer an incoming active order so the latest checkout resumes first.
+      String? next;
+      for (final o in incoming) {
+        if (o.isActive) {
+          next = o.id;
+          break;
+        }
+      }
+      next ??= active.first.id;
+      if (pointer != next) await _prefs.setString(_kOrderActive, next);
+    } else if (pointer != null && incoming.any((o) => o.id == pointer)) {
       await _prefs.remove(_kOrderActive);
     }
     notifyListeners();
@@ -540,15 +572,36 @@ class AppState extends ChangeNotifier {
     return catalog.store(lines.first.product.storeId)?.service ?? 'food';
   }
 
-  int get cartDelivery {
-    final lines = cartLines;
-    if (lines.isEmpty) return 0;
-    var maxFee = 0;
-    for (final line in lines) {
-      final s = catalog.store(line.product.storeId);
-      if (s != null && s.fee > maxFee) maxFee = s.fee;
+  /// Cart lines grouped by store in first-added order. Each store group is
+  /// checked out as its own order with its own delivery fee.
+  List<MfCartStoreGroup> get cartGroups {
+    final out = <MfCartStoreGroup>[];
+    for (final id in cartStoreIds) {
+      final lines = cartLines.where((l) => l.product.storeId == id).toList(growable: false);
+      if (lines.isEmpty) continue;
+      final store = catalog.store(id);
+      var subtotal = 0;
+      for (final l in lines) {
+        subtotal += l.lineTotal;
+      }
+      out.add(MfCartStoreGroup(
+        storeId: id,
+        lines: lines,
+        subtotal: subtotal,
+        deliveryFee: store?.fee ?? 0,
+        service: store?.service ?? 'food',
+      ));
     }
-    return maxFee;
+    return List<MfCartStoreGroup>.unmodifiable(out);
+  }
+
+  /// Total delivery fee across every store group in the cart.
+  int get cartDelivery {
+    var total = 0;
+    for (final g in cartGroups) {
+      total += g.deliveryFee;
+    }
+    return total;
   }
 
   /// Product lookup keyed by base product id (all variants collapse to one).
@@ -635,6 +688,27 @@ class AppState extends ChangeNotifier {
     await _prefs.setStringList(_kFavs, list);
     notifyListeners();
   }
+}
+
+/// One store's portion of the cart: lines, subtotal and store delivery fee.
+class MfCartStoreGroup {
+  const MfCartStoreGroup({
+    required this.storeId,
+    required this.lines,
+    required this.subtotal,
+    required this.deliveryFee,
+    required this.service,
+  });
+
+  final String storeId;
+  final List<MfCartLine> lines;
+  final int subtotal;
+  final int deliveryFee;
+  final String service;
+
+  int get itemCount => lines.fold<int>(0, (sum, l) => sum + l.qty);
+
+  int get total => subtotal + deliveryFee;
 }
 
 /// A resolved cart line: product + chosen variant + quantity.

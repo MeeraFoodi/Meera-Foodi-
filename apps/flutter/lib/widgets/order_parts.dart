@@ -140,21 +140,24 @@ Future<bool> showMfCancelOrderConfirm(BuildContext context, {required Color acce
   return ok ?? false;
 }
 
-/// Cash-on-delivery checkout for the single store currently in the cart.
+/// Cash-on-delivery checkout for every store group in the cart.
 /// Collects the delivery address, customer name / phone and optional note,
-/// creates the order on the Worker (`POST /v1/orders`) and returns the
-/// created order (or null when dismissed).
-Future<MfOrder?> showMfOrderCheckoutSheet(BuildContext context, {required String storeId}) {
-  return showMfSheet<MfOrder>(
+/// creates one order per store on the Worker (single store: `POST /v1/orders`,
+/// multiple stores: `POST /v1/orders/multi`) and returns the created orders
+/// (or null when dismissed). A valid coupon is applied per eligible store
+/// order by the server.
+Future<List<MfOrder>?> showMfOrderCheckoutSheet(BuildContext context, {String? storeId}) {
+  return showMfSheet<List<MfOrder>>(
     context: context,
     builder: (_) => _OrderCheckoutSheet(storeId: storeId),
   );
 }
 
 class _OrderCheckoutSheet extends StatefulWidget {
-  const _OrderCheckoutSheet({required this.storeId});
+  const _OrderCheckoutSheet({this.storeId});
 
-  final String storeId;
+  /// Optional single-store restriction (null = every store in the cart).
+  final String? storeId;
 
   @override
   State<_OrderCheckoutSheet> createState() => _OrderCheckoutSheetState();
@@ -193,6 +196,18 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
     _coupon.dispose();
     super.dispose();
   }
+
+  List<MfCartStoreGroup> _groups(AppState state) {
+    final all = state.cartGroups;
+    final only = widget.storeId;
+    if (only == null) return all;
+    return all.where((g) => g.storeId == only).toList(growable: false);
+  }
+
+  List<Map<String, Object>> _itemsFor(MfCartStoreGroup group) => [
+        for (final line in group.lines)
+          <String, Object>{'productId': line.product.id, 'variant': line.variantIndex, 'qty': line.qty},
+      ];
 
   Future<void> _changeAddress(Color accent) async {
     final state = AppScope.read(context);
@@ -250,8 +265,8 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
       setState(() => _error = state.t('orderAddressRequired'));
       return;
     }
-    final lines = state.cartLines.where((l) => l.product.storeId == widget.storeId).toList(growable: false);
-    if (lines.isEmpty) {
+    final groups = _groups(state);
+    if (groups.isEmpty) {
       setState(() => _error = state.t('cartEmptyTitle'));
       return;
     }
@@ -260,24 +275,40 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
       _busy = true;
     });
     try {
-      final order = await state.api.createOrder(
-        storeId: widget.storeId,
-        items: [
-          for (final line in lines)
-            <String, Object>{'productId': line.product.id, 'variant': line.variantIndex, 'qty': line.qty},
-        ],
-        drop: MfBookingPoint(name: drop.name, label: drop.label, lat: drop.lat, lng: drop.lng),
-        customerName: name,
-        customerPhone: phone,
-        note: note,
-        couponCode: coupon,
-        notifyKey: state.notifyKey,
-      );
+      final point = MfBookingPoint(name: drop.name, label: drop.label, lat: drop.lat, lng: drop.lng);
+      final List<MfOrder> orders;
+      if (groups.length == 1) {
+        orders = <MfOrder>[
+          await state.api.createOrder(
+            storeId: groups.first.storeId,
+            items: _itemsFor(groups.first),
+            drop: point,
+            customerName: name,
+            customerPhone: phone,
+            note: note,
+            couponCode: coupon,
+            notifyKey: state.notifyKey,
+          ),
+        ];
+      } else {
+        orders = await state.api.createOrders(
+          stores: [
+            for (final g in groups)
+              <String, Object>{'storeId': g.storeId, 'items': _itemsFor(g)},
+          ],
+          drop: point,
+          customerName: name,
+          customerPhone: phone,
+          note: note,
+          couponCode: coupon,
+          notifyKey: state.notifyKey,
+        );
+      }
       if (!mounted) return;
-      await state.saveOrder(order);
+      await state.saveOrders(orders);
       await state.clearCart();
       if (!mounted) return;
-      Navigator.of(context).pop(order);
+      Navigator.of(context).pop(orders);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -297,16 +328,18 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final isBn = state.isBn;
-    final store = state.catalog.store(widget.storeId);
-    final service = store?.service ?? 'food';
+    final groups = _groups(state);
+    final multi = groups.length > 1;
+    final service = groups.isEmpty ? 'food' : groups.first.service;
     final accent = mfOrderAccent(service);
-    final lines = state.cartLines.where((l) => l.product.storeId == widget.storeId).toList(growable: false);
-    final subtotal = lines.fold<int>(0, (s, l) => s + l.lineTotal);
-    final delivery = store?.fee ?? 0;
+    final subtotal = groups.fold<int>(0, (s, g) => s + g.subtotal);
+    final delivery = groups.fold<int>(0, (s, g) => s + g.deliveryFee);
     final total = subtotal + delivery;
     final drop = _drop;
     final addressText = drop == null ? '' : drop.title(state.catalog, isBn: isBn);
     final addressSub = drop == null ? '' : drop.subtitle(state.catalog, isBn: isBn);
+    final singleStore = groups.isEmpty ? null : state.catalog.store(groups.first.storeId);
+    final multiLabel = state.t('orderMultiStoresSubtitle').replaceAll('{n}', digitsFor(isBn, groups.length));
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -319,7 +352,7 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
             children: [
               MfSheetHeader(
                 title: state.t('orderCheckoutTitle'),
-                subtitle: store?.label(isBn) ?? '',
+                subtitle: multi ? multiLabel : (singleStore?.label(isBn) ?? ''),
                 onClose: () => Navigator.of(context).pop(),
               ),
               const SizedBox(height: 4),
@@ -343,7 +376,9 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '${state.t('orderStoreLabel')}: ${store?.label(isBn) ?? ''}',
+                            multi
+                                ? multiLabel
+                                : '${state.t('orderStoreLabel')}: ${singleStore?.label(isBn) ?? ''}',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: context.mfText.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w700),
@@ -412,29 +447,63 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final line in lines)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    for (var gi = 0; gi < groups.length; gi++) ...[
+                      if (multi) ...[
+                        if (gi > 0) const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: MfDashedDivider()),
+                        Row(
                           children: [
+                            Text(state.catalog.store(groups[gi].storeId)?.emoji ?? '🏪', style: const TextStyle(fontSize: 16, height: 1.1)),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '${digitsFor(isBn, line.qty)} × ${line.product.label(isBn)}'
-                                '${line.variantLabel(isBn).isEmpty ? '' : ' (${line.variantLabel(isBn)})'}',
-                                maxLines: 2,
+                                state.catalog.storeName(groups[gi].storeId, isBn),
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft),
+                                style: context.mfText.labelLarge?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              moneyFor(isBn, line.lineTotal),
-                              style: context.mfText.labelLarge?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700),
+                            const SizedBox(width: 6),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  state.t('cartDelivery'),
+                                  style: context.mfText.labelSmall?.copyWith(fontSize: 9.5, color: context.mfMuted),
+                                ),
+                                Text(
+                                  groups[gi].deliveryFee == 0 ? state.t('freeDelivery') : moneyFor(isBn, groups[gi].deliveryFee),
+                                  style: context.mfText.labelLarge?.copyWith(fontSize: 12, fontWeight: FontWeight.w700),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ),
+                        const SizedBox(height: 2),
+                      ],
+                      for (final line in groups[gi].lines)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${digitsFor(isBn, line.qty)} × ${line.product.label(isBn)}'
+                                  '${line.variantLabel(isBn).isEmpty ? '' : ' (${line.variantLabel(isBn)})'}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                moneyFor(isBn, line.lineTotal),
+                                style: context.mfText.labelLarge?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                     const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: MfDashedDivider()),
                     _billRow(context, state.t('cartSubtotal'), moneyFor(isBn, subtotal)),
                     _billRow(context, state.t('cartDelivery'), delivery == 0 ? state.t('freeDelivery') : moneyFor(isBn, delivery)),
@@ -497,6 +566,25 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
                   if (_error != null) setState(() => _error = null);
                 },
               ),
+              if (multi) ...[
+                const SizedBox(height: 4),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Icon(Icons.info_outline_rounded, size: 15, color: context.mfMuted),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        state.t('orderCouponMultiNote'),
+                        style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 8),
                 Container(

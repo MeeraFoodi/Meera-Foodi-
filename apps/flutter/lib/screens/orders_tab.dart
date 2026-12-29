@@ -10,8 +10,9 @@ import '../widgets/order_parts.dart';
 import 'order_track_screen.dart';
 
 /// Orders tab: device-known orders (latest server view cached locally),
-/// refreshed from `POST /v1/orders/list` when the tab is opened. An active
-/// order gets a resume card; finished ones show status, store and total.
+/// refreshed from `POST /v1/orders/list` when the tab is opened. Every active
+/// order (a multi-store checkout creates several at once) gets a resume card;
+/// finished ones show status, store and total.
 class OrdersTab extends StatefulWidget {
   const OrdersTab({super.key});
 
@@ -94,14 +95,7 @@ class _OrdersTabState extends State<OrdersTab> {
     final state = AppScope.of(context);
     final isBn = state.isBn;
     final orders = state.orderHistory;
-    final activeId = state.activeOrderId;
-    MfOrder? active;
-    for (final o in orders) {
-      if (o.id == activeId && o.isActive) {
-        active = o;
-        break;
-      }
-    }
+    final activeOrders = orders.where((o) => o.isActive).toList(growable: false);
     if (state.tabIndex == kTabOrders) _scheduleRefresh(state);
 
     return SafeArea(
@@ -161,10 +155,20 @@ class _OrdersTabState extends State<OrdersTab> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                       children: [
-                        if (active != null) ...[
-                          _ActiveOrderCard(order: active, onOpen: () => _open(active!.id)),
-                          const SizedBox(height: 12),
+                        if (activeOrders.length > 1) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8, left: 2),
+                            child: Text(
+                              state.t('orderMultiActiveCount').replaceAll('{n}', digitsFor(isBn, activeOrders.length)),
+                              style: context.mfText.labelLarge?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800, color: context.mfMuted),
+                            ),
+                          ),
                         ],
+                        for (final active in activeOrders) ...[
+                          _ActiveOrderCard(order: active, onOpen: () => _open(active.id)),
+                          const SizedBox(height: 10),
+                        ],
+                        if (activeOrders.isNotEmpty) const SizedBox(height: 4),
                         for (final o in orders) ...[
                           _OrderCard(
                             order: o,
@@ -233,7 +237,8 @@ class _ActiveOrderCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      '${order.store.label(state.isBn)} · ${moneyFor(state.isBn, order.total)}',
+                      '${order.store.label(state.isBn)} · ${moneyFor(state.isBn, order.total)}'
+                      '${order.batchId.isEmpty ? '' : ' · ${state.t('orderBatchLabel')}'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted),
