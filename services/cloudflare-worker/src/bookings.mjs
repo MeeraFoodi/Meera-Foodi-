@@ -164,6 +164,35 @@ export async function kvList(env, prefix, limit) {
   } while (cursor && out.length < (limit || 1000));
   return out.slice(0, limit || 1000);
 }
+/** Safe KV.list for cold paths: returns null instead of throwing when the
+ * Cloudflare KV free-tier daily list quota (1,000 ops/day) is exhausted. */
+export async function kvListSafe(env, prefix, limit) {
+  try { return await kvList(env, prefix, limit); } catch (e) { return null; }
+}
+/** Single-key JSON index helpers. Hot paths (dispatch, login, catalogue) read
+ * an index key with KV.get instead of calling KV.list on every poll. */
+export async function kvIndexRead(env, key) {
+  const raw = await env.KV.get(key);
+  if (raw === null || raw === undefined || raw === "") return null;
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : null;
+  } catch (e) { return null; }
+}
+export async function kvIndexAdd(env, key, id) {
+  if (!id) return;
+  const cur = (await kvIndexRead(env, key)) || [];
+  if (cur.includes(id)) return;
+  cur.push(id);
+  await env.KV.put(key, JSON.stringify(cur));
+}
+export async function kvIndexRemove(env, key, id) {
+  const cur = await kvIndexRead(env, key);
+  if (!cur || !cur.includes(id)) return;
+  const next = cur.filter((x) => x !== id);
+  if (next.length) await env.KV.put(key, JSON.stringify(next));
+  else await env.KV.delete(key);
+}
 export async function kvGetJson(env, key) {
   const raw = await env.KV.get(key);
   if (!raw) return null;
@@ -335,9 +364,26 @@ export async function riderRating(env, riderId) {
   if (!rec || !rec.count) return { rating: 5, count: 0 };
   return { rating: Math.round((rec.sum / rec.count) * 10) / 10, count: rec.count };
 }
+async function riderTripIds(env, riderId) {
+  const idxKey = "rtrips:" + riderId;
+  const idx = await kvIndexRead(env, idxKey);
+  if (idx !== null) return idx;
+  // Legacy riders (before the index existed): scan once when KV.list works, then cache.
+  const keys = await kvListSafe(env, "rtrip:" + riderId + ":", 500);
+  if (keys === null) return [];
+  const ids = [];
+  for (const k of keys.sort()) {
+    const v = await kvGetJson(env, k);
+    if (typeof v === "string" && v && !ids.includes(v)) ids.push(v);
+  }
+  try { await env.KV.put(idxKey, JSON.stringify(ids)); } catch (e) {}
+  return ids;
+}
 export async function riderTripsCount(env, riderId) {
-  const keys = await kvList(env, "rtrip:" + riderId + ":", 500);
-  return keys.length;
+  // Hot path (login + /v1/rider/me): never requires KV.list.
+  const idx = await kvIndexRead(env, "rtrips:" + riderId);
+  if (idx !== null) return idx.length;
+  return (await riderTripIds(env, riderId)).length;
 }
 async function riderProfile(env, app, origin) {
   const d = app.data || {};
@@ -412,11 +458,20 @@ async function findRiderForLoginToken(env, payload) {
       const app = await kvGetJson(env, "papp:" + id);
       if (app && app.type === "rider" && app.data && String(app.data.email || "").toLowerCase() === email) return { app };
     }
-    // Applications created before the email index existed: scan rider applications.
-    const keys = await kvList(env, "papp:", 500);
-    for (const k of keys) {
-      const app = await kvGetJson(env, k);
+    // Fallback for applications whose email index is missing: first the
+    // single-key application index, then a best-effort list scan only when the
+    // KV.list quota allows it. Never fail login with a 500 because list is blocked.
+    const idxIds = (await kvIndexRead(env, "papps:all")) || [];
+    for (const id of idxIds) {
+      const app = await kvGetJson(env, "papp:" + id);
       if (app && app.type === "rider" && app.data && String(app.data.email || "").toLowerCase() === email) return { app };
+    }
+    const keys = await kvListSafe(env, "papp:", 500);
+    if (keys) {
+      for (const k of keys) {
+        const app = await kvGetJson(env, k);
+        if (app && app.type === "rider" && app.data && String(app.data.email || "").toLowerCase() === email) return { app };
+      }
     }
     return { app: null };
   }
@@ -473,6 +528,7 @@ async function expireIfStale(env, booking) {
     booking.updatedAt = booking.expiredAt;
     bookingHistory(booking, booking.expiredAt, "expired", "system", "no rider accepted in time");
     await kvPutJson(env, "book:" + booking.id, booking);
+    await kvIndexRemove(env, "open:books", booking.id);
     return true;
   }
   return false;
@@ -509,10 +565,29 @@ async function riderLocationFor(env, booking) {
   };
 }
 export async function ledgerEntries(env, partnerId) {
-  const keys = await kvList(env, "ledger:" + partnerId + ":", 1000);
+  const idxKey = "ledgeridx:" + partnerId;
+  const fullKey = "ledgeridxfull:" + partnerId;
+  const saved = await kvIndexRead(env, idxKey);
+  let ids = saved || [];
+  if (saved === null || !(await env.KV.get(fullKey))) {
+    const retryKey = "ledgeridxretry:" + partnerId;
+    if (!(await env.KV.get(retryKey))) {
+      const keys = await kvListSafe(env, "ledger:" + partnerId + ":", 1000);
+      if (keys !== null) {
+        const fromList = keys.map((k) => k.slice(("ledger:" + partnerId + ":").length));
+        ids = Array.from(new Set([...ids, ...fromList])).sort();
+        try {
+          await env.KV.put(idxKey, JSON.stringify(ids));
+          await env.KV.put(fullKey, "1");
+        } catch (e) {}
+      } else {
+        try { await env.KV.put(retryKey, "1", { expirationTtl: 600 }); } catch (e) {}
+      }
+    }
+  }
   const entries = [];
-  for (const k of keys) {
-    const e = await kvGetJson(env, k);
+  for (const id of ids) {
+    const e = await kvGetJson(env, "ledger:" + partnerId + ":" + id);
     if (e) entries.push(e);
   }
   entries.sort((a, b) => b.at - a.at);
@@ -524,6 +599,7 @@ export async function addLedger(env, partnerId, { type, amount, title, note, ref
   const id = String(at).padStart(14, "0") + "-" + randomHex(3);
   const rec = { id, partnerId, type, amount, title, note: note || "", ref: ref || "", at, by: "booking" };
   await kvPutJson(env, "ledger:" + partnerId + ":" + id, rec);
+  await kvIndexAdd(env, "ledgeridx:" + partnerId, id);
   return rec;
 }
 function newBookingId(kind) {
@@ -585,6 +661,7 @@ async function createBooking(env, req) {
     history: [{ at: now, action: "created", by: "customer", note: kind + ":" + service }]
   };
   await kvPutJson(env, "book:" + id, booking);
+  await kvIndexAdd(env, "open:books", id);
   await kvPutJson(env, "bkidx:" + String(now).padStart(14, "0") + "-" + id, { id, kind, service, status: booking.status, fare: quote.fare, createdAt: now }, { expirationTtl: 60 * 86400 });
   return jres({ ok: true, booking: customerView(booking, null), tracking: { pollMs: 3500, searchTtlSec: Math.round(SEARCH_TTL_MS / 1000) } });
 }
@@ -619,6 +696,7 @@ async function customerCancel(env, req, id) {
   booking.updatedAt = now;
   bookingHistory(booking, now, "cancelled", "customer", reason);
   await kvPutJson(env, "book:" + booking.id, booking);
+  await kvIndexRemove(env, "open:books", booking.id);
   await clearActive(env, booking.riderId, booking.id);
   return jres({ ok: true, booking: customerView(booking, null) });
 }
@@ -658,6 +736,8 @@ async function riderSetStatus(env, req, app) {
   const online = parsed.data.online === true;
   const now = Date.now();
   await kvPutJson(env, "rider:state:" + app.id, { online, at: now });
+  if (online) await kvIndexAdd(env, "online:riders", app.id);
+  else await kvIndexRemove(env, "online:riders", app.id);
   return jres({ ok: true, online, at: now });
 }
 
@@ -678,7 +758,8 @@ async function riderLocation(env, req, app) {
 
   // Refresh the online heartbeat only when the rider is actually online.
   const state = await kvGetJson(env, "rider:state:" + app.id);
-  if (state && state.online && now - (state.at || 0) < LIVE_ONLINE_MS) {
+  if (state && state.online && now - (state.at || 0) < LIVE_ONLINE_MS && now - (state.at || 0) >= 60000) {
+    // Heartbeat at most once a minute (was every 5 s) to stay far below the KV write quota.
     await kvPutJson(env, "rider:state:" + app.id, { online: true, at: now }, { expirationTtl: 3600 });
   }
   // Mirror into the active booking's lightweight tracking room (customer map).
@@ -704,7 +785,11 @@ async function riderRequests(env, req, app) {
   const online = !!(state && state.online && now - (state.at || 0) < LIVE_ONLINE_MS);
   if (online && !active) {
     // Heartbeat: the app polls while online, keeps the rider online for another 2 minutes.
-    await kvPutJson(env, "rider:state:" + app.id, { online: true, at: now }, { expirationTtl: 3600 });
+    // Write at most once a minute (poll is every 4 s) to save the 1,000 writes/day free quota.
+    if (now - ((state && state.at) || 0) >= 60000) {
+      await kvPutJson(env, "rider:state:" + app.id, { online: true, at: now }, { expirationTtl: 3600 });
+      await kvIndexAdd(env, "online:riders", app.id);
+    }
   }
   const out = {
     ok: true, online, serverTime: now, booking: activeView, requests: [], pollMs: 4000,
@@ -713,15 +798,33 @@ async function riderRequests(env, req, app) {
   if (!online || active) return jres(out);
   const vehicle = String((app.data && app.data.vehicleType) || "").toLowerCase();
   const fees = await riderFees(env);
-  const keys = await kvList(env, "book:", 300);
+  // Open searching bookings via the single-key index (KV.list is quota-limited to 1,000/day).
+  let bookIds = await kvIndexRead(env, "open:books");
+  if (bookIds === null) {
+    const legacy = await kvListSafe(env, "book:", 300);
+    if (legacy !== null) {
+      bookIds = legacy.map((k) => k.slice(5));
+      try { await env.KV.put("open:books", JSON.stringify(bookIds)); } catch (e) {}
+    } else bookIds = [];
+  }
 
   // Nearby dispatch: find online riders with a fresh GPS fix so each request
   // is offered to riders within DISPATCH_RADIUS_M first, ordered by distance.
   const onlineRiders = [];
-  const stateKeys = await kvList(env, "rider:state:", 300);
-  for (const sk of stateKeys) {
-    const rid = sk.slice("rider:state:".length);
-    const st = await kvGetJson(env, sk);
+  let riderIds = await kvIndexRead(env, "online:riders");
+  if (riderIds === null) {
+    const legacy = await kvListSafe(env, "rider:state:", 300);
+    if (legacy !== null) {
+      riderIds = legacy.map((k) => k.slice("rider:state:".length));
+      try { await env.KV.put("online:riders", JSON.stringify(riderIds)); } catch (e) {}
+    } else riderIds = [];
+  }
+  if (!riderIds.includes(app.id)) riderIds = riderIds.concat(app.id);
+  const seenRiders = new Set();
+  for (const rid of riderIds) {
+    if (seenRiders.has(rid)) continue;
+    seenRiders.add(rid);
+    const st = await kvGetJson(env, "rider:state:" + rid);
     if (!st || !st.online || now - (st.at || 0) >= LIVE_ONLINE_MS) continue;
     const loc = await kvGetJson(env, "rloc:" + rid);
     if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lng) || now - (loc.at || 0) > LIVE_ONLINE_MS) continue;
@@ -734,9 +837,9 @@ async function riderRequests(env, req, app) {
   const ownLoc = onlineRiders.find((r) => r.id === app.id) || null;
 
   const offers = [];
-  for (const k of keys) {
-    const b = await kvGetJson(env, k);
-    if (!b || b.id !== k.slice(5)) continue;
+  for (const bid of bookIds) {
+    const b = await kvGetJson(env, "book:" + bid);
+    if (!b || b.id !== bid) continue;
     if (b.status !== "searching") continue;
     if (await expireIfStale(env, b)) continue;
     if (b.kind === "ride" && b.service !== vehicle) continue;
@@ -825,8 +928,10 @@ async function riderAccept(env, id, app, origin) {
   booking.updatedAt = now;
   bookingHistory(booking, now, "accepted", "rider", app.id);
   await kvPutJson(env, "book:" + booking.id, booking);
+  await kvIndexRemove(env, "open:books", booking.id);
   await env.KV.put("rider:active:" + app.id, booking.id);
   await kvPutJson(env, "rtrip:" + app.id + ":" + String(booking.createdAt).padStart(14, "0") + "-" + booking.id, booking.id);
+  await kvIndexAdd(env, "rtrips:" + app.id, booking.id);
   return jres({ ok: true, booking: riderBookingView(booking) });
 }
 
@@ -923,6 +1028,7 @@ async function riderCancel(env, id, app) {
   booking.updatedAt = now;
   bookingHistory(booking, now, "rider_cancelled", "rider", app.id);
   await kvPutJson(env, "book:" + booking.id, booking);
+  await kvIndexAdd(env, "open:books", booking.id);
   await clearActive(env, app.id, booking.id);
   await env.KV.put("decline:" + booking.id + ":" + app.id, "1", { expirationTtl: 900 });
   try { await env.KV.delete("trk:" + booking.id); } catch (e) {}
@@ -930,12 +1036,9 @@ async function riderCancel(env, id, app) {
 }
 
 async function riderTrips(env, app) {
-  const keys = await kvList(env, "rtrip:" + app.id + ":", 200);
-  keys.sort().reverse();
+  const ids = await riderTripIds(env, app.id);
   const trips = [];
-  for (const k of keys.slice(0, 60)) {
-    const id = await kvGetJson(env, k);
-    if (!id || typeof id !== "string") continue;
+  for (const id of ids.slice().reverse().slice(0, 60)) {
     if (isOrderId(id)) {
       const o = await kvGetJson(env, "order:" + id);
       if (o && o.riderId === app.id) trips.push(riderOrderView(o));
@@ -972,7 +1075,8 @@ async function riderEarnings(env, app) {
 /* ------------------------------ admin list ------------------------------- */
 export async function adminBookings(env, url) {
   const status = cleanStr(url.searchParams.get("status"), 20);
-  const keys = await kvList(env, "book:", 400);
+  let keys = await kvListSafe(env, "book:", 400);
+  if (keys === null) keys = ((await kvIndexRead(env, "open:books")) || []).map((id) => "book:" + id);
   const books = [];
   const stats = { total: 0, searching: 0, accepted: 0, arrived: 0, in_progress: 0, completed: 0, cancelled: 0, expired: 0, completedFare: 0, riderEarning: 0 };
   for (const k of keys) {

@@ -201,6 +201,56 @@ test("approved rider logs in with phone or Gmail token; unapproved riders are to
   assert.equal(r.rider.payoutAccount.numberLast4, "5678");
 });
 
+test("KV.list quota failure never breaks rider login, profile, dispatch or ledger hot paths", async () => {
+  const env = await makeEnv();
+  const app = await applyRider(env);
+  const id = app.application.id;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + id + "/decision", { decision: "approve", note: "ok" });
+
+  // Simulate Cloudflare KV free-tier daily list quota (HTTP 429 code 10048).
+  env.KV.list = async () => { const e = new Error("KV list daily limit reached"); e.code = 10048; throw e; };
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const emailToken = await signToken(env, { kind: "email", target: "karim.rider@gmail.com", iat: nowSec, exp: nowSec + 3600 });
+  const smsToken = await signToken(env, { kind: "sms", target: "+8801712345678", iat: nowSec, exp: nowSec + 3600 });
+
+  const viaEmail = await j(env, "POST", "/v1/rider/login", { loginToken: emailToken });
+  assert.equal(viaEmail.ok, true, JSON.stringify(viaEmail));
+  assert.equal(viaEmail.rider.id, id);
+  const viaPhone = await j(env, "POST", "/v1/rider/login", { loginToken: smsToken });
+  assert.equal(viaPhone.ok, true, JSON.stringify(viaPhone));
+
+  // Unknown email must be a clean 404 not_applied, never a 500 server_error.
+  const unknown = await signToken(env, { kind: "email", target: "nobody@gmail.com", iat: nowSec, exp: nowSec + 3600 });
+  const res = await call(env, "POST", "/v1/rider/login", { loginToken: unknown });
+  assert.equal(res.status, 404);
+  assert.equal((await res.json()).error, "not_applied");
+
+  const rt = viaEmail.token;
+  let me = await j(env, "GET", "/v1/rider/me", null, { token: rt });
+  assert.equal(me.ok, true);
+  assert.equal(me.rider.trips, 0);
+
+  // Online dispatch and accept still work from the single-key indexes.
+  const created = await j(env, "POST", "/v1/bookings", bookingBody());
+  const bookingId = created.booking.id;
+  await j(env, "POST", "/v1/rider/status", { online: true }, { token: rt });
+  await j(env, "POST", "/v1/rider/location", { lat: 23.746, lng: 90.374 }, { token: rt });
+  const reqs = await j(env, "GET", "/v1/rider/requests", null, { token: rt });
+  assert.equal(reqs.online, true);
+  assert.equal(reqs.requests.length, 1);
+  assert.equal(reqs.requests[0].id, bookingId);
+  const acc = await j(env, "POST", "/v1/rider/bookings/" + bookingId + "/accept", {}, { token: rt });
+  assert.equal(acc.ok, true);
+
+  // Trips counter and ledger read without KV.list.
+  me = await j(env, "GET", "/v1/rider/me", null, { token: rt });
+  assert.equal(me.rider.trips, 1);
+  const earn = await j(env, "GET", "/v1/partner/earnings", null, { token: app.token });
+  assert.equal(earn.ok, true);
+  assert.ok(Array.isArray(earn.entries));
+});
+
 test("full live flow: request -> accept -> arrive -> OTP start -> complete -> ledger + rating", async () => {
   const env = await makeEnv();
   const app = await applyRider(env);

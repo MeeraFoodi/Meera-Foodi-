@@ -718,15 +718,18 @@ export async function handleAdminRoute(req, env, p, method) {
     const auth = await requireAdmin(env, req, ["super_admin"]);
     if (auth.error) return auth.error;
     let entries = [];
+    let listLimited = false;
     if (env.KV && typeof env.KV.list === "function") {
-      const listed = await env.KV.list({ prefix: "adm:aud:", limit: 1000 });
-      const keys = (listed.keys || []).map(k => k.name).sort().reverse().slice(0, 50);
-      for (const k of keys) {
-        const raw = await env.KV.get(k);
-        if (raw) { try { entries.push(JSON.parse(raw)); } catch (e) {} }
-      }
+      try {
+        const listed = await env.KV.list({ prefix: "adm:aud:", limit: 1000 });
+        const keys = (listed.keys || []).map(k => k.name).sort().reverse().slice(0, 50);
+        for (const k of keys) {
+          const raw = await env.KV.get(k);
+          if (raw) { try { entries.push(JSON.parse(raw)); } catch (e) {} }
+        }
+      } catch (e) { listLimited = true; }
     }
-    return json({ ok: true, entries });
+    return json({ ok: true, entries, listLimited });
   }
 
   /* server-side role-protected operations for the partner platform (applications, catalogue, fees, ledger) */

@@ -29,7 +29,7 @@
  *  - Cloudflare KV free tier allows ~1,000 writes/day; fine for onboarding + catalogue pilot, not high-volume orders.
  */
 
-import { adminBookings } from "./bookings.mjs";
+import { adminBookings, ledgerEntries, kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe } from "./bookings.mjs";
 import { adminOrders } from "./orders.mjs";
 
 const enc = new TextEncoder();
@@ -462,6 +462,7 @@ async function submitApplication(env, req, existing) {
   if (existing && existing.status === "rejected") { app.rejectedAt = 0; app.reviewNote = ""; }
   app.history = (app.history || []).concat([{ at: now, action: issues.length ? "auto_check_failed" : (existing ? "resubmitted" : "submitted"), by: "system", note: issues.map(i => i.field + ":" + i.code).join(", ") }]).slice(-30);
   await kvPutJson(env, "papp:" + id, app);
+  await kvIndexAdd(env, "papps:all", id);
   /* update indexes (and clean old ones if phone/NID changed on resubmit) */
   if (data.phone) await env.KV.put(await indexKey(env, "phone", type, data.phone), id);
   if (/^\d{10,17}$/.test(data.nidNumber)) await env.KV.put(await indexKey(env, "nid", type, data.nidNumber), id);
@@ -500,18 +501,6 @@ async function updateAccount(env, req, app) {
 }
 
 /* -------------------------------- ledger --------------------------------- */
-async function ledgerEntries(env, partnerId) {
-  const keys = await kvList(env, "ledger:" + partnerId + ":", 1000);
-  keys.sort();
-  const entries = [];
-  for (const k of keys) {
-    const e = await kvGetJson(env, k);
-    if (e) entries.push(e);
-  }
-  entries.sort((a, b) => b.at - a.at);
-  const balance = entries.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-  return { entries, balance };
-}
 const LEDGER_TYPES = { payout: -1, earning: 1, adjustment: 0, commission: -1, fee: -1 };
 async function addLedgerEntry(env, partnerId, body, by) {
   const type = String(body.type || "");
@@ -527,6 +516,7 @@ async function addLedgerEntry(env, partnerId, body, by) {
   const id = String(at).padStart(14, "0") + "-" + randomHex(3);
   const rec = { id, partnerId, type, amount, title, note, ref: cleanStr(body.ref, 60), at, by: by || "admin" };
   await kvPutJson(env, "ledger:" + partnerId + ":" + id, rec);
+  await kvIndexAdd(env, "ledgeridx:" + partnerId, id);
   return { entry: rec };
 }
 
@@ -579,11 +569,30 @@ function productView(prod, origin) {
     status: prod.status, rejectReason: prod.rejectReason || "", createdAt: prod.createdAt, updatedAt: prod.updatedAt
   };
 }
+/** Single-key product index so catalogue/product calls do not need KV.list
+ * (free tier allows only ~1,000 list ops/day). Falls back to a throttled list
+ * once to backfill products created before the index existed. */
+async function productIds(env) {
+  const saved = await kvIndexRead(env, "prods:all");
+  if (saved !== null && (await env.KV.get("prods:allfull"))) return saved;
+  if (await env.KV.get("prods:allretry")) return saved || [];
+  const keys = await kvListSafe(env, "prod:", 1000);
+  if (keys === null) {
+    try { await env.KV.put("prods:allretry", "1", { expirationTtl: 600 }); } catch (e) {}
+    return saved || [];
+  }
+  const merged = Array.from(new Set([...(saved || []), ...keys.map((k) => k.slice(5))]));
+  try {
+    await env.KV.put("prods:all", JSON.stringify(merged));
+    await env.KV.put("prods:allfull", "1");
+  } catch (e) {}
+  return merged;
+}
 async function merchantProducts(env, merchantId) {
-  const keys = await kvList(env, "prod:", 1000);
+  const ids = await productIds(env);
   const out = [];
-  for (const k of keys) {
-    const p = await kvGetJson(env, k);
+  for (const id of ids) {
+    const p = await kvGetJson(env, "prod:" + id);
     if (p && p.merchantId === merchantId) out.push(p);
   }
   out.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -608,6 +617,7 @@ async function saveProduct(env, req, app, existing) {
     status: "pending", rejectReason: "", createdAt: existing ? existing.createdAt : now, updatedAt: now
   });
   await kvPutJson(env, "prod:" + id, rec);
+  await kvIndexAdd(env, "prods:all", id);
   const origin = new URL(req.url).origin;
   return jres({ ok: true, product: productView(rec, origin) });
 }
@@ -615,11 +625,11 @@ async function publicCatalog(env, url, req) {
   const q = cleanStr(url.searchParams.get("q"), 60).toLowerCase();
   const category = cleanStr(url.searchParams.get("category"), 24).toLowerCase();
   const limit = Math.min(120, Math.max(1, parseInt(url.searchParams.get("limit") || "60", 10) || 60));
-  const keys = await kvList(env, "prod:", 1000);
+  const ids = await productIds(env);
   const origin = new URL(req.url).origin;
   const out = [];
-  for (const k of keys) {
-    const p = await kvGetJson(env, k);
+  for (const id of ids) {
+    const p = await kvGetJson(env, "prod:" + id);
     if (!p || p.status !== "approved") continue;
     if (category && p.category !== category) continue;
     if (q) {
@@ -702,6 +712,7 @@ export async function handlePartnerRoute(req, env, p, method, url) {
     if (!prod || prod.merchantId !== app.id) return jres({ ok: false, error: "not_found" }, 404);
     if (method === "DELETE") {
       await env.KV.delete("prod:" + prod.id);
+      await kvIndexRemove(env, "prods:all", prod.id);
       return jres({ ok: true, deleted: prod.id });
     }
     return saveProduct(env, req, app, prod);
@@ -711,10 +722,25 @@ export async function handlePartnerRoute(req, env, p, method, url) {
 
 /* --------------------------------- admin --------------------------------- */
 async function listApplications(env) {
-  const keys = await kvList(env, "papp:", 500);
+  let ids = await kvIndexRead(env, "papps:all");
+  if (ids === null || !(await env.KV.get("papps:allfull"))) {
+    if (!(await env.KV.get("papps:allretry"))) {
+      const keys = await kvListSafe(env, "papp:", 500);
+      if (keys !== null) {
+        const fromList = keys.map((k) => k.slice(5));
+        ids = Array.from(new Set([...(ids || []), ...fromList]));
+        try {
+          await env.KV.put("papps:all", JSON.stringify(ids));
+          await env.KV.put("papps:allfull", "1");
+        } catch (e) {}
+      } else {
+        try { await env.KV.put("papps:allretry", "1", { expirationTtl: 600 }); } catch (e) {}
+      }
+    }
+  }
   const apps = [];
-  for (const k of keys) {
-    const a = await kvGetJson(env, k);
+  for (const id of ids || []) {
+    const a = await kvGetJson(env, "papp:" + id);
     if (a) apps.push(a);
   }
   apps.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
@@ -729,10 +755,10 @@ async function adminOverview(env) {
     if (a.status in partners) partners[a.status]++;
     if (a.status === "pending_review" && a.reviewDueAt && now > a.reviewDueAt) partners.overdue++;
   }
-  const pkeys = await kvList(env, "prod:", 1000);
-  const products = { total: pkeys.length, pending: 0, approved: 0, rejected: 0 };
-  for (const k of pkeys) {
-    const pr = await kvGetJson(env, k);
+  const pids = await productIds(env);
+  const products = { total: pids.length, pending: 0, approved: 0, rejected: 0 };
+  for (const id of pids) {
+    const pr = await kvGetJson(env, "prod:" + id);
     if (pr && pr.status in products) products[pr.status]++;
   }
   const fees = await getFees(env);
@@ -833,11 +859,11 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
   if (method === "GET" && p === "/v1/admin/ops/products") {
     const status = url.searchParams.get("status") || "";
     const q = cleanStr(url.searchParams.get("q"), 60).toLowerCase();
-    const keys = await kvList(env, "prod:", 1000);
+    const ids = await productIds(env);
     const origin = new URL(req.url).origin;
     const out = [];
-    for (const k of keys) {
-      const pr = await kvGetJson(env, k);
+    for (const id of ids) {
+      const pr = await kvGetJson(env, "prod:" + id);
       if (!pr) continue;
       if (status && pr.status !== status) continue;
       if (q && !(((pr.name || "") + " " + (pr.nameBn || "") + " " + (pr.shopName || "") + " " + (pr.merchantId || "")).toLowerCase().includes(q))) continue;

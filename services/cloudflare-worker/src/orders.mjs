@@ -30,7 +30,8 @@ import {
   SEARCH_TTL_MS, DISPATCH_RADIUS_M, DISPATCH_FALLBACK_MS,
   jres, kvGetJson, kvPutJson, kvList, randomHex, randomOtp, safeEqual, clientIp, cleanStr,
   digits, normalizeBdPhone, readJsonLimited, bumpDaily, normPoint, estimatePickupEtaS, haversineM,
-  riderFees, riderAuth, riderRating, riderTripsCount, addLedger, clearActive, activeRecordFor
+  riderFees, riderAuth, riderRating, riderTripsCount, addLedger, clearActive, activeRecordFor,
+  kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe
 } from "./bookings.mjs";
 
 const ORDER_ID_RE = /^OD-[A-F0-9]{10}$/;
@@ -162,6 +163,7 @@ async function expireOrderIfStale(env, order) {
     order.updatedAt = order.expiredAt;
     orderHistory(order, order.expiredAt, "expired", "system", "no rider accepted in time");
     await kvPutJson(env, "order:" + order.id, order);
+    await kvIndexRemove(env, "open:orders", order.id);
     return true;
   }
   return false;
@@ -282,6 +284,7 @@ async function createOrder(env, req) {
     history: [{ at: now, action: "created", by: "customer", note: "order:" + store.id }]
   };
   await kvPutJson(env, "order:" + id, order);
+  await kvIndexAdd(env, "open:orders", id);
   await kvPutJson(env, "oidx:" + String(now).padStart(14, "0") + "-" + id, {
     id, storeId: store.id, service: store.service, status: order.status, total, createdAt: now
   }, { expirationTtl: 60 * 86400 });
@@ -347,6 +350,7 @@ async function customerCancelOrder(env, req, id) {
   order.updatedAt = now;
   orderHistory(order, now, "cancelled", "customer", reason);
   await kvPutJson(env, "order:" + order.id, order);
+  await kvIndexRemove(env, "open:orders", order.id);
   await clearActive(env, order.riderId, order.id);
   try { await env.KV.delete("trk:" + order.id); } catch (e) {}
   return jres({ ok: true, order: customerOrderView(order, null) });
@@ -378,13 +382,20 @@ async function rateOrder(env, req, id) {
 /* ------------------------- rider dispatch / flow ------------------------- */
 /** Delivery offers for online riders; shares the nearby-first dispatch rules. */
 export async function orderOffersFor(env, app, { onlineRiders, now, fees }) {
-  const keys = await kvList(env, "order:", 300);
+  let orderIds = await kvIndexRead(env, "open:orders");
+  if (orderIds === null) {
+    const legacy = await kvListSafe(env, "order:", 300);
+    if (legacy !== null) {
+      orderIds = legacy.map((k) => k.slice(6));
+      try { await env.KV.put("open:orders", JSON.stringify(orderIds)); } catch (e) {}
+    } else orderIds = [];
+  }
   const offers = [];
   const pct = fees && Number.isFinite(Number(fees.deliveryCommissionPct)) ? Number(fees.deliveryCommissionPct) : 15;
   const ownLoc = onlineRiders.find((r) => r.id === app.id) || null;
-  for (const k of keys) {
-    const o = await kvGetJson(env, k);
-    if (!o || o.id !== k.slice(6)) continue;
+  for (const oid of orderIds) {
+    const o = await kvGetJson(env, "order:" + oid);
+    if (!o || o.id !== oid) continue;
     if (o.status !== "searching") continue;
     if (await expireOrderIfStale(env, o)) continue;
     if (await env.KV.get("decline:" + o.id + ":" + app.id)) continue;
@@ -453,8 +464,10 @@ async function riderAcceptOrder(env, id, app, origin) {
   order.updatedAt = now;
   orderHistory(order, now, "accepted", "rider", app.id);
   await kvPutJson(env, "order:" + order.id, order);
+  await kvIndexRemove(env, "open:orders", order.id);
   await env.KV.put("rider:active:" + app.id, order.id);
   await kvPutJson(env, "rtrip:" + app.id + ":" + String(order.createdAt).padStart(14, "0") + "-" + order.id, order.id);
+  await kvIndexAdd(env, "rtrips:" + app.id, order.id);
   return jres({ ok: true, booking: riderOrderView(order) });
 }
 
@@ -550,6 +563,7 @@ async function riderCancelOrder(env, id, app) {
   order.updatedAt = now;
   orderHistory(order, now, "rider_cancelled", "rider", app.id);
   await kvPutJson(env, "order:" + order.id, order);
+  await kvIndexAdd(env, "open:orders", order.id);
   await clearActive(env, app.id, order.id);
   await env.KV.put("decline:" + order.id + ":" + app.id, "1", { expirationTtl: 900 });
   try { await env.KV.delete("trk:" + order.id); } catch (e) {}
@@ -559,7 +573,8 @@ async function riderCancelOrder(env, id, app) {
 /* ------------------------------ admin list ------------------------------- */
 export async function adminOrders(env, url) {
   const status = cleanStr(url.searchParams.get("status"), 20);
-  const keys = await kvList(env, "order:", 400);
+  let keys = await kvListSafe(env, "order:", 400);
+  if (keys === null) keys = ((await kvIndexRead(env, "open:orders")) || []).map((id) => "order:" + id);
   const orders = [];
   const stats = {
     total: 0, searching: 0, accepted: 0, arrived: 0, picked_up: 0, delivered: 0,

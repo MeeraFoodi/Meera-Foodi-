@@ -315,6 +315,46 @@ test("merchant flow: apply → admin approve → product moderation → public c
   assert.equal(ov.partners.approved, 1);
 });
 
+test("catalogue and partner admin stay responsive when KV.list throws (daily quota)", async () => {
+  const env = await makeEnv();
+  const ids = [];
+  for (let i = 0; i < 6; i++) ids.push(await upload(env, null));
+  const data = {
+    type: "merchant",
+    data: {
+      ownerName: "Rahima Begum", shopName: "Rahima Store", category: "toy", phone: "+8801812345678", nidNumber: "1995123456789",
+      nidFront: ids[0], nidBack: ids[1], shopPhotos: [ids[2], ids[3]], tradeLicenceNo: "TR-9988", tradeLicencePhoto: ids[4],
+      selfiePhoto: ids[5], faceReadyAt: "2026-12-29T18:00",
+      presentAddress: { areaId: "mirpur", line: "Shop 3, Mirpur 10 Circle" },
+      permanentAddress: { areaId: "mirpur", line: "House 9, Block B, Mirpur" },
+      account: { method: "bank", name: "Rahima Begum", number: "1234567890123", bankName: "Sonali Bank" },
+      agreeTerms: true, email: "rahima.store@gmail.com"
+    }
+  };
+  const applied = await j(env, "POST", "/v1/partner/apply", data);
+  assert.equal(applied.ok, true);
+  const appId = applied.application.id;
+  const token = applied.token;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + appId + "/decision", { decision: "approve", note: "ok" });
+  const mediaId = await upload(env, token);
+  const created = await j(env, "POST", "/v1/partner/products", { name: "Toy car", category: "toy", price: 450, image: mediaId, stock: 5 }, { token });
+  assert.equal(created.ok, true);
+  await adminCall(env, "POST", "/v1/admin/ops/products/" + created.product.id + "/decision", { decision: "approve" });
+
+  env.KV.list = async () => { const e = new Error("KV list daily limit reached"); e.code = 10048; throw e; };
+  const cat = await j(env, "GET", "/v1/catalog/products?q=toy");
+  assert.equal(cat.ok, true, JSON.stringify(cat));
+  assert.equal(cat.total, 1);
+  const mine = await j(env, "GET", "/v1/partner/products", null, { token });
+  assert.equal(mine.products.length, 1);
+  const ov = await adminCall(env, "GET", "/v1/admin/ops/overview");
+  assert.equal(ov.ok, true, JSON.stringify(ov));
+  assert.equal(ov.products.total, 1);
+  const partners = await adminCall(env, "GET", "/v1/admin/ops/partners");
+  assert.equal(partners.ok, true);
+  assert.equal(partners.total, 1);
+});
+
 test("CORS allows website/mobile origins for partner routes with PUT/DELETE", async () => {
   const env = await makeEnv();
   const res = await call(env, "OPTIONS", "/v1/partner/account", null, { origin: WEB_ORIGIN, headers: { "Access-Control-Request-Method": "PUT" } });
