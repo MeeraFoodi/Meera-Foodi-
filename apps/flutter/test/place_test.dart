@@ -104,6 +104,7 @@ void main() {
     await state.setArea('dhanmondi', 'House 5, Road 2', lat: place.lat, lng: place.lng, place: place);
     expect(state.areaId, 'dhanmondi');
     expect(state.homePlace?.name, 'GEC Circle');
+    expect(state.areaLabel, 'GEC Circle');
     expect(state.startPlace?.lat, place.lat);
     expect(state.displayAddress, 'GEC Circle, O. R. Nizam Road, Chattogram, House 5, Road 2');
 

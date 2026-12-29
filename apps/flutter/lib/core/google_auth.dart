@@ -88,7 +88,12 @@ class GoogleAuthFlow {
     } on GoogleSignInException catch (e) {
       debugPrint('[google] native sign-in failed: ${e.code} ${e.description ?? ''}');
       if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) {
-        return const GoogleAuthResult(GoogleAuthOutcome.cancelled, method: 'native');
+        // The native picker is only reached after the Custom Tab browser was
+        // unavailable, and Credential Manager reports a missing Android OAuth
+        // client (package + SHA-1) as `canceled` after an account is chosen.
+        // Surface it as a failure instead of a silent cancel so the user never
+        // ends up back on the same screen with no feedback.
+        return GoogleAuthResult(GoogleAuthOutcome.failed, method: 'native', detail: 'native_${e.code.name}');
       }
       if (e.code == GoogleSignInExceptionCode.clientConfigurationError ||
           e.code == GoogleSignInExceptionCode.providerConfigurationError) {

@@ -275,6 +275,18 @@ class _LocationScreenState extends State<LocationScreen> {
                     children: [
                       Row(
                         children: [
+                          if (Navigator.of(context).canPop()) ...[
+                            MfIconButton(
+                              icon: Icons.arrow_back_rounded,
+                              background: Colors.white.withValues(alpha: 0.16),
+                              foreground: Colors.white,
+                              size: 38,
+                              iconSize: 20,
+                              tooltip: state.t('back'),
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           Container(
                             width: 38,
                             height: 38,
@@ -559,7 +571,7 @@ class _LocationScreenState extends State<LocationScreen> {
                             Expanded(
                               child: Text(
                                 selected.label,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: context.mfText.bodySmall?.copyWith(
                                   fontSize: 12,

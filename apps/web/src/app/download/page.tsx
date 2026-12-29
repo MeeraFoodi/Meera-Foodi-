@@ -4,8 +4,8 @@ import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { LegalPage } from "@/components/LegalPage";
 
-const APK_VERSION = "2.1.1";
-const APK_NAME = "MeeraFoodi-v2.1.1.apk";
+const APK_VERSION = "2.1.2";
+const APK_NAME = "MeeraFoodi-v2.1.2.apk";
 const APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v${APK_VERSION}/${APK_NAME}`;
 const RELEASE_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases/latest";
 // Filled from the GitHub Actions release artifact (see workflow flutter-android.yml).
@@ -23,15 +23,15 @@ export default function DownloadPage() {
       eyebrowBn="Android অ্যাপ"
       titleEn="Download the Meera Foodi app"
       titleBn="মীরা ফুডি অ্যাপ ডাউনলোড করুন"
-      introEn="Version 2.1.1 is the native Flutter customer app — Food, Grocery, Ride, Shops and Parcel in one place — with real photo onboarding, GPS and map-based location, a map on Ride and Parcel, Google sign-in through your phone's browser accounts, and place search anywhere in Bangladesh (shop, house, road, area)."
-      introBn="সংস্করণ ২.১.১ নেটিভ Flutter কাস্টমার অ্যাপ — খাবার, গ্রোসারি, রাইড, শপ ও পার্সেল একসাথে; আসল ছবির অনবোর্ডিং, GPS ও ম্যাপ থেকে লোকেশন, রাইড ও পার্সেলে ম্যাপ, ফোনের ব্রাউজার অ্যাকাউন্ট দিয়ে Google সাইন-ইন, আর বাংলাদেশের যেকোনো জায়গা (দোকান, বাসা, রোড, এলাকা) খোঁজার সুবিধা।"
+      introEn="Version 2.1.2 is the native Flutter customer app — Food, Grocery, Ride, Shops and Parcel in one place — with real photo onboarding, GPS and map-based location, a map on Ride and Parcel, Google sign-in through your phone's browser accounts, and place search anywhere in Bangladesh (shop, house, road, area)."
+      introBn="সংস্করণ ২.১.২ নেটিভ Flutter কাস্টমার অ্যাপ — খাবার, গ্রোসারি, রাইড, শপ ও পার্সেল একসাথে; আসল ছবির অনবোর্ডিং, GPS ও ম্যাপ থেকে লোকেশন, রাইড ও পার্সেলে ম্যাপ, ফোনের ব্রাউজার অ্যাকাউন্ট দিয়ে Google সাইন-ইন, আর বাংলাদেশের যেকোনো জায়গা (দোকান, বাসা, রোড, এলাকা) খোঁজার সুবিধা।"
       sections={[
         {
           hEn: "How to install",
           hBn: "কীভাবে ইনস্টল করবেন",
           items: [
             { en: "Tap “Download APK” below on your Android phone. If Android asks, allow your browser or file manager to install unknown apps (Settings → Apps → Special access → Install unknown apps), then open the downloaded file and tap Install.", bn: "নিচের “APK ডাউনলোড করুন” বোতামে চাপ দিন। Android জিজ্ঞেস করলে ব্রাউজার বা ফাইল ম্যানেজারকে অজানা অ্যাপ ইনস্টল করার অনুমতি দিন (Settings → Apps → Special access → Install unknown apps), তারপর ডাউনলোড হওয়া ফাইল খুলে Install চাপুন।" },
-            { en: "Meera Foodi 2.1.1 keeps the same app id and signing certificate as 2.1.0, 2.0.0 and 1.4.0, so it installs over an older version in place; your settings, cart, favourites and saved place are kept. Old local accounts from 1.x are not transferred — sign in again. If Android still says “App not installed”, uninstall the old Meera Foodi first, then install 2.1.1.", bn: "মীরা ফুডি ২.১.১-এর অ্যাপ আইডি ও সাইনিং সার্টিফিকেট ২.১.০, ২.০.০ ও ১.৪.০-এর মতোই, তাই পুরোনো সংস্করণের উপর সরাসরি ইনস্টল হয়; আপনার সেটিংস, কার্ট, ফেভারিট ও সেভ করা জায়গা থাকে। ১.x-এর পুরোনো লোকাল অ্যাকাউন্ট আসে না — আবার লগইন করুন। তবুও Android “App not installed” দেখালে আগে পুরোনো মীরা ফুডি আনইনস্টল করুন, তারপর ২.১.১ ইনস্টল করুন।" },
+            { en: "Meera Foodi 2.1.2 keeps the same app id and signing certificate as 2.1.1, 2.1.0, 2.0.0 and 1.4.0, so it installs over an older version in place; your settings, cart, favourites and saved place are kept. Old local accounts from 1.x are not transferred — sign in again. If Android still says “App not installed”, uninstall the old Meera Foodi first, then install 2.1.2.", bn: "মীরা ফুডি ২.১.২-এর অ্যাপ আইডি ও সাইনিং সার্টিফিকেট ২.১.১, ২.১.০, ২.০.০ ও ১.৪.০-এর মতোই, তাই পুরোনো সংস্করণের উপর সরাসরি ইনস্টল হয়; আপনার সেটিংস, কার্ট, ফেভারিট ও সেভ করা জায়গা থাকে। ১.x-এর পুরোনো লোকাল অ্যাকাউন্ট আসে না — আবার লগইন করুন। তবুও Android “App not installed” দেখালে আগে পুরোনো মীরা ফুডি আনইনস্টল করুন, তারপর ২.১.২ ইনস্টল করুন।" },
             { en: `Minimum Android 7.0 (API 24). Size about ${APK_SIZE_MB} MB. First launch shows the animated logo splash, three photo onboarding slides and area setup (pick from the list, use your current GPS location, or drop a pin on the map), then you can log in with phone or email OTP, use Google sign-in, or continue as a guest.`, bn: `সর্বনিম্ন Android 7.0 (API 24)। আকার প্রায় ${APK_SIZE_MB} MB। প্রথমবার খুললে অ্যানিমেটেড লোগো স্প্ল্যাশ, তিনটি ছবির অনবোর্ডিং স্লাইড ও এলাকা সেটআপ (তালিকা থেকে, বর্তমান GPS লোকেশন, অথবা ম্যাপে পিন) দেখাবে; এরপর ফোন বা ইমেইল OTP দিয়ে লগইন, Google সাইন-ইন, অথবা গেস্ট হিসেবে ব্রাউজ করতে পারবেন।` },
           ],
         },

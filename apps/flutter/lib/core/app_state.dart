@@ -92,7 +92,13 @@ class AppState extends ChangeNotifier {
     return catalog.area(id);
   }
 
-  String get areaLabel => area?.label(isBn) ?? '';
+  /// Header label for the chosen location: the picked place's name when the
+  /// user chose a searched / map / GPS place, otherwise the bundled area name.
+  String get areaLabel {
+    final p = homePlace;
+    if (p != null && !p.isArea) return p.title(catalog, isBn: isBn);
+    return area?.label(isBn) ?? '';
+  }
 
   /// Searched / map / GPS place saved with the area (null when the user only
   /// picked an area from the list).

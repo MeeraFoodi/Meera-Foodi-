@@ -329,7 +329,7 @@ class ProfileTab extends StatelessWidget {
                 const SizedBox(height: 22),
                 Center(
                   child: Text(
-                    'Meera Foodi · v2.1.1',
+                    'Meera Foodi · v2.1.2',
                     style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, letterSpacing: 0.4),
                   ),
                 ),

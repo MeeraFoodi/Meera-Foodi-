@@ -10,7 +10,7 @@ import 'web_portal_screen.dart';
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
-  static const String version = '2.1.1';
+  static const String version = '2.1.2';
 
   @override
   Widget build(BuildContext context) {

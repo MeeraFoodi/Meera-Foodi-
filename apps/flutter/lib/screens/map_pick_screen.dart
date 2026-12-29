@@ -10,6 +10,7 @@ import '../core/catalog.dart';
 import '../core/geo.dart';
 import '../core/location.dart';
 import '../core/place.dart';
+import '../widgets/area_picker.dart';
 import '../widgets/mf_map.dart';
 
 /// Result of the map picker: exact point, reverse-geocoded place and the
@@ -124,6 +125,31 @@ class _MapPickScreenState extends State<MapPickScreen> {
     }
   }
 
+  Future<void> _searchPlace() async {
+    final state = AppScope.read(context);
+    final picked = await pickMfPlace(
+      context,
+      selected: _reverse,
+      title: state.t('selectPlaceTitle'),
+      accent: widget.accent,
+      nearLat: _center.latitude,
+      nearLng: _center.longitude,
+    );
+    if (picked == null || !mounted) return;
+    final p = LatLng(picked.lat, picked.lng);
+    final nearest = mfNearestArea(state.catalog.areas, picked.lat, picked.lng);
+    _debounce?.cancel();
+    _seq++;
+    _controller.move(p, 16);
+    setState(() {
+      _center = p;
+      _notice = null;
+      _lookingUp = false;
+      _reverse = picked.copyWith(areaId: nearest?.id, source: 'map');
+      _reverseAt = p;
+    });
+  }
+
   Future<void> _confirm() async {
     if (_confirming) return;
     final state = AppScope.read(context);
@@ -215,6 +241,15 @@ class _MapPickScreenState extends State<MapPickScreen> {
                       style: context.mfText.titleMedium?.copyWith(fontSize: 14.5),
                     ),
                   ),
+                ),
+                const SizedBox(width: 8),
+                MfIconButton(
+                  icon: Icons.search_rounded,
+                  background: context.mfSurface,
+                  foreground: accent,
+                  size: 44,
+                  tooltip: state.t('searchTitle'),
+                  onPressed: _searchPlace,
                 ),
               ],
             ),

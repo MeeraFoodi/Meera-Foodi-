@@ -378,8 +378,8 @@ class MfStrings {
       'Meera Foodi is a super app — food, grocery, ride, shops and parcel together.',
     ],
     'aboutNote': [
-      'এটি নতুন ডিজাইনের রিলিজ ২.১.১। কিছু সেবা ধাপে ধাপে চালু হচ্ছে।',
-      'This is release 2.1.1 with the new design. Some services are being switched on step by step.',
+      'এটি নতুন ডিজাইনের রিলিজ ২.১.২। কিছু সেবা ধাপে ধাপে চালু হচ্ছে।',
+      'This is release 2.1.2 with the new design. Some services are being switched on step by step.',
     ],
     'partnerLoadError': ['পোর্টাল লোড করা যায়নি। ইন্টারনেট দেখুন বা ব্রাউজারে খুলুন।', 'Could not load the portal. Check your connection or open in browser.'],
     'openInBrowser': ['ব্রাউজারে খুলুন', 'Open in browser'],
@@ -423,7 +423,7 @@ class MfStrings {
     'pinSaved': ['ম্যাপ পিন সেভ হয়েছে', 'Map pin saved'],
     'routeMapHint': ['যাত্রা শুরু ও গন্তব্য বেছে নিলে ম্যাপে রাস্তা দেখা যাবে।', 'Pick pickup and destination to see the road on the map.'],
     'onMap': ['ম্যাপে', 'On map'],
-    // Place search anywhere in Bangladesh (v2.1.1)
+    // Place search anywhere in Bangladesh (v2.1.2)
     'selectPlaceTitle': ['জায়গা বেছে নিন', 'Select a place'],
     'placeSearchTip': ['বাংলাদেশের যেকোনো জায়গা খুঁজুন — দোকান, বাসা, রোড, এলাকা', 'Search anywhere in Bangladesh — shop, house, road, area'],
     'placesNearbyHint': ['কাছের এলাকা থেকে বাছুন, অথবা সারাদেশের যেকোনো জায়গা খুঁজুন', 'Pick a nearby area, or search any place in Bangladesh'],
