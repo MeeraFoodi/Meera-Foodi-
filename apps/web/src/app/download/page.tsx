@@ -10,8 +10,8 @@ const APK_NAME = "MeeraFoodi-v2.8.0.apk";
 const APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v${APK_VERSION}/${APK_NAME}`;
 const RELEASE_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases/latest";
 // Filled from the GitHub Actions release artifact (see workflow flutter-android.yml).
-const APK_SHA256 = "b61cd0b8817c29ed38689e9b9935b699cf34c6d488d1e6e15e1eb29d301cad91";
-const APK_SIZE_MB = "60.0";
+const APK_SHA256 = "11b77ed937802df461298162454c3b09ff170d398a1c622375d4081d20819ef8";
+const APK_SIZE_MB = "60.1";
 
 export default function DownloadPage() {
   const { state } = useApp();
