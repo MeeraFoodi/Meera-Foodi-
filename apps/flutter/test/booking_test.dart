@@ -11,6 +11,7 @@ import 'package:meera_customer/core/app_state.dart';
 import 'package:meera_customer/core/booking.dart';
 import 'package:meera_customer/core/catalog.dart';
 import 'package:meera_customer/core/images.dart';
+import 'package:meera_customer/core/track_route.dart';
 import 'package:meera_customer/screens/booking_track_screen.dart';
 import 'package:meera_customer/widgets/booking_parts.dart';
 import 'package:meera_ui/meera_ui.dart';
@@ -101,6 +102,48 @@ void main() {
     expect(again.riderLocation?.heading, 45);
     expect(MfBooking.fromJson(_bookingJson(status: 'completed')).isActive, isFalse);
     expect(MfBooking.fromJson(_bookingJson(status: 'expired')).canCancel, isFalse);
+  });
+
+  test('tracking route picks rider->pickup only after accept with a rider fix and refreshes on movement', () {
+    expect(customerRouteStage(status: 'searching', hasRiderPoint: true), CustomerRouteStage.trip);
+    expect(customerRouteStage(status: 'accepted', hasRiderPoint: false), CustomerRouteStage.trip);
+    expect(customerRouteStage(status: 'accepted', hasRiderPoint: true), CustomerRouteStage.toPickup);
+    expect(customerRouteStage(status: 'arrived', hasRiderPoint: true), CustomerRouteStage.trip);
+    expect(customerRouteStage(status: 'in_progress', hasRiderPoint: true), CustomerRouteStage.trip);
+    expect(customerRouteStage(status: 'completed', hasRiderPoint: false), CustomerRouteStage.trip);
+
+    // Dhanmondi 27 -> Gulshan 2 is roughly 5.5 km crow-flies.
+    final d = trackHaversineMeters(23.7461, 90.3742, 23.7925, 90.4078);
+    expect(d, greaterThan(5000));
+    expect(d, lessThan(6500));
+
+    final t0 = DateTime(2026, 1, 1, 12);
+    expect(
+      trackShouldRefreshRoute(lastLat: null, lastLng: null, lat: 23.7461, lng: 90.3742, lastAt: null, now: t0),
+      isTrue,
+    );
+    expect(
+      trackShouldRefreshRoute(lastLat: 23.7461, lastLng: 90.3742, lat: 23.7461, lng: 90.3742, lastAt: t0, now: t0.add(const Duration(seconds: 5))),
+      isFalse,
+    );
+    expect(
+      trackShouldRefreshRoute(lastLat: 23.7461, lastLng: 90.3742, lat: 23.7461, lng: 90.3742, lastAt: t0, now: t0.add(const Duration(seconds: 16))),
+      isTrue,
+      reason: 'refetch after the max age even while standing still',
+    );
+    expect(
+      trackShouldRefreshRoute(lastLat: 23.7461, lastLng: 90.3742, lat: 23.7471, lng: 90.3742, lastAt: t0, now: t0.add(const Duration(seconds: 4))),
+      isTrue,
+      reason: 'refetch after moving ~110 m',
+    );
+
+    final fb = trackFallbackEstimate(straightM: 800, kind: 'ride', service: 'bike');
+    expect(fb.distanceM, 1000);
+    expect(fb.durationS, closeTo(210, 1));
+
+    expect(trackTelUri('+880 1712-345678')?.toString(), 'tel:+8801712345678');
+    expect(trackTelUri('12'), isNull);
+    expect(trackTelUri(''), isNull);
   });
 
   testWidgets('booking confirm sheet validates fields and returns the contact', (tester) async {
@@ -213,6 +256,9 @@ void main() {
     await tester.scrollUntilVisible(find.text('Karim Mia'), 200, scrollable: find.byType(Scrollable).first);
     await tester.pump();
     expect(find.text('Karim Mia'), findsOneWidget);
+    // After accept the customer sees the rider's live pickup ETA route + phone.
+    expect(find.textContaining('রাইডার পৌঁছাবে'), findsWidgets);
+    expect(find.textContaining('১৭'), findsWidgets);
     // Pickup PIN is shown as four digit boxes.
     await tester.scrollUntilVisible(find.text('পিকআপ পিন'), -200, scrollable: find.byType(Scrollable).first);
     await tester.pump();

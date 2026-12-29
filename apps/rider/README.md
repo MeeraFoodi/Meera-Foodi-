@@ -1,4 +1,4 @@
-# Meera Foodi Rider (v1.0.0)
+# Meera Foodi Rider (v1.1.0)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
 live ride and parcel requests from the customer app, accept, navigate, collect
@@ -7,7 +7,7 @@ default, English toggle, light / dark / system theme, Meera Foodi logo, colours
 and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.0.0+1`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.1.0+2`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - Shares the `meera_ui` design system with the customer app via a path
   dependency (`../flutter/packages/meera_ui`); brand assets and fonts are
   byte-identical copies.
@@ -39,8 +39,21 @@ and header — original code and design.
    - arrived → enter the customer's **4-digit PIN** to start,
    - in progress → cash fare reminder, **Complete trip** with confirmation,
      completion sheet showing the net earning added to the ledger,
-   - customer name + one-tap call, road route polyline via `/v1/route`,
-     recenter button, multiple-request count.
+   - customer name, phone number and one-tap call (opens the phone dialer,
+     revealed only after Accept), road route polyline via `/v1/route`,
+     recenter button, multiple-request count,
+   - **route + live ETA**: offer = pickup→drop preview; accepted = rider GPS→
+     pickup (waits for the first fix, refetches on ≥60 m movement or 15 s,
+     straight-line fallback if routing fails); arrived/in_progress =
+     pickup→drop; map chip and panel show remaining km and minutes,
+   - **nearby-first dispatch**: offer cards show pickup distance/ETA and a
+     Nearby badge; offers are sent to online free riders within 3 km first
+     (nearest first) and open to other matching online riders after 45 s,
+   - **incoming request ringtone/vibration**: original generated tone
+     (`assets/sounds/offer_ring.wav`, `tool/gen_offer_ring.py`) loops on the
+     ringtone stream with a repeating vibration while an offer counts down
+     (`core/offer_alert.dart` → `MainActivity.kt` channel
+     `xyz.meerafoodi.rider/ringtone`); stops on accept/decline/expiry/pause.
 4. **Trips** (`screens/trips_screen.dart`) — every trip this rider accepted,
    newest first, with status, route, fare, earning and customer rating.
 5. **Earnings** (`screens/earnings_screen.dart`) — ledger balance, today's
@@ -97,10 +110,10 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
 cd apps/rider
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 10 tests: strings parity, models, API, state flow, layouts
+flutter test        # 12 tests: strings parity, models, API, state flow, layouts
 flutter run         # needs an attached Android device
 ```
 
 CI: `.github/workflows/rider-android.yml` builds, signs, tests and publishes
-`MeeraFoodiRider-v1.0.0.apk` on GitHub Release `rider-v1.0.0` (tag prefix
+`MeeraFoodiRider-v1.1.0.apk` on GitHub Release `rider-v1.1.0` (tag prefix
 `rider-v` keeps it separate from customer releases).

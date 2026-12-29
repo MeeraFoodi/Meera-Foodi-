@@ -86,6 +86,9 @@ class MfRideBooking {
     required this.cancelBy,
     this.rating,
     this.earning,
+    this.pickupDistanceM,
+    this.pickupEtaS,
+    this.nearby = false,
   });
 
   final String id;
@@ -120,6 +123,13 @@ class MfRideBooking {
 
   /// Set on the `complete` response: the net amount added to the ledger.
   final int? earning;
+
+  /// Offer-only nearby dispatch hints: straight-line distance and rough ETA
+  /// from the rider's live GPS to pickup, and whether it is inside the nearby
+  /// dispatch radius.
+  final int? pickupDistanceM;
+  final int? pickupEtaS;
+  final bool nearby;
 
   bool get isParcel => kind == 'parcel';
   bool get isSearching => status == 'searching';
@@ -157,6 +167,9 @@ class MfRideBooking {
       cancelBy: _s(j['cancelBy']),
       rating: rawRating is Map ? MfRating.fromJson(rawRating.cast<String, dynamic>()) : null,
       earning: j['earning'] == null ? null : _i(j['earning']),
+      pickupDistanceM: j['pickupDistanceM'] is num ? _i(j['pickupDistanceM']) : null,
+      pickupEtaS: j['pickupEtaS'] is num ? _i(j['pickupEtaS']) : null,
+      nearby: j['nearby'] == true,
     );
   }
 
@@ -187,6 +200,9 @@ class MfRideBooking {
         'cancelledAt': cancelledAt,
         'cancelBy': cancelBy,
         if (rating != null) 'rating': rating!.toJson(),
+        if (pickupDistanceM != null) 'pickupDistanceM': pickupDistanceM,
+        if (pickupEtaS != null) 'pickupEtaS': pickupEtaS,
+        if (nearby) 'nearby': true,
       };
 
   static MfRideBooking? tryParse(Object? raw) {

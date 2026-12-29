@@ -12,6 +12,8 @@ import '../app.dart';
 import '../core/api.dart';
 import '../core/location_tracker.dart';
 import '../core/models.dart';
+import '../core/navigation.dart';
+import '../core/offer_alert.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../widgets/header.dart';
@@ -41,7 +43,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _onlineBusy = false;
 
   String _routeKey = '';
+  int _routeToken = 0;
   List<List<double>> _route = const <List<double>>[];
+  double? _routeDistanceM;
+  double? _routeDurationS;
+  bool _routeLoading = false;
+  double? _routeOriginLat;
+  double? _routeOriginLng;
+  DateTime? _routeFetchedAt;
   String _fitKey = '';
 
   @override
@@ -57,8 +66,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _started = true;
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      final offers = AppScope.read(context).requests;
-      if (offers.isNotEmpty) setState(() {});
+      final state = AppScope.read(context);
+      if (state.requests.isNotEmpty) setState(() {});
+      _syncOfferAlert();
     });
     _boot();
   }
@@ -66,6 +76,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(OfferAlert.stop());
     _tick?.cancel();
     _pollTimer?.cancel();
     _map.dispose();
@@ -75,10 +86,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.paused || s == AppLifecycleState.inactive || s == AppLifecycleState.hidden) {
+      unawaited(OfferAlert.stop());
       widget.onPaused(DateTime.now());
     } else if (s == AppLifecycleState.resumed) {
       widget.onResumed(DateTime.now());
+      _syncOfferAlert();
     }
+  }
+
+  /// Keeps the incoming-request ringtone/vibration in sync with the live offer
+  /// (loops while the 120 s countdown runs, stops on accept/decline/expiry or
+  /// when the app leaves the foreground).
+  void _syncOfferAlert() {
+    if (!mounted) return;
+    final state = AppScope.read(context);
+    final offer = state.active == null && state.requests.isNotEmpty ? state.requests.first : null;
+    final live = OfferAlert.isLiveOffer(
+      offerId: offer?.id,
+      expiresAt: offer?.expiresAt ?? 0,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    unawaited(OfferAlert.sync(offerId: live ? offer!.id : null));
   }
 
   Future<void> _boot() async {
@@ -115,6 +143,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       if (ok) {
         _pollFails = 0;
+        _syncOfferAlert();
         _syncRouteAndCamera(state);
         setState(() {});
       }
@@ -132,50 +161,108 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   LatLng? _riderLatLng(LocationTracker t) => t.hasFix ? LatLng(t.lat!, t.lng!) : null;
 
+  RiderRouteStage _stage(RiderState state) => riderRouteStage(
+        hasActive: state.active != null,
+        status: state.active?.status,
+        hasOffer: state.active == null && _offer != null,
+      );
+
+  void _resetRoute() {
+    _routeKey = '';
+    _routeToken++;
+    _route = const <List<double>>[];
+    _routeDistanceM = null;
+    _routeDurationS = null;
+    _routeLoading = false;
+    _routeOriginLat = null;
+    _routeOriginLng = null;
+    _routeFetchedAt = null;
+  }
+
+  /// Keeps the road route and camera in sync with the trip stage:
+  ///  - offer: pickup -> drop preview
+  ///  - accepted: rider's live GPS -> pickup (refetched as the rider moves)
+  ///  - arrived / in_progress: pickup -> drop
   void _syncRouteAndCamera(RiderState state) {
     final active = state.active;
     final offer = active == null ? _offer : null;
-    MfRideBooking? b = active ?? offer;
+    final b = active ?? offer;
     if (b == null) {
-      if (_fitKey.isNotEmpty) {
+      if (_fitKey.isNotEmpty || _routeKey.isNotEmpty) {
         _fitKey = '';
-        _routeKey = '';
-        _route = const <List<double>>[];
+        _resetRoute();
       }
       return;
     }
     final fix = _riderLatLng(state.tracker);
-    LatLng from;
-    LatLng to;
-    String key;
-    if (active != null) {
-      key = '${active.id}:${active.status}';
-      if (active.status == 'accepted') {
-        from = fix ?? LatLng(active.pickup.lat, active.pickup.lng);
-        to = LatLng(active.pickup.lat, active.pickup.lng);
-      } else {
-        from = LatLng(active.pickup.lat, active.pickup.lng);
-        to = LatLng(active.drop.lat, active.drop.lng);
-      }
-    } else {
-      key = 'offer:${offer!.id}';
-      from = LatLng(offer.pickup.lat, offer.pickup.lng);
-      to = LatLng(offer.drop.lat, offer.drop.lng);
-    }
+    final stage = _stage(state);
+    final key = '${b.id}:${stage.name}';
+    final now = DateTime.now();
+
     if (key != _routeKey) {
+      _resetRoute();
       _routeKey = key;
-      _route = const <List<double>>[];
-      _fetchRoute(key, from, to);
     }
-    final fitKey = active?.id ?? offer!.id;
-    if (fitKey != _fitKey) {
+
+    LatLng? from;
+    LatLng? to;
+    var refresh = false;
+    switch (stage) {
+      case RiderRouteStage.offer:
+        from = LatLng(b.pickup.lat, b.pickup.lng);
+        to = LatLng(b.drop.lat, b.drop.lng);
+        refresh = _routeFetchedAt == null;
+        break;
+      case RiderRouteStage.toPickup:
+        // Wait for the first GPS fix instead of requesting a zero-length route.
+        if (fix != null) {
+          from = fix;
+          to = LatLng(b.pickup.lat, b.pickup.lng);
+          final moved = haversineMeters(
+                _routeOriginLat ?? fix.latitude,
+                _routeOriginLng ?? fix.longitude,
+                fix.latitude,
+                fix.longitude,
+              ) >=
+              60;
+          refresh = shouldRefreshRoute(
+            lastLat: _routeOriginLat,
+            lastLng: _routeOriginLng,
+            lat: fix.latitude,
+            lng: fix.longitude,
+            lastAt: _routeFetchedAt,
+            now: now,
+            minMoveM: 60,
+          ) ||
+              moved;
+        }
+        break;
+      case RiderRouteStage.trip:
+        from = LatLng(b.pickup.lat, b.pickup.lng);
+        to = LatLng(b.drop.lat, b.drop.lng);
+        refresh = _routeFetchedAt == null;
+        break;
+    }
+    if (refresh && from != null && to != null && !_routeLoading) {
+      _fetchRoute(key, stage, from, to, b);
+    }
+
+    // Camera fits the points that matter for the current stage. For the
+    // pickup stage wait for the first fix so the rider + pickup are framed.
+    final fitKey = stage == RiderRouteStage.toPickup
+        ? '$key:${fix != null ? 'fix' : 'nofix'}'
+        : key;
+    if (fitKey != _fitKey && (stage != RiderRouteStage.toPickup || fix != null)) {
       _fitKey = fitKey;
-      _fit(b, fix);
+      _fit(b, fix, stage);
     }
   }
 
-  Future<void> _fetchRoute(String key, LatLng from, LatLng to) async {
+  Future<void> _fetchRoute(String key, RiderRouteStage stage, LatLng from, LatLng to, MfRideBooking b) async {
     final state = AppScope.read(context);
+    final token = ++_routeToken;
+    final startedAt = DateTime.now();
+    setState(() => _routeLoading = true);
     try {
       final r = await state.api.route(
         fromLat: from.latitude,
@@ -183,24 +270,62 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         toLat: to.latitude,
         toLng: to.longitude,
       );
-      if (!mounted || _routeKey != key) return;
-      setState(() => _route = r.geometry);
+      if (!mounted || _routeKey != key || _routeToken != token) return;
+      final line = r.geometry.length >= 2
+          ? r.geometry
+          : [
+              [from.latitude, from.longitude],
+              [to.latitude, to.longitude],
+            ];
+      setState(() {
+        _route = line;
+        _routeDistanceM = r.distanceM;
+        _routeDurationS = r.durationS;
+        _routeLoading = false;
+        _routeOriginLat = from.latitude;
+        _routeOriginLng = from.longitude;
+        _routeFetchedAt = startedAt;
+      });
     } catch (_) {
-      // Markers still show pickup / drop / rider without the polyline.
+      if (!mounted || _routeKey != key || _routeToken != token) return;
+      // Offline / provider failure: still draw a straight guide line and show
+      // a conservative straight-line distance + ETA instead of nothing.
+      final fb = fallbackRouteEstimate(
+        straightM: haversineMeters(from.latitude, from.longitude, to.latitude, to.longitude),
+        kind: b.kind,
+        service: b.service,
+      );
+      setState(() {
+        _route = [
+          [from.latitude, from.longitude],
+          [to.latitude, to.longitude],
+        ];
+        _routeDistanceM = fb.distanceM;
+        _routeDurationS = fb.durationS;
+        _routeLoading = false;
+        _routeOriginLat = from.latitude;
+        _routeOriginLng = from.longitude;
+        _routeFetchedAt = startedAt;
+      });
     }
   }
 
-  void _fit(MfRideBooking b, LatLng? fix) {
+  void _fit(MfRideBooking b, LatLng? fix, RiderRouteStage stage) {
     if (!_mapReady || !mounted) return;
-    final pts = <LatLng>[
-      LatLng(b.pickup.lat, b.pickup.lng),
-      LatLng(b.drop.lat, b.drop.lng),
-    ];
-    if (fix != null && b.id == AppScope.read(context).active?.id) {
-      // Only include the rider fix when it is near the trip (avoids a huge
-      // bounding box when the rider is far away).
-      final d = const Distance().as(LengthUnit.Meter, fix, pts.first);
-      if (d < 40000) pts.add(fix);
+    final pickup = LatLng(b.pickup.lat, b.pickup.lng);
+    final drop = LatLng(b.drop.lat, b.drop.lng);
+    final pts = <LatLng>[];
+    if (stage == RiderRouteStage.toPickup) {
+      pts.add(pickup);
+      if (fix != null) pts.add(fix);
+    } else {
+      pts.add(pickup);
+      pts.add(drop);
+      if (fix != null && stage != RiderRouteStage.offer) {
+        // Include the rider fix on the trip view only when near the trip.
+        final d = haversineMeters(fix.latitude, fix.longitude, pickup.latitude, pickup.longitude);
+        if (d < 40000) pts.add(fix);
+      }
     }
     try {
       _map.fitCamera(
@@ -223,7 +348,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (fix != null && _mapReady) _map.move(fix, 15);
       return;
     }
-    _fit(b, _riderLatLng(state.tracker));
+    _fit(b, _riderLatLng(state.tracker), _stage(state));
   }
 
   Future<void> _toggleOnline() async {
@@ -259,6 +384,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     try {
       await state.accept(offer.id);
       if (!mounted) return;
+      _syncOfferAlert();
       setState(() => _actionBusy = false);
       _syncRouteAndCamera(state);
       showMfToast(context, state.t('statusAccepted'), tone: MfToastTone.success);
@@ -283,7 +409,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } on RiderApiException catch (_) {
       // Even if the server call failed the next poll refreshes the list.
     }
-    if (mounted) setState(() => _actionBusy = false);
+    if (mounted) {
+      _syncOfferAlert();
+      setState(() => _actionBusy = false);
+    }
   }
 
   Future<void> _arrive() async {
@@ -465,13 +594,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _callCustomer(String phone) async {
-    final digits = phone.replaceAll(RegExp(r'[^\d+]'), '');
-    if (digits.isEmpty) return;
+    final uri = telUriFor(phone);
+    if (uri == null) return;
     var ok = false;
     try {
-      ok = await launchUrl(Uri(scheme: 'tel', path: digits));
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       ok = false;
+    }
+    if (!ok) {
+      try {
+        ok = await launchUrl(uri);
+      } catch (_) {
+        ok = false;
+      }
     }
     if (!ok && mounted) {
       showMfToast(context, AppScope.read(context).t('openFailed'), tone: MfToastTone.error);
@@ -531,6 +667,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         booking: active,
                         state: state,
                         busy: _actionBusy,
+                        routeStage: _stage(state),
+                        routeDistanceM: _routeDistanceM,
+                        routeDurationS: _routeDurationS,
+                        routeLoading: _routeLoading,
                         onArrive: _arrive,
                         onStart: _startWithOtp,
                         onComplete: _complete,
@@ -582,7 +722,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final line = _route.map((p) => LatLng(p[0], p[1])).toList(growable: false);
     final center = fix ??
         (b != null ? LatLng(b.pickup.lat, b.pickup.lng) : const LatLng(23.8103, 90.4125));
-    return FlutterMap(
+    final stage = _stage(state);
+    return Stack(
+      children: [
+        FlutterMap(
       mapController: _map,
       options: MapOptions(
         initialCenter: center,
@@ -631,7 +774,70 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
           ],
         ),
+          ],
+        ),
+        if (b != null && _routeLoading)
+          Positioned(
+            left: 10,
+            top: 10,
+            child: _MapBadge(
+              icon: Icons.route_rounded,
+              text: state.t('routeUpdating'),
+              color: accent,
+            ),
+          )
+        else if (b != null && _routeDistanceM != null && _routeDurationS != null && stage != RiderRouteStage.offer)
+          Positioned(
+            left: 10,
+            top: 10,
+            child: _MapBadge(
+              icon: stage == RiderRouteStage.toPickup ? Icons.near_me_rounded : Icons.route_rounded,
+              text: stage == RiderRouteStage.toPickup
+                  ? state.t('toPickupEta', args: {
+                      'km': kmFor(state.isBn, _routeDistanceM! / 1000),
+                      'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
+                    })
+                  : state.t('tripRouteEta', args: {
+                      'km': kmFor(state.isBn, _routeDistanceM! / 1000),
+                      'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
+                    }),
+              color: accent,
+            ),
+          ),
+        const Positioned(right: 8, bottom: 8, child: MfOsmCredit()),
       ],
+    );
+  }
+}
+
+class _MapBadge extends StatelessWidget {
+  const _MapBadge({required this.icon, required this.text, required this.color});
+
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: context.mfSurface,
+        borderRadius: BorderRadius.circular(MfRadii.pill),
+        border: Border.all(color: color.withValues(alpha: 0.35), width: 1),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: context.isDark ? 0.35 : 0.12), blurRadius: 10, offset: const Offset(0, 3))],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, fontWeight: FontWeight.w700, color: context.mfInk),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -939,6 +1145,47 @@ class _OfferCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (offer.pickupDistanceM != null && offer.pickupEtaS != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: context.isDark ? 0.18 : 0.07),
+                        borderRadius: BorderRadius.circular(MfRadii.m),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.near_me_rounded, size: 17, color: accent),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              state.t('pickupDistanceOffer', args: {
+                                'km': kmFor(isBn, offer.pickupDistanceM! / 1000),
+                                'min': minFor(isBn, (offer.pickupEtaS! / 60).round()),
+                              }),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.mfText.bodySmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          if (offer.nearby) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: MfColors.success.withValues(alpha: context.isDark ? 0.24 : 0.12),
+                                borderRadius: BorderRadius.circular(MfRadii.pill),
+                              ),
+                              child: Text(
+                                state.t('nearbyRequest'),
+                                style: context.mfText.labelSmall?.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: MfColors.success),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   _PlaceRow(icon: Icons.my_location_rounded, color: accent, label: state.t('pickupLabel'), point: offer.pickup),
                   const SizedBox(height: 7),
                   _PlaceRow(icon: Icons.location_on_rounded, color: MfColors.danger, label: state.t('dropLabel'), point: offer.drop),
@@ -997,6 +1244,10 @@ class _ActiveTripPanel extends StatelessWidget {
     required this.booking,
     required this.state,
     required this.busy,
+    required this.routeStage,
+    required this.routeDistanceM,
+    required this.routeDurationS,
+    required this.routeLoading,
     required this.onArrive,
     required this.onStart,
     required this.onComplete,
@@ -1007,6 +1258,10 @@ class _ActiveTripPanel extends StatelessWidget {
   final MfRideBooking booking;
   final RiderState state;
   final bool busy;
+  final RiderRouteStage routeStage;
+  final double? routeDistanceM;
+  final double? routeDurationS;
+  final bool routeLoading;
   final VoidCallback onArrive;
   final VoidCallback onStart;
   final VoidCallback onComplete;
@@ -1021,13 +1276,30 @@ class _ActiveTripPanel extends StatelessWidget {
     final status = statusLabel(state, b);
     final (bg, fg) = statusColors(context, b, accent);
     final phone = b.customer.phone;
-    final distanceToPickup = state.tracker.hasFix
-        ? const Distance().as(
-            LengthUnit.Meter,
-            LatLng(state.tracker.lat!, state.tracker.lng!),
-            LatLng(b.pickup.lat, b.pickup.lng),
-          )
+    final straightToPickup = state.tracker.hasFix
+        ? haversineMeters(state.tracker.lat!, state.tracker.lng!, b.pickup.lat, b.pickup.lng)
         : null;
+    final fallback = straightToPickup == null
+        ? null
+        : fallbackRouteEstimate(straightM: straightToPickup, kind: b.kind, service: b.service);
+    final pickupDist = routeDistanceM ?? fallback?.distanceM;
+    final pickupDur = routeDurationS ?? fallback?.durationS;
+    final tripDist = routeDistanceM ?? b.distanceM.toDouble();
+    final tripDur = routeDurationS ?? b.durationS.toDouble();
+    final String? etaText;
+    if (b.status == 'accepted' && pickupDist != null && pickupDur != null) {
+      etaText = state.t('toPickupEta', args: {
+        'km': kmFor(isBn, pickupDist / 1000),
+        'min': minFor(isBn, (pickupDur / 60).round()),
+      });
+    } else if (b.status == 'arrived' || b.status == 'in_progress') {
+      etaText = state.t('tripRouteEta', args: {
+        'km': kmFor(isBn, tripDist / 1000),
+        'min': minFor(isBn, (tripDur / 60).round()),
+      });
+    } else {
+      etaText = null;
+    }
     return Container(
       decoration: BoxDecoration(
         color: context.mfSurface,
@@ -1086,14 +1358,39 @@ class _ActiveTripPanel extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (b.status == 'accepted' && distanceToPickup != null) ...[
-                    _MetaRow(
-                      icon: Icons.near_me_rounded,
-                      color: accent,
-                      text: '${state.t('pickupLabel')}: '
-                          '${distanceToPickup >= 1000 ? kmFor(isBn, distanceToPickup / 1000) : '${digitsFor(isBn, distanceToPickup.round())} m'}',
+                  if (etaText != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: context.isDark ? 0.2 : 0.08),
+                        borderRadius: BorderRadius.circular(MfRadii.m),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            routeStage == RiderRouteStage.toPickup ? Icons.near_me_rounded : Icons.route_rounded,
+                            size: 18,
+                            color: accent,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              etaText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          if (routeLoading)
+                            SizedBox(
+                              width: 13,
+                              height: 13,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                            ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 7),
                   ],
                   _PlaceRow(icon: Icons.my_location_rounded, color: accent, label: state.t('pickupLabel'), point: b.pickup),
                   const SizedBox(height: 7),
@@ -1122,6 +1419,13 @@ class _ActiveTripPanel extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: context.mfText.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w700),
                             ),
+                            if (phone.isNotEmpty)
+                              Text(
+                                digitsFor(isBn, phone),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, fontWeight: FontWeight.w600, color: context.mfInkSoft),
+                              ),
                           ],
                         ),
                       ),
@@ -1480,28 +1784,4 @@ class _MetaChip extends StatelessWidget {
   }
 }
 
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.icon, required this.color, required this.text});
 
-  final IconData icon;
-  final Color color;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 15, color: color),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, fontWeight: FontWeight.w700, color: color),
-          ),
-        ),
-      ],
-    );
-  }
-}

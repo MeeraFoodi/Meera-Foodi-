@@ -1,8 +1,14 @@
 package xyz.meerafoodi.rider
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -12,9 +18,25 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val channelName = "xyz.meerafoodi.rider/installer"
+    private val ringtoneChannelName = "xyz.meerafoodi.rider/ringtone"
+    private var ringPlayer: MediaPlayer? = null
+    private var ringVibrator: Vibrator? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ringtoneChannelName).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    startOfferAlert()
+                    result.success(true)
+                }
+                "stop" -> {
+                    stopOfferAlert()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "canInstall" -> result.success(canInstall())
@@ -56,4 +78,77 @@ class MainActivity : FlutterActivity() {
 
     private fun canInstall(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
+    /**
+     * Loops the original Meera Foodi Rider request tone (bundled WAV) on the
+     * notification-ringtone stream and vibrates in a repeating pulse while an
+     * incoming request offer is counting down. Called only in the foreground.
+     */
+    private fun startOfferAlert() {
+        if (ringPlayer == null) {
+            try {
+                val afd = assets.openFd("flutter_assets/assets/sounds/offer_ring.wav")
+                val mp = MediaPlayer()
+                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                afd.close()
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                mp.isLooping = true
+                mp.prepare()
+                mp.start()
+                ringPlayer = mp
+            } catch (e: Exception) {
+                ringPlayer = null
+            }
+        }
+        if (ringVibrator == null) {
+            try {
+                val vib: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                }
+                if (vib != null && vib.hasVibrator()) {
+                    val pattern = longArrayOf(0, 550, 350, 550, 900)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        vib.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vib.vibrate(pattern, 0)
+                    }
+                    ringVibrator = vib
+                }
+            } catch (e: Exception) {
+                ringVibrator = null
+            }
+        }
+    }
+
+    private fun stopOfferAlert() {
+        try {
+            ringPlayer?.let {
+                if (it.isPlaying) it.stop()
+                it.release()
+            }
+        } catch (e: Exception) {
+            // Player already released.
+        }
+        ringPlayer = null
+        try {
+            ringVibrator?.cancel()
+        } catch (e: Exception) {
+            // Vibrator unavailable.
+        }
+        ringVibrator = null
+    }
+
+    override fun onDestroy() {
+        stopOfferAlert()
+        super.onDestroy()
+    }
 }

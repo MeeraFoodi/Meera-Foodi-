@@ -10,6 +10,7 @@ import '../app.dart';
 import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/booking.dart';
+import '../core/track_route.dart';
 import '../core/ui.dart';
 import '../widgets/booking_parts.dart';
 import '../widgets/mf_map.dart';
@@ -41,13 +42,20 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
   bool _busy = false;
   bool _started = false;
   bool _mapReady = false;
-  bool _routeAsked = false;
   int _pollFails = 0;
   int? _ratingChoice;
   Timer? _poll;
   Timer? _tick;
   List<List<double>> _route = const <List<double>>[];
   String? _fitKey;
+  String _routeKey = '';
+  int _routeToken = 0;
+  bool _routeLoading = false;
+  double? _routeDistanceM;
+  double? _routeDurationS;
+  double? _routeOriginLat;
+  double? _routeOriginLng;
+  DateTime? _routeFetchedAt;
 
   @override
   void didChangeDependencies() {
@@ -101,7 +109,7 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
         if (b.ratingStars != null) _ratingChoice = b.ratingStars;
       });
       _syncPolling(b);
-      if (_route.isEmpty && !_routeAsked) _loadRoute(b);
+      _syncRoute(b);
       _fitIfNeeded(b);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -117,23 +125,6 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
     }
   }
 
-  Future<void> _loadRoute(MfBooking b) async {
-    _routeAsked = true;
-    try {
-      final r = await AppScope.read(context).api.route(
-            fromLat: b.pickup.lat,
-            fromLng: b.pickup.lng,
-            toLat: b.drop.lat,
-            toLng: b.drop.lng,
-          );
-      if (!mounted) return;
-      setState(() => _route = r.geometry);
-      _fitIfNeeded(b, force: true);
-    } catch (_) {
-      // The map still shows pickup, drop and rider even without the polyline.
-    }
-  }
-
   LatLng? get _riderPoint {
     final loc = _booking?.riderLocation;
     if (loc == null || !_booking!.isActive) return null;
@@ -141,9 +132,108 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
     return LatLng(loc.lat, loc.lng);
   }
 
+  CustomerRouteStage _stageFor(MfBooking b) =>
+      customerRouteStage(status: b.status, hasRiderPoint: _riderPoint != null);
+
+  void _resetRoute() {
+    _routeKey = '';
+    _routeToken++;
+    _route = const <List<double>>[];
+    _routeDistanceM = null;
+    _routeDurationS = null;
+    _routeLoading = false;
+    _routeOriginLat = null;
+    _routeOriginLng = null;
+    _routeFetchedAt = null;
+  }
+
+  /// Keeps the road route in sync with the booking stage:
+  ///  - accepted + rider GPS: rider -> pickup, refetched as the rider moves;
+  ///  - every other stage: pickup -> drop.
+  void _syncRoute(MfBooking b) {
+    final rider = _riderPoint;
+    final stage = _stageFor(b);
+    final key = '${b.id}:${stage.name}';
+    if (key != _routeKey) {
+      _resetRoute();
+      _routeKey = key;
+    }
+    final LatLng from;
+    final LatLng to;
+    if (stage == CustomerRouteStage.toPickup) {
+      from = rider!;
+      to = LatLng(b.pickup.lat, b.pickup.lng);
+    } else {
+      from = LatLng(b.pickup.lat, b.pickup.lng);
+      to = LatLng(b.drop.lat, b.drop.lng);
+    }
+    final refresh = stage == CustomerRouteStage.toPickup
+        ? trackShouldRefreshRoute(
+            lastLat: _routeOriginLat,
+            lastLng: _routeOriginLng,
+            lat: from.latitude,
+            lng: from.longitude,
+            lastAt: _routeFetchedAt,
+            now: DateTime.now(),
+          )
+        : _routeFetchedAt == null;
+    if (refresh && !_routeLoading) {
+      _fetchRoute(key, b, from, to);
+    }
+  }
+
+  Future<void> _fetchRoute(String key, MfBooking b, LatLng from, LatLng to) async {
+    final api = AppScope.read(context).api;
+    final token = ++_routeToken;
+    final startedAt = DateTime.now();
+    setState(() => _routeLoading = true);
+    RouteEstimate? r;
+    try {
+      r = await api.route(
+        fromLat: from.latitude,
+        fromLng: from.longitude,
+        toLat: to.latitude,
+        toLng: to.longitude,
+      );
+    } catch (_) {
+      r = null;
+    }
+    if (!mounted || _routeKey != key || _routeToken != token) return;
+    final double distanceM;
+    final double durationS;
+    final List<List<double>> geometry;
+    if (r != null && r.geometry.length >= 2) {
+      geometry = r.geometry;
+      distanceM = r.distanceM;
+      durationS = r.durationS;
+    } else {
+      final fb = trackFallbackEstimate(
+        straightM: trackHaversineMeters(from.latitude, from.longitude, to.latitude, to.longitude),
+        kind: b.kind,
+        service: b.service,
+      );
+      geometry = [
+        [from.latitude, from.longitude],
+        [to.latitude, to.longitude],
+      ];
+      distanceM = fb.distanceM;
+      durationS = fb.durationS;
+    }
+    setState(() {
+      _route = geometry;
+      _routeDistanceM = distanceM;
+      _routeDurationS = durationS;
+      _routeLoading = false;
+      _routeOriginLat = from.latitude;
+      _routeOriginLng = from.longitude;
+      _routeFetchedAt = startedAt;
+    });
+    _fitIfNeeded(b, force: false);
+  }
+
   void _fitIfNeeded(MfBooking b, {bool force = false}) {
     if (!_mapReady || !mounted) return;
-    final key = '${b.status}:${b.rider != null}';
+    final key = '${b.status}:${b.rider != null}:${_stageFor(b).name}';
     if (!force && key == _fitKey) return;
     _fitKey = key;
     _fitCamera(b);
@@ -151,11 +241,20 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
 
   void _fitCamera(MfBooking b) {
     if (!_mapReady || !mounted) return;
-    final pts = <LatLng>[
-      LatLng(b.pickup.lat, b.pickup.lng),
-      LatLng(b.drop.lat, b.drop.lng),
-      if (_riderPoint != null) _riderPoint!,
-    ];
+    final rider = _riderPoint;
+    final pickup = LatLng(b.pickup.lat, b.pickup.lng);
+    final drop = LatLng(b.drop.lat, b.drop.lng);
+    final pts = <LatLng>[];
+    if (_stageFor(b) == CustomerRouteStage.toPickup && rider != null) {
+      // Rider is heading to the customer: frame rider + pickup.
+      pts.addAll([pickup, rider]);
+    } else {
+      pts.addAll([pickup, drop]);
+      if (rider != null) {
+        final d = trackHaversineMeters(rider.latitude, rider.longitude, pickup.latitude, pickup.longitude);
+        if (d < 40000) pts.add(rider);
+      }
+    }
     _map.fitCamera(
       CameraFit.bounds(
         bounds: LatLngBounds.fromPoints(pts),
@@ -213,13 +312,20 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
   }
 
   Future<void> _call(String phone) async {
-    final digits = phone.replaceAll(RegExp(r'[^\d+]'), '');
-    if (digits.isEmpty) return;
+    final uri = trackTelUri(phone);
+    if (uri == null) return;
     var ok = false;
     try {
-      ok = await launchUrl(Uri(scheme: 'tel', path: digits));
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (_) {
       ok = false;
+    }
+    if (!ok) {
+      try {
+        ok = await launchUrl(uri);
+      } catch (_) {
+        ok = false;
+      }
     }
     if (!mounted) return;
     if (!ok) {
@@ -349,11 +455,38 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
     );
   }
 
+  /// Live ETA / distance text for the map chip and rider card, or null when
+  /// no route estimate is available for the current stage.
+  String? _routeEtaText(AppState state, MfBooking b, Color accent) {
+    if (!b.isActive) return null;
+    final stage = _stageFor(b);
+    final isBn = state.isBn;
+    if (stage == CustomerRouteStage.toPickup) {
+      final dist = _routeDistanceM;
+      final dur = _routeDurationS;
+      if (dist == null || dur == null) return state.t('trackRouteUpdating');
+      return state
+          .t('riderEtaToPickup')
+          .replaceAll('{km}', kmFor(isBn, dist / 1000))
+          .replaceAll('{min}', minFor(isBn, (dur / 60).round().clamp(1, 999)));
+    }
+    if (b.status == 'arrived' || b.status == 'in_progress') {
+      final dist = _routeDistanceM ?? b.distanceM.toDouble();
+      final dur = _routeDurationS ?? b.durationS.toDouble();
+      return state
+          .t('trackTripRouteEta')
+          .replaceAll('{km}', kmFor(isBn, dist / 1000))
+          .replaceAll('{min}', minFor(isBn, (dur / 60).round().clamp(1, 999)));
+    }
+    return null;
+  }
+
   Widget _mapCard(BuildContext context, AppState state, MfBooking b, Color accent) {
     final rider = _riderPoint;
     final pickup = LatLng(b.pickup.lat, b.pickup.lng);
     final drop = LatLng(b.drop.lat, b.drop.lng);
     final line = _route.map((p) => LatLng(p[0], p[1])).toList(growable: false);
+    final eta = _routeEtaText(state, b, accent);
     return ClipRRect(
       borderRadius: BorderRadius.circular(MfRadii.xl),
       child: SizedBox(
@@ -414,6 +547,57 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
                 ],
               ),
             ),
+            if (eta != null)
+              Positioned(
+                left: 8,
+                top: 8,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 240),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: context.mfSurface,
+                    borderRadius: BorderRadius.circular(MfRadii.pill),
+                    border: Border.all(color: accent.withValues(alpha: 0.35)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: context.isDark ? 0.35 : 0.12),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_routeLoading)
+                        SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                        )
+                      else
+                        Icon(
+                          _stageFor(b) == CustomerRouteStage.toPickup ? Icons.near_me_rounded : Icons.route_rounded,
+                          size: 15,
+                          color: accent,
+                        ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          eta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.mfText.labelSmall?.copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: context.mfInk,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             Positioned(
               right: 8,
               top: 8,
@@ -746,6 +930,31 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
                         ),
                       ],
                     ),
+                    if (rider.phone.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(MfRadii.s),
+                        onTap: () => _call(rider.phone),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.phone_rounded, size: 13, color: MfColors.success),
+                              const SizedBox(width: 4),
+                              Text(
+                                digitsFor(state.isBn, rider.phone),
+                                style: context.mfText.labelSmall?.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: MfColors.success,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -761,6 +970,40 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
               ),
             ],
           ),
+          if (b.isActive) ...[
+            Builder(builder: (context) {
+              final eta = _routeEtaText(state, b, accent);
+              if (eta == null) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: context.isDark ? 0.2 : 0.08),
+                    borderRadius: BorderRadius.circular(MfRadii.m),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        _stageFor(b) == CustomerRouteStage.toPickup ? Icons.near_me_rounded : Icons.route_rounded,
+                        size: 16,
+                        color: accent,
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          eta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.mfText.labelSmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
           if (locNote.isNotEmpty) ...[
             const SizedBox(height: 8),
             Row(

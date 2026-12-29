@@ -33,6 +33,10 @@ const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 export const SEARCH_TTL_MS = 120 * 1000;
+/** Nearby dispatch: requests first go to online riders within this radius (metres). */
+export const DISPATCH_RADIUS_M = 3000;
+/** If nobody within the radius accepts in time, other online matching riders see it too. */
+export const DISPATCH_FALLBACK_MS = 45 * 1000;
 const LIVE_ONLINE_MS = 120 * 1000;
 const LOCATION_TTL_SEC = 2 * 3600;
 const TRACK_TTL_SEC = 3600;
@@ -198,6 +202,21 @@ function normPoint(raw, label) {
   return { name, label: full, lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
 }
 export function round5(value) { return Math.round(value / 5) * 5; }
+/** Great-circle distance between two `{lat, lng}` points in metres. */
+export function haversineM(a, b) {
+  const R = 6371000;
+  const rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+/** Rough pickup ETA from straight-line distance; refined by the road route in the app. */
+export function estimatePickupEtaS(distanceM, kind, service) {
+  const speeds = { bike: 24, cng: 20, car: 24, bicycle: 10, document: 20, food: 20, gift: 20, other: 20 };
+  const speed = (kind === "ride" ? speeds[service] : 20) || 20;
+  return Math.max(60, Math.round((distanceM / 1000 / speed) * 3600 + 60));
+}
 export function fareFor(kind, service, distanceM) {
   const km = Math.round((distanceM / 1000) * 10) / 10;
   if (kind === "ride") {
@@ -677,11 +696,33 @@ async function riderRequests(env, req, app) {
     // Heartbeat: the app polls while online, keeps the rider online for another 2 minutes.
     await kvPutJson(env, "rider:state:" + app.id, { online: true, at: now }, { expirationTtl: 3600 });
   }
-  const out = { ok: true, online, serverTime: now, booking: active ? riderBookingView(active) : null, requests: [], pollMs: 4000 };
+  const out = {
+    ok: true, online, serverTime: now, booking: active ? riderBookingView(active) : null, requests: [], pollMs: 4000,
+    dispatch: { radiusM: DISPATCH_RADIUS_M, fallbackMs: DISPATCH_FALLBACK_MS }
+  };
   if (!online || active) return jres(out);
   const vehicle = String((app.data && app.data.vehicleType) || "").toLowerCase();
   const fees = await riderFees(env);
   const keys = await kvList(env, "book:", 300);
+
+  // Nearby dispatch: find online riders with a fresh GPS fix so each request
+  // is offered to riders within DISPATCH_RADIUS_M first, ordered by distance.
+  const onlineRiders = [];
+  const stateKeys = await kvList(env, "rider:state:", 300);
+  for (const sk of stateKeys) {
+    const rid = sk.slice("rider:state:".length);
+    const st = await kvGetJson(env, sk);
+    if (!st || !st.online || now - (st.at || 0) >= LIVE_ONLINE_MS) continue;
+    const loc = await kvGetJson(env, "rloc:" + rid);
+    if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lng) || now - (loc.at || 0) > LIVE_ONLINE_MS) continue;
+    const riderApp = rid === app.id ? app : await kvGetJson(env, "papp:" + rid);
+    if (!riderApp || riderApp.status !== "approved" || riderApp.type !== "rider") continue;
+    // Riders already on a trip cannot take another request.
+    if (await env.KV.get("rider:active:" + rid)) continue;
+    onlineRiders.push({ id: rid, vehicleType: String((riderApp.data && riderApp.data.vehicleType) || "").toLowerCase(), lat: loc.lat, lng: loc.lng });
+  }
+  const ownLoc = onlineRiders.find((r) => r.id === app.id) || null;
+
   const offers = [];
   for (const k of keys) {
     const b = await kvGetJson(env, k);
@@ -691,14 +732,36 @@ async function riderRequests(env, req, app) {
     if (b.kind === "ride" && b.service !== vehicle) continue;
     const declined = await env.KV.get("decline:" + b.id + ":" + app.id);
     if (declined) continue;
+    const pickup = { lat: b.pickup.lat, lng: b.pickup.lng };
+    const dist = ownLoc ? Math.round(haversineM(ownLoc, pickup)) : null;
+    // Nearby candidates that can still accept (matching vehicle, not declined).
+    const nearby = [];
+    for (const r of onlineRiders) {
+      if (b.kind === "ride" && r.vehicleType !== b.service) continue;
+      if (r.id !== app.id && (await env.KV.get("decline:" + b.id + ":" + r.id))) continue;
+      if (haversineM(r, pickup) <= DISPATCH_RADIUS_M) nearby.push({ id: r.id });
+    }
+    const inFallbackWindow = now - (b.createdAt || 0) >= DISPATCH_FALLBACK_MS;
+    // First wave: if nearby riders exist, only they receive the request; once
+    // the fallback window passes (or nobody is nearby) all matching online
+    // riders see it, still sorted nearest first.
+    if (!inFallbackWindow && nearby.length > 0 && !nearby.some((r) => r.id === app.id)) continue;
     const view = riderBookingView(b, { forOffer: true });
     // Live commission for this rider's fee schedule (same values are locked on accept).
     const pct = b.kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
     view.commission = Math.round((b.fare * pct) / 100);
     view.riderEarning = b.fare - view.commission;
+    view.pickupDistanceM = dist;
+    view.pickupEtaS = dist == null ? null : estimatePickupEtaS(dist, b.kind, b.service);
+    view.nearby = dist != null && dist <= DISPATCH_RADIUS_M;
     offers.push(view);
   }
-  offers.sort((a, b) => b.createdAt - a.createdAt);
+  offers.sort((a, b) => {
+    const da = a.pickupDistanceM == null ? Number.POSITIVE_INFINITY : a.pickupDistanceM;
+    const db = b.pickupDistanceM == null ? Number.POSITIVE_INFINITY : b.pickupDistanceM;
+    if (da !== db) return da - db;
+    return b.createdAt - a.createdAt;
+  });
   out.requests = offers.slice(0, 8);
   return jres(out);
 }

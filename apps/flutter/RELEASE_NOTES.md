@@ -1,4 +1,32 @@
-## Meera Foodi — Android APK (v2.2.0)
+## Meera Foodi — Android APK (v2.3.0)
+
+Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.3.0 upgrades live Ride & Parcel tracking with a stage-aware road route, live ETA and nearby-first dispatch.
+
+### New in v2.3.0
+- **Rider → pickup route with live ETA** — after a rider accepts, the tracking map switches to the road route from the rider's live GPS to your pickup (refetched as the rider moves; camera frames rider + pickup), then switches to the pickup → drop route when the rider arrives / the trip starts. The map chip and rider card show remaining distance and travel time (“Rider arrives in 7 min · 2.1 km”), with a straight-line fallback if routing is briefly unavailable.
+- **Nearby-first dispatch** — new ride/parcel requests go first to online, free riders within 3 km of pickup (nearest first) for 45 seconds, then open to other online riders of a matching vehicle type. This runs on the Worker — no customer action needed.
+- **Phone number + better dialer** — your rider's phone number is shown on the rider card (only after a rider accepts) and tapping it or the call button opens the phone dialer directly. The rider app similarly shows your number only after accepting.
+
+### From v2.2.0
+- **Book a ride or parcel for real** — confirm name + mobile, server-calculated fare from road distance, cash payment, live booking on the Worker.
+- **Live tracking** — full map with rider GPS + road route, status stepper, 4-digit pickup PIN, rider card with vehicle/rating/call, cancel with confirmation, 5-star rating, resume card and history.
+- **Rider app downloads inside the app** — APK links open in the phone's browser / download manager.
+
+### Coming soon (shown honestly in-app)
+- Online checkout and order placement — no order endpoint on the Worker yet; the cart is saved on your device.
+- Meera Wallet, in-app notifications/messages and support tickets.
+
+### Notes
+- App id `xyz.meerafoodi.app`, version `2.3.0` (230). Minimum Android 7.0 (API 24).
+- Signed in CI with the same release keystore / certificate (SHA-256 `0ca42af1…a6456a9d`) as earlier releases, so it installs over them in place without losing settings, cart, favourites or saved place.
+- Permissions: `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` (only requested when you tap location), `REQUEST_INSTALL_PACKAGES` (for the Android update prompt). Camera photos use the system camera app without extra camera permission.
+- Map tiles and place data: © OpenStreetMap contributors. Photos: free-licensed, credited in `assets/img/CREDITS.md`.
+- Website: [meerafoodi.xyz](https://meerafoodi.xyz) · API: [api.meerafoodi.xyz](https://api.meerafoodi.xyz)
+- Built on Flutter 3.50.4. `flutter analyze` clean; 128 tests pass.
+
+---
+
+## Earlier: Meera Foodi — Android APK (v2.2.0)
 
 Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.2.0 brings **live Ride & Parcel booking and tracking** together with the new **Meera Foodi Rider** app for approved riders.
 

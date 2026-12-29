@@ -428,3 +428,65 @@ test("rider GPS push engine: online heartbeat expires and tracking room is mirro
   // Active booking is still returned while the heartbeat is stale.
   assert.equal(r.booking.id, id);
 });
+
+test("nearby dispatch: requests go to online riders within radius first, nearest first, then fall back to other online matching riders", async () => {
+  const env = await makeEnv();
+  const nearApp = await applyRider(env);
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + nearApp.application.id + "/decision", { decision: "approve", note: "ok" });
+  const near = await approvedRiderLogin(env);
+  await j(env, "POST", "/v1/rider/status", { online: true }, { token: near.token });
+  await j(env, "POST", "/v1/rider/location", { lat: 23.7462, lng: 90.3744 }, { token: near.token });
+
+  const farApp = await applyRider(env, { phone: "01788888888", nidNumber: "1990123456791", vehicleReg: "Dhaka Metro-HA-99-0000", email: "far.rider@gmail.com" });
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + farApp.application.id + "/decision", { decision: "approve", note: "ok" });
+  const far = await j(env, "POST", "/v1/rider/login", {
+    loginToken: await signToken(env, { kind: "sms", target: "+8801788888888", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 })
+  });
+  await j(env, "POST", "/v1/rider/status", { online: true }, { token: far.token });
+  await j(env, "POST", "/v1/rider/location", { lat: 23.8500, lng: 90.4500 }, { token: far.token });
+
+  // Booking A is near the first rider's GPS; the far rider must not see it in the first wave.
+  const a = await j(env, "POST", "/v1/bookings", bookingBody());
+  const idA = a.booking.id;
+  let nearReq = await j(env, "GET", "/v1/rider/requests", null, { token: near.token });
+  assert.equal(nearReq.requests.length, 1);
+  assert.equal(nearReq.requests[0].id, idA);
+  assert.equal(nearReq.requests[0].nearby, true);
+  assert.ok(nearReq.requests[0].pickupDistanceM < 1000, "near rider distance should be small");
+  assert.ok(nearReq.requests[0].pickupEtaS >= 60);
+  assert.equal(nearReq.dispatch.radiusM, 3000);
+  let farReq = await j(env, "GET", "/v1/rider/requests", null, { token: far.token });
+  assert.equal(farReq.requests.length, 0);
+
+  // After the fallback window, the far online bike rider sees it too (marked not nearby).
+  const rawA = JSON.parse(await env.KV.get("book:" + idA));
+  rawA.createdAt = Date.now() - 60000;
+  await env.KV.put("book:" + idA, JSON.stringify(rawA));
+  farReq = await j(env, "GET", "/v1/rider/requests", null, { token: far.token });
+  assert.equal(farReq.requests.length, 1);
+  assert.equal(farReq.requests[0].id, idA);
+  assert.equal(farReq.requests[0].nearby, false);
+  assert.ok(farReq.requests[0].pickupDistanceM > 3000);
+
+  // A second (older) booking near the far rider sorts ahead by live GPS distance.
+  const b = await j(env, "POST", "/v1/bookings", bookingBody({
+    pickup: { name: "Gulshan 1", label: "Gulshan 1, Dhaka", lat: 23.7800, lng: 90.4150 },
+    drop: { name: "Banani", label: "Banani, Dhaka", lat: 23.7930, lng: 90.4040 }
+  }));
+  const rawB = JSON.parse(await env.KV.get("book:" + b.booking.id));
+  rawB.createdAt = Date.now() - 30000;
+  await env.KV.put("book:" + rawB.id, JSON.stringify(rawB));
+  farReq = await j(env, "GET", "/v1/rider/requests", null, { token: far.token });
+  assert.equal(farReq.requests.length, 2);
+  assert.equal(farReq.requests[0].id, b.booking.id);
+  assert.ok(farReq.requests[0].pickupDistanceM < farReq.requests[1].pickupDistanceM);
+
+  // With nobody online within the radius, a fresh request falls back to matching far riders immediately.
+  await j(env, "POST", "/v1/rider/status", { online: false }, { token: near.token });
+  const c = await j(env, "POST", "/v1/bookings", bookingBody({
+    pickup: { name: "Bashundhara", label: "Bashundhara R/A, Dhaka", lat: 23.8223, lng: 90.4265 },
+    drop: { name: "Gulshan 2", label: "Gulshan 2, Dhaka", lat: 23.7925, lng: 90.4078 }
+  }));
+  farReq = await j(env, "GET", "/v1/rider/requests", null, { token: far.token });
+  assert.equal(farReq.requests.some(x => x.id === c.booking.id && x.nearby === false), true);
+});

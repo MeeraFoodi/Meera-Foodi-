@@ -24,7 +24,7 @@ jobs:
       run:
         working-directory: apps/rider
     env:
-      VERSION_NAME: 1.0.0
+      VERSION_NAME: 1.1.0
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
     steps:
       - name: Checkout

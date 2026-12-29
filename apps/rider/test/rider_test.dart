@@ -8,6 +8,8 @@ import 'package:meera_rider/app.dart';
 import 'package:meera_rider/core/api.dart';
 import 'package:meera_rider/core/app_release.dart';
 import 'package:meera_rider/core/models.dart';
+import 'package:meera_rider/core/navigation.dart';
+import 'package:meera_rider/core/offer_alert.dart';
 import 'package:meera_rider/core/state.dart';
 import 'package:meera_rider/core/strings.dart';
 import 'package:meera_rider/core/updater.dart';
@@ -497,6 +499,62 @@ void main() {
     expect(find.text('লাইসেন্সের ছবি স্পষ্ট নয়'), findsOneWidget);
     expect(find.text('রাইডার পোর্টাল খুলুন'), findsOneWidget);
     expect(find.text('https://meerafoodi.xyz/rider'), findsOneWidget);
+  });
+
+  test('route stages follow accept -> pickup -> trip and refresh on movement', () {
+    expect(riderRouteStage(hasActive: false, status: null, hasOffer: true), RiderRouteStage.offer);
+    expect(riderRouteStage(hasActive: true, status: 'accepted', hasOffer: false), RiderRouteStage.toPickup);
+    expect(riderRouteStage(hasActive: true, status: 'arrived', hasOffer: false), RiderRouteStage.trip);
+    expect(riderRouteStage(hasActive: true, status: 'in_progress', hasOffer: false), RiderRouteStage.trip);
+
+    final d = haversineMeters(23.7461, 90.3742, 23.7925, 90.4078);
+    expect(d, greaterThan(5000));
+    expect(d, lessThan(6500));
+
+    final t0 = DateTime(2026, 1, 1, 12);
+    expect(shouldRefreshRoute(lastLat: null, lastLng: null, lat: 23.75, lng: 90.38, lastAt: null, now: t0), isTrue);
+    expect(shouldRefreshRoute(lastLat: 23.75, lastLng: 90.38, lat: 23.75, lng: 90.38, lastAt: t0, now: t0.add(const Duration(seconds: 5))), isFalse);
+    expect(shouldRefreshRoute(lastLat: 23.75, lastLng: 90.38, lat: 23.75, lng: 90.38, lastAt: t0, now: t0.add(const Duration(seconds: 16))), isTrue);
+    expect(shouldRefreshRoute(lastLat: 23.75, lastLng: 90.38, lat: 23.751, lng: 90.38, lastAt: t0, now: t0.add(const Duration(seconds: 4))), isTrue);
+
+    final fb = fallbackRouteEstimate(straightM: 800, kind: 'ride', service: 'bike');
+    expect(fb.distanceM, 1000);
+    expect(fb.durationS, closeTo(210, 1));
+    expect(fallbackRouteEstimate(straightM: 800, kind: 'parcel', service: 'document').distanceM, 1000);
+
+    expect(telUriFor('+880 1812-345678')?.toString(), 'tel:+8801812345678');
+    expect(telUriFor('12'), isNull);
+  });
+
+  test('offer ringtone alert only rings for live offers in the foreground', () async {
+    OfferAlert.debugReset();
+    final now = 1000000;
+    expect(OfferAlert.isLiveOffer(offerId: null, expiresAt: 0, nowMs: now), isFalse);
+    expect(OfferAlert.isLiveOffer(offerId: 'B1', expiresAt: now + 5000, nowMs: now), isTrue);
+    expect(OfferAlert.isLiveOffer(offerId: 'B1', expiresAt: now - 1, nowMs: now), isFalse);
+
+    await OfferAlert.sync(offerId: 'B1');
+    expect(OfferAlert.isRinging, isTrue);
+    expect(OfferAlert.ringingOfferId, 'B1');
+    expect(OfferAlert.startCount, 1);
+
+    // Same offer re-synced does not restart the tone (loop keeps playing).
+    await OfferAlert.sync(offerId: 'B1');
+    expect(OfferAlert.startCount, 1);
+
+    // Background stops it; returning to foreground resumes for the same offer.
+    await OfferAlert.sync(offerId: 'B1', foreground: false);
+    expect(OfferAlert.isRinging, isFalse);
+    expect(OfferAlert.stopCount, 1);
+    await OfferAlert.sync(offerId: 'B1', foreground: true);
+    expect(OfferAlert.isRinging, isTrue);
+    expect(OfferAlert.startCount, 2);
+
+    // Accept / decline / expiry clears the offer and stops the alert.
+    await OfferAlert.sync(offerId: null);
+    expect(OfferAlert.isRinging, isFalse);
+    expect(OfferAlert.stopCount, 2);
+    OfferAlert.debugReset();
   });
 
   testWidgets('splash screen hands over after the intro timer', (tester) async {
