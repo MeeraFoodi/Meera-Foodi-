@@ -4,10 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'app_release.dart';
 import 'catalog.dart';
 import 'images.dart';
 import 'place.dart';
 import 'strings.dart';
+import 'updater.dart';
 
 /// Signed-in (or guest) session stored on the device.
 class MfSession {
@@ -56,6 +58,43 @@ class AppState extends ChangeNotifier {
     if (index < 0 || index > 4 || index == _tabIndex) return;
     _tabIndex = index;
     notifyListeners();
+  }
+
+  // In-app update state (checked against the Worker `/v1/app/latest`).
+  MfAppRelease? _availableUpdate;
+  bool _updateInFlight = false;
+  bool _updatePrompted = false;
+  String? _currentVersion;
+
+  /// Newer release advertised by the server, if any (null when up to date or
+  /// not checked yet).
+  MfAppRelease? get availableUpdate => _availableUpdate;
+
+  /// Installed version (falls back to [kAppVersion] before the first check).
+  String get currentVersion => _currentVersion ?? kAppVersion;
+
+  bool get updatePrompted => _updatePrompted;
+
+  void markUpdatePrompted() {
+    _updatePrompted = true;
+  }
+
+  /// Asks the Worker for the latest release and compares it with the installed
+  /// version. Throws [ApiException] when the check fails so callers can show an
+  /// error; silent callers catch it.
+  Future<MfAppRelease?> refreshUpdate() async {
+    if (_updateInFlight) return _availableUpdate;
+    _updateInFlight = true;
+    try {
+      _currentVersion ??= await MfUpdater.currentVersion();
+      final release = await api.latestAppRelease();
+      final newer = release != null && mfIsNewerVersion(release.version, currentVersion);
+      _availableUpdate = newer ? release : null;
+      notifyListeners();
+      return release;
+    } finally {
+      _updateInFlight = false;
+    }
   }
 
   static const _kOnboarded = 'mf.onboarded';

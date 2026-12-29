@@ -69,6 +69,43 @@ List<MfPlace> mfMergePlaces(List<MfPlace> first, List<MfPlace> second) {
   return out;
 }
 
+/// Result of the place sheet: either a picked place or a request to open the
+/// full-screen map pin picker.
+class MfPlacePickResult {
+  const MfPlacePickResult.place(this.place) : wantsMap = false;
+  const MfPlacePickResult.map() : place = null, wantsMap = true;
+
+  final MfPlace? place;
+  final bool wantsMap;
+}
+
+/// Opens the place search sheet and reports whether the user picked a place
+/// or asked to pick by pin on the map ([allowMap] true).
+Future<MfPlacePickResult?> pickMfPlaceResult(
+  BuildContext context, {
+  MfPlace? selected,
+  String? title,
+  Color accent = MfColors.brand,
+  double? nearLat,
+  double? nearLng,
+  bool allowMap = false,
+}) {
+  final state = AppScope.read(context);
+  final start = state.startPlace;
+  return showMfSheet<MfPlacePickResult>(
+    context: context,
+    builder: (sheetCtx) => _PlaceSheet(
+      state: state,
+      selected: selected,
+      title: title,
+      accent: accent,
+      nearLat: nearLat ?? start?.lat,
+      nearLng: nearLng ?? start?.lng,
+      allowMap: allowMap,
+    ),
+  );
+}
+
 /// Opens a place search sheet covering anywhere in Bangladesh (shops, houses,
 /// roads, neighbourhoods, towns) via the Worker `/v1/geocode` endpoint, with
 /// the bundled Dhaka areas listed first when the query is empty. Returns the
@@ -80,20 +117,16 @@ Future<MfPlace?> pickMfPlace(
   Color accent = MfColors.brand,
   double? nearLat,
   double? nearLng,
-}) {
-  final state = AppScope.read(context);
-  final start = state.startPlace;
-  return showMfSheet<MfPlace>(
-    context: context,
-    builder: (sheetCtx) => _PlaceSheet(
-      state: state,
-      selected: selected,
-      title: title,
-      accent: accent,
-      nearLat: nearLat ?? start?.lat,
-      nearLng: nearLng ?? start?.lng,
-    ),
+}) async {
+  final res = await pickMfPlaceResult(
+    context,
+    selected: selected,
+    title: title,
+    accent: accent,
+    nearLat: nearLat,
+    nearLng: nearLng,
   );
+  return res?.place;
 }
 
 class _PlaceSheet extends StatefulWidget {
@@ -104,6 +137,7 @@ class _PlaceSheet extends StatefulWidget {
     required this.accent,
     this.nearLat,
     this.nearLng,
+    this.allowMap = false,
   });
 
   final AppState state;
@@ -112,6 +146,7 @@ class _PlaceSheet extends StatefulWidget {
   final Color accent;
   final double? nearLat;
   final double? nearLng;
+  final bool allowMap;
 
   @override
   State<_PlaceSheet> createState() => _PlaceSheetState();
@@ -209,6 +244,36 @@ class _PlaceSheetState extends State<_PlaceSheet> {
               title: widget.title ?? state.t('selectPlaceTitle'),
               onClose: () => Navigator.of(context).pop(),
             ),
+            if (widget.allowMap) ...[
+              const SizedBox(height: 4),
+              Material(
+                color: widget.accent.withValues(alpha: context.isDark ? 0.24 : 0.10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(MfRadii.m),
+                  side: BorderSide(color: widget.accent.withValues(alpha: 0.45), width: 1.1),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => Navigator.of(context).pop(const MfPlacePickResult.map()),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    child: Row(
+                      children: [
+                        Icon(Icons.map_rounded, color: widget.accent, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            state.t('pickOnMapPin'),
+                            style: context.mfText.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: context.mfMuted, size: 22),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             MfSearchField(
               controller: _query,
@@ -294,7 +359,7 @@ class _PlaceSheetState extends State<_PlaceSheet> {
                           borderRadius: BorderRadius.circular(MfRadii.m),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
-                            onTap: () => Navigator.of(context).pop(p),
+                            onTap: () => Navigator.of(context).pop(MfPlacePickResult.place(p)),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                               child: Row(

@@ -75,6 +75,68 @@ test("health + config report capabilities honestly", async () => {
   assert.deepEqual(data.routing, { enabled: true, provider: "openrouteservice", fallback: "osrm" });
 });
 
+test("app latest release: proxies GitHub latest APK, caches in KV, falls back to stale", async () => {
+  const kv = makeKV();
+  const env = { KV: kv, ...BASE_ENV };
+  const sha = "a".repeat(64);
+  const release = {
+    tag_name: "v2.2.0",
+    draft: false,
+    body: "Notes here",
+    published_at: "2026-01-02T03:04:05Z",
+    html_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/tag/v2.2.0",
+    assets: [
+      { name: "notes.txt", size: 10, browser_download_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v2.2.0/notes.txt" },
+      { name: "MeeraFoodi-v2.2.0.apk", size: 60837591, browser_download_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v2.2.0/MeeraFoodi-v2.2.0.apk", digest: "sha256:" + sha }
+    ]
+  };
+  const calls = [];
+  const ff = fakeFetch(calls, [["api.github.com/repos/MeeraFoodi/Meera-Foodi-/releases/latest", () => new Response(JSON.stringify(release), { status: 200, headers: { "Content-Type": "application/json" } })]]);
+  let res = await call(env, "GET", "/v1/app/latest", null, {}, ff);
+  let data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.ok, true);
+  assert.equal(data.cached, false);
+  assert.equal(data.version, "2.2.0");
+  assert.equal(data.tag, "v2.2.0");
+  assert.equal(data.platform, "android");
+  assert.equal(data.apkUrl, "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v2.2.0/MeeraFoodi-v2.2.0.apk");
+  assert.equal(data.size, 60837591);
+  assert.equal(data.sha256, sha);
+  assert.equal(data.notes, "Notes here");
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].init.headers["User-Agent"].includes("meera-foodi"));
+  assert.equal(res.headers.get("Cache-Control"), "public, max-age=300");
+
+  // Second call is served from KV without touching GitHub.
+  res = await call(env, "GET", "/v1/app/latest", null, {}, ff);
+  data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.cached, true);
+  assert.equal(data.version, "2.2.0");
+  assert.equal(calls.length, 1);
+
+  // When GitHub is down and the fresh cache expired, the stale copy is used.
+  kv._map.delete("app:latest:android");
+  const down = fakeFetch([], [["api.github.com", () => new Response("rate limited", { status: 403 })]]);
+  res = await call(env, "GET", "/v1/app/latest", null, {}, down);
+  data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.stale, true);
+  assert.equal(data.version, "2.2.0");
+
+  // Nothing cached + GitHub down -> honest 502.
+  res = await call({ KV: makeKV(), ...BASE_ENV }, "GET", "/v1/app/latest", null, {}, down);
+  assert.equal(res.status, 502);
+  assert.equal((await res.json()).error, "app_release_unavailable");
+
+  // Release without an APK asset is rejected.
+  const noApk = { tag_name: "v2.2.1", draft: false, assets: [] };
+  const ffNoApk = fakeFetch([], [["api.github.com", () => new Response(JSON.stringify(noApk), { status: 200 })]]);
+  res = await call({ KV: makeKV(), ...BASE_ENV }, "GET", "/v1/app/latest", null, {}, ffNoApk);
+  assert.equal(res.status, 502);
+});
+
 test("SMS OTP: not configured is honest 503, wrong code counted, right code verified", async () => {
   let res = await call({ KV: makeKV() }, "POST", "/v1/otp/send", { phone: "01712345678" });
   assert.equal(res.status, 503);

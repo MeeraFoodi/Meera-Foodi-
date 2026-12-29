@@ -1,4 +1,32 @@
-## Meera Foodi — Android APK (v2.1.2)
+## Meera Foodi — Android APK (v2.1.3)
+
+Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.1.3 is the next feedback release: document uploads in the merchant/rider portals, in-app updates, faster maps and pin-point pickup/drop on Ride & Parcel.
+
+### Fixed / new in v2.1.3
+- **Document upload works in the in-app portals** — the embedded Merchant and Rider portals now open the Android file chooser for every upload field (NID, trade licence, photo and so on). Pick **Camera** to shoot the document or **Files / Gallery** to choose an existing photo; the selected image is sent straight back to the page.
+- **In-app updates** — the app checks `api.meerafoodi.xyz/v1/app/latest` on launch and compares it with the installed version (new Worker endpoint proxies the latest GitHub release, KV-cached with stale fallback). When a newer version exists, an update sheet appears (and a banner stays above the bottom bar), or check anytime from Profile → App update. The APK downloads inside the app with a progress bar and SHA-256 verification, then opens the Android system install/update prompt (once you allow “Install unknown apps” for Meera Foodi). Settings, cart, favourites and saved place stay intact.
+- **Faster, more reliable maps** — the map view appears immediately without a blocking loading spinner, tiles are cached on disk for 7 days (up to 300 MB) and pre-fetched around the viewport, map tiles are shown instantly instead of fading, and the picker only updates the page when the map settles instead of on every drag frame. Location now returns a fresh cached fix instantly, falls back from medium to high accuracy with timeouts and shows the GPS point immediately while the readable address loads.
+- **Pick pickup / drop by pin on Ride & Parcel** — the pickup and drop (Ride) and from/to (Parcel) place sheets have a prominent “Pick by pin on the map” button that opens the full-screen map inside the app (search + GPS + draggable pin). Route, distance and fare estimates are unchanged.
+
+### Also in this release (from v2.1.2)
+- Google sign-in completes through the Chrome Custom Tab and the Worker's Web OAuth client; place search covers anywhere in Bangladesh (Worker `/v1/geocode` + reverse lookup); search button and better error messages on the map picker; real-photo onboarding; GPS/map location setup; map with real road polyline on Ride & Parcel; vehicle cards restored; full 320/360 px Bangla & English layout fixes.
+
+### Coming soon (shown honestly in-app)
+- Online checkout and order placement — no order endpoint on the Worker yet; the cart is saved on your device.
+- Ride and parcel booking/tracking — route, distance and fare estimates are real, but booking, driver assignment and live history are not live yet.
+- Meera Wallet, in-app notifications/messages and support tickets.
+
+### Notes
+- App id `xyz.meerafoodi.app`, version `2.1.3` (213). Minimum Android 7.0 (API 24).
+- Signed in CI with the same release keystore / certificate (SHA-256 `0ca42af1…a6456a9d`) as v2.1.2, v2.1.1, v2.1.0, v2.0.0 and v1.4.0, so it installs over them in place. Settings, cart, favourites and the saved place are kept; v1.x local accounts are not migrated.
+- Permissions: `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` (only requested when you tap location), `REQUEST_INSTALL_PACKAGES` (for the Android update prompt). Camera photos use the system camera app without extra camera permission.
+- Map tiles and place data: © OpenStreetMap contributors. Photos: free-licensed, credited in `assets/img/CREDITS.md`.
+- Website: [meerafoodi.xyz](https://meerafoodi.xyz) · API: [api.meerafoodi.xyz](https://api.meerafoodi.xyz)
+- Built on Flutter 3.50.4. `flutter analyze` clean; 122 tests pass (pure logic, release parsing/version compare, place search, Google flow and per-screen layout tests).
+
+---
+
+## Earlier: Meera Foodi — Android APK (v2.1.2)
 
 Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.1.2 is the follow-up feedback release: it fixes Google sign-in after the account picker and opens place search to the whole of Bangladesh.
 

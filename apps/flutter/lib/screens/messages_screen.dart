@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
+import '../core/updater.dart';
 import '../widgets/page_header.dart';
 import '../widgets/route_parts.dart';
 import 'support_screen.dart';
@@ -65,7 +66,7 @@ class MessagesScreen extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    'v2.1.2',
+                                    'v$kAppVersion',
                                     style: context.mfText.labelSmall?.copyWith(fontSize: 11),
                                   ),
                                 ],

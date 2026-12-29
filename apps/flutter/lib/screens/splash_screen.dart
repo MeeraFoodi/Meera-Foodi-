@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
+import '../core/updater.dart';
 
 /// Animated launch screen: elastic logo entrance, breathing glow, shimmer sweep
 /// and pulsing dots, then hands over to onboarding / location / auth / shell.
@@ -99,7 +100,7 @@ class _SplashScreenState extends State<SplashScreen> {
               top: false,
               child: Center(
                 child: Text(
-                  'v2.1.2',
+                  'v$kAppVersion',
                   style: context.mfText.labelSmall?.copyWith(letterSpacing: 0.8),
                 ),
               ),

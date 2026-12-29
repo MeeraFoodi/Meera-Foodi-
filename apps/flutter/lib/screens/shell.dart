@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
+import '../core/app_release.dart';
 import '../core/ui.dart';
+import '../widgets/update_sheet.dart';
 import 'cart_tab.dart';
 import 'home_tab.dart';
 import 'offers_tab.dart';
@@ -11,26 +13,65 @@ import 'profile_tab.dart';
 
 /// Root shell with the five bottom-navigation tabs:
 /// Home, Offers, Cart, Orders and Profile.
-class ShellScreen extends StatelessWidget {
+class ShellScreen extends StatefulWidget {
   const ShellScreen({super.key, required this.onRequireAuth});
 
   /// Called when a guest taps a tab that needs a logged-in account.
   final VoidCallback onRequireAuth;
 
   @override
+  State<ShellScreen> createState() => _ShellScreenState();
+}
+
+class _ShellScreenState extends State<ShellScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoCheckUpdate());
+  }
+
+  /// Silent launch check: if a newer APK is published, open the in-app update
+  /// sheet once per app run; the persistent banner above the bottom bar stays
+  /// available if the user chooses "Later".
+  Future<void> _autoCheckUpdate() async {
+    if (!mounted) return;
+    final state = AppScope.read(context);
+    if (state.updatePrompted) return;
+    state.markUpdatePrompted();
+    if (state.availableUpdate != null) return;
+    try {
+      await state.refreshUpdate();
+    } catch (_) {
+      return; // Offline / server issue: banner simply stays hidden.
+    }
+    if (!mounted) return;
+    final update = state.availableUpdate;
+    if (update == null) return;
+    await showAppUpdateSheet(context, initialRelease: update);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final index = state.tabIndex.clamp(0, 4);
+    final update = state.availableUpdate;
 
     return Scaffold(
-      body: IndexedStack(
-        index: index,
+      body: Column(
         children: [
-          const HomeTab(),
-          const OffersScreen(),
-          CartTab(onRequireAuth: onRequireAuth),
-          const OrdersTab(),
-          ProfileTab(onRequireAuth: onRequireAuth),
+          Expanded(
+            child: IndexedStack(
+              index: index,
+              children: [
+                const HomeTab(),
+                const OffersScreen(),
+                CartTab(onRequireAuth: widget.onRequireAuth),
+                const OrdersTab(),
+                ProfileTab(onRequireAuth: widget.onRequireAuth),
+              ],
+            ),
+          ),
+          if (update != null) _UpdateBanner(release: update),
         ],
       ),
       bottomNavigationBar: _MfBottomNav(
@@ -159,6 +200,62 @@ class _MfBottomNav extends StatelessWidget {
               label: labels[4],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Persistent "new update available" bar above the bottom navigation; tap to
+/// open the in-app download/install sheet.
+class _UpdateBanner extends StatelessWidget {
+  const _UpdateBanner({required this.release});
+
+  final MfAppRelease release;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final text = state.t('updateBannerText').replaceAll('{v}', release.version);
+    return Material(
+      color: MfColors.brand,
+      child: InkWell(
+        onTap: () => showAppUpdateSheet(context, initialRelease: release),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+          child: Row(
+            children: [
+              const Icon(Icons.system_update_rounded, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.mfText.titleSmall?.copyWith(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ),
+              const SizedBox(width: 8),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(MfRadii.pill),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Text(
+                    state.t('updateBannerAction'),
+                    style: context.mfText.labelMedium?.copyWith(
+                      color: MfColors.brand,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

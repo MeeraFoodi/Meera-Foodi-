@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:meera_ui/meera_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../app.dart';
 
 /// Opens a Meera Foodi website page inside the app (Merchant portal, Rider
 /// portal, privacy policy, terms). Falls back to the external browser.
+///
+/// On Android the WebView's `<input type="file">` chooser is wired to
+/// [ImagePicker]: tapping a document/photo field in the Rider or Merchant
+/// portal opens a sheet to take a photo with the camera or pick one from
+/// files / gallery, and the picked file is handed back to the web page.
 class WebPortalScreen extends StatefulWidget {
   const WebPortalScreen({super.key, required this.title, required this.url});
 
@@ -18,6 +26,7 @@ class WebPortalScreen extends StatefulWidget {
 }
 
 class _WebPortalScreenState extends State<WebPortalScreen> {
+  final ImagePicker _picker = ImagePicker();
   WebViewController? _controller;
   bool _loading = true;
   bool _failed = false;
@@ -25,7 +34,7 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
+    final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xFFFFFFFF))
       ..setNavigationDelegate(
@@ -53,6 +62,86 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
         ),
       )
       ..loadRequest(Uri.parse(widget.url));
+    final platform = controller.platform;
+    if (platform is AndroidWebViewController) {
+      platform.setOnShowFileSelector(_onShowFileSelector);
+    }
+    _controller = controller;
+  }
+
+  /// Android WebView file chooser callback for `<input type="file" accept="image/*">`.
+  Future<List<String>> _onShowFileSelector(FileSelectorParams params) async {
+    if (!mounted || params.mode == FileSelectorMode.save) return const <String>[];
+    final state = AppScope.read(context);
+    ImageSource? source;
+    if (params.isCaptureEnabled) {
+      source = ImageSource.camera;
+    } else {
+      source = await showMfSheet<ImageSource>(
+        context: context,
+        builder: (sheetCtx) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MfSheetHeader(
+                title: state.t('uploadPhotoTitle'),
+                onClose: () => Navigator.of(sheetCtx).pop(),
+              ),
+              const SizedBox(height: 8),
+              _SourceTile(
+                icon: Icons.photo_camera_rounded,
+                label: state.t('uploadFromCamera'),
+                onTap: () => Navigator.of(sheetCtx).pop(ImageSource.camera),
+              ),
+              const SizedBox(height: 8),
+              _SourceTile(
+                icon: Icons.photo_library_rounded,
+                label: state.t('uploadFromFiles'),
+                onTap: () => Navigator.of(sheetCtx).pop(ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (source == null || !mounted) return const <String>[];
+    try {
+      // The portal compresses images to <= 450 KB before upload; asking
+      // ImagePicker for a moderate size + quality keeps uploads fast and also
+      // reduces memory use on low-end phones.
+      // The Android WebView plugin passes these strings straight to
+      // `Uri.parse` in the Java callback, so they must be `file://` URIs
+      // (a bare path has no scheme and the page receives nothing).
+      String webUri(String path) => Uri.file(path).toString();
+      if (params.mode == FileSelectorMode.openMultiple) {
+        final files = await _picker.pickMultiImage(
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 82,
+        );
+        return files
+            .map((f) => f.path)
+            .where((p) => p.isNotEmpty)
+            .map(webUri)
+            .toList(growable: false);
+      }
+      final file = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 82,
+      );
+      if (file == null || file.path.isEmpty) return const <String>[];
+      return <String>[webUri(file.path)];
+    } on PlatformException {
+      if (mounted) showMfToast(context, state.t('uploadFailed'), tone: MfToastTone.error);
+      return const <String>[];
+    } catch (_) {
+      if (mounted) showMfToast(context, state.t('uploadFailed'), tone: MfToastTone.error);
+      return const <String>[];
+    }
   }
 
   void _reload() {
@@ -132,6 +221,44 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _SourceTile extends StatelessWidget {
+  const _SourceTile({required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.mfSurface2,
+      borderRadius: BorderRadius.circular(MfRadii.m),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Row(
+            children: [
+              Icon(icon, color: MfColors.brand, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.mfText.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: context.mfMuted, size: 22),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -14,6 +14,7 @@ import '../widgets/area_picker.dart';
 import '../widgets/mf_map.dart';
 import '../widgets/page_header.dart';
 import '../widgets/route_parts.dart';
+import 'map_pick_screen.dart';
 
 /// Ride module: pick bike / CNG / car, choose pickup and destination, fetch
 /// the real distance from the Worker `/v1/route` endpoint and show an
@@ -55,17 +56,36 @@ class _RideScreenState extends State<RideScreen> {
     return list.isEmpty ? null : list.first;
   }
 
-  Future<void> _openPicker({required bool pickup}) async {
+  Future<MfPlace?> _pickPlace({required bool pickup}) async {
     final state = AppScope.read(context);
     final start = state.startPlace;
-    final selected = await pickMfPlace(
+    final current = pickup ? _pickup : _drop;
+    final title = state.t(pickup ? 'pickupLabel' : 'dropLabel');
+    final res = await pickMfPlaceResult(
       context,
-      selected: pickup ? _pickup : _drop,
-      title: state.t(pickup ? 'pickupLabel' : 'dropLabel'),
+      selected: current,
+      title: title,
       accent: MfColors.ride,
       nearLat: start?.lat,
       nearLng: start?.lng,
+      allowMap: true,
     );
+    if (res == null || !mounted) return null;
+    if (!res.wantsMap) return res.place;
+    final picked = await pushScreen<MfMapPick>(
+      context,
+      MapPickScreen(
+        initialLat: current?.lat ?? start?.lat,
+        initialLng: current?.lng ?? start?.lng,
+        accent: MfColors.ride,
+        title: '${state.t('mapPickPinTitle')} · $title',
+      ),
+    );
+    return picked?.place;
+  }
+
+  Future<void> _openPicker({required bool pickup}) async {
+    final selected = await _pickPlace(pickup: pickup);
     if (selected == null || !mounted) return;
     setState(() {
       if (pickup) {

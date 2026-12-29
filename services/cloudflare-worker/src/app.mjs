@@ -760,6 +760,72 @@ async function route(req, env, fetchImpl, url, p, method) {
     });
   }
 
+  /* ---- Latest Android app release for the in-app updater ---- */
+  if (method === "GET" && p === "/v1/app/latest") {
+    const cacheKey = "app:latest:android";
+    const staleKey = "app:latest:android:stale";
+    const cachedRaw = await env.KV.get(cacheKey);
+    if (cachedRaw) {
+      try {
+        const c = JSON.parse(cachedRaw);
+        if (c && c.version && c.apkUrl) {
+          return json(Object.assign({ ok: true, cached: true }, c), 200, { "Cache-Control": "public, max-age=300" });
+        }
+      } catch (e) {}
+    }
+    const repo = String(env.GITHUB_REPO || "MeeraFoodi/Meera-Foodi-").trim();
+    let release = null;
+    try {
+      const r = await fetchImpl("https://api.github.com/repos/" + repo + "/releases/latest", {
+        headers: {
+          "Accept": "application/vnd.github+json",
+          "User-Agent": "meera-foodi-worker",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      });
+      if (r && r.ok) release = await r.json();
+    } catch (e) { release = null; }
+    let info = null;
+    if (release && typeof release === "object" && !release.draft) {
+      const tag = String(release.tag_name || "").trim();
+      const version = tag.replace(/^v/i, "");
+      const assets = Array.isArray(release.assets) ? release.assets : [];
+      const apk = assets.find(a => a && /\.apk$/i.test(String(a.name || "")) && /meerafoodi/i.test(String(a.name || ""))) ||
+        assets.find(a => a && /\.apk$/i.test(String(a.name || "")));
+      const apkUrl = apk ? String(apk.browser_download_url || "") : "";
+      if (version && /^\d+(\.\d+)*$/.test(version) && /^https:\/\/github\.com\//i.test(apkUrl)) {
+        const digest = String(apk.digest || "");
+        const size = Number(apk.size);
+        info = {
+          version,
+          tag: tag.startsWith("v") ? tag : "v" + version,
+          platform: "android",
+          apkUrl,
+          size: isFinite(size) && size > 0 ? Math.round(size) : 0,
+          sha256: /^sha256:[0-9a-f]{64}$/i.test(digest) ? digest.slice(7).toLowerCase() : null,
+          notes: typeof release.body === "string" ? release.body.slice(0, 4000) : "",
+          publishedAt: release.published_at || release.created_at || null,
+          releaseUrl: release.html_url || null
+        };
+      }
+    }
+    if (info) {
+      await env.KV.put(cacheKey, JSON.stringify(info), { expirationTtl: 600 });
+      await env.KV.put(staleKey, JSON.stringify(info));
+      return json(Object.assign({ ok: true, cached: false }, info), 200, { "Cache-Control": "public, max-age=300" });
+    }
+    const staleRaw = await env.KV.get(staleKey);
+    if (staleRaw) {
+      try {
+        const st = JSON.parse(staleRaw);
+        if (st && st.version && st.apkUrl) {
+          return json(Object.assign({ ok: true, cached: true, stale: true }, st), 200, { "Cache-Control": "public, max-age=60" });
+        }
+      } catch (e) {}
+    }
+    return json({ ok: false, error: "app_release_unavailable" }, 502);
+  }
+
   /* ---- Route directions (OpenRouteService when configured, public OSRM fallback) ---- */
   if (method === "GET" && p === "/v1/route") {
     const from = parseCoordPair(url.searchParams.get("from"));

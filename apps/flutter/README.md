@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.1.2)
+# Meera Foodi — Flutter customer app (v2.1.3)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
@@ -42,6 +42,7 @@ are called; anything not built yet is shown as **শীঘ্রই আসছে
 - `GET /v1/route?from=lat,lng&to=lat,lng&profile=driving-car` — real road distance/time + polyline used by Ride and Parcel maps/estimates.
 - `GET /v1/geocode?q=&near=lat,lng` — place search across Bangladesh (shop, house, road, area, town) via Photon/Nominatim.
 - `GET /v1/geocode/reverse?at=lat,lng` — reverse-geocoded address for GPS and the map pin picker.
+- `GET /v1/app/latest` — latest published Android release (version, APK URL, size, SHA-256) for the in-app updater.
 
 Coming soon in-app (no Worker endpoint yet): online checkout/orders, ride and
 parcel booking/tracking/history, wallet, server-side notifications, support
@@ -54,14 +55,14 @@ tickets. Cart, favourites, area and session are stored on the device with
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 116 tests: pure logic, place search/merge, Google flow, per-screen layout (360/320 px, bn/en)
+flutter test        # 122 tests: pure logic, place search/merge, Google flow, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-uploads `MeeraFoodi-v2.1.2.apk` and publishes the `v2.1.2` GitHub Release).
+uploads `MeeraFoodi-v2.1.3.apk` and publishes the `v2.1.3` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.
@@ -71,7 +72,9 @@ it, local release builds fall back to the debug key.
 - applicationId: `xyz.meerafoodi.app` (upgrade path from v1.x when signed with the same key)
 - namespace / Kotlin package: `xyz.meerafoodi.meera_customer`
 - label: `Meera Foodi`, minSdk 24 (Android 7.0), adaptive + legacy launcher icons generated from `assets/brand/icon-original.png`
-- `meerafoodi://oauth` callback activity for the browser Google sign-in; `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` requested only when tapping "Use my current location"
+- `meerafoodi://oauth` callback activity for the browser Google sign-in; `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` requested only when tapping location; `REQUEST_INSTALL_PACKAGES` + `FileProvider` (`${applicationId}.fileprovider`, `res/xml/file_paths.xml`) for installing downloaded updates
+- In-app portals (`web_portal_screen.dart`) handle WebView file chooser via `image_picker` (camera or files/gallery), returning `file://` URIs to the page
+- Maps (`widgets/mf_map.dart`) share one `NetworkTileProvider` with `BuiltInMapCachingProvider` (7-day fresh age, 300 MB disk cache), instant tile display and settle-only center reporting
 - Map tiles/data © OpenStreetMap contributors (flutter_map)
 
 ## Regenerating data

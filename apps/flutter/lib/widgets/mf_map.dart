@@ -9,12 +9,43 @@ const String kOsmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const String kMfUserAgent = 'xyz.meerafoodi.app';
 
 /// Shared OpenStreetMap tile layer (same tiles the website's MapLibre tracker uses).
-TileLayer mfTileLayer(BuildContext context) => TileLayer(
+///
+/// Stateful on purpose: one [NetworkTileProvider] (and its HTTP client +
+/// on-disk bucket cache) lives as long as the map, instead of creating a new
+/// client on every parent rebuild. Tiles are cached on disk for 7 days (up to
+/// 300 MB), pre-fetched one ring outside the viewport and shown instantly once
+/// decoded so maps feel fast on repeat opens and while panning.
+class MfTileLayer extends StatefulWidget {
+  const MfTileLayer({super.key});
+
+  @override
+  State<MfTileLayer> createState() => _MfTileLayerState();
+}
+
+class _MfTileLayerState extends State<MfTileLayer> {
+  late final TileProvider _provider = NetworkTileProvider(
+    cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
+      maxCacheSize: 300 * 1024 * 1024,
+      overrideFreshAge: const Duration(days: 7),
+    ),
+    abortObsoleteRequests: true,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return TileLayer(
       urlTemplate: kOsmTileUrl,
       userAgentPackageName: kMfUserAgent,
       maxZoom: 19,
+      tileProvider: _provider,
+      panBuffer: 1,
+      keepBuffer: 2,
+      tileDisplay: const TileDisplay.instantaneous(),
+      evictErrorTileStrategy: EvictErrorTileStrategy.notVisible,
       tileBuilder: context.isDark ? _darkTileBuilder : null,
     );
+  }
+}
 
 Widget _darkTileBuilder(BuildContext context, Widget tileWidget, TileImage tile) => ColorFiltered(
       colorFilter: const ColorFilter.matrix(<double>[
@@ -152,46 +183,48 @@ class _MfRouteMapState extends State<MfRouteMap> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: FlutterMap(
-                mapController: _controller,
-                options: MapOptions(
-                  initialCenter: widget.pickup ?? widget.drop ?? const LatLng(kDhakaLat, kDhakaLng),
-                  initialZoom: widget.pickup != null || widget.drop != null ? 13 : 11.2,
-                  interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
-                  backgroundColor: context.mfSurface2,
-                  onMapReady: () {
-                    _ready = true;
-                    _fit();
-                  },
-                ),
-                children: [
-                  mfTileLayer(context),
-                  if (line.length >= 2)
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(points: line, strokeWidth: 7, color: Colors.white.withValues(alpha: 0.9)),
-                        Polyline(points: line, strokeWidth: 4, color: widget.accent),
+              child: RepaintBoundary(
+                child: FlutterMap(
+                  mapController: _controller,
+                  options: MapOptions(
+                    initialCenter: widget.pickup ?? widget.drop ?? const LatLng(kDhakaLat, kDhakaLng),
+                    initialZoom: widget.pickup != null || widget.drop != null ? 13 : 11.2,
+                    interactionOptions: const InteractionOptions(flags: InteractiveFlag.none),
+                    backgroundColor: context.mfSurface2,
+                    onMapReady: () {
+                      _ready = true;
+                      _fit();
+                    },
+                  ),
+                  children: [
+                    const MfTileLayer(),
+                    if (line.length >= 2)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(points: line, strokeWidth: 7, color: Colors.white.withValues(alpha: 0.9)),
+                          Polyline(points: line, strokeWidth: 4, color: widget.accent),
+                        ],
+                      ),
+                    MarkerLayer(
+                      markers: [
+                        if (widget.pickup != null)
+                          Marker(
+                            point: widget.pickup!,
+                            width: 36,
+                            height: 36,
+                            child: MfMapPin(color: widget.accent, icon: Icons.my_location_rounded),
+                          ),
+                        if (widget.drop != null)
+                          Marker(
+                            point: widget.drop!,
+                            width: 36,
+                            height: 36,
+                            child: const MfMapPin(color: MfColors.danger, icon: Icons.location_on_rounded),
+                          ),
                       ],
                     ),
-                  MarkerLayer(
-                    markers: [
-                      if (widget.pickup != null)
-                        Marker(
-                          point: widget.pickup!,
-                          width: 36,
-                          height: 36,
-                          child: MfMapPin(color: widget.accent, icon: Icons.my_location_rounded),
-                        ),
-                      if (widget.drop != null)
-                        Marker(
-                          point: widget.drop!,
-                          width: 36,
-                          height: 36,
-                          child: const MfMapPin(color: MfColors.danger, icon: Icons.location_on_rounded),
-                        ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             if (showEmpty && widget.emptyLabel != null)
@@ -228,7 +261,8 @@ class _MfRouteMapState extends State<MfRouteMap> {
 }
 
 /// Interactive "drag the map under the pin" picker. Reports the camera centre
-/// whenever the user stops moving the map.
+/// when the user stops moving the map (never on every drag frame, so the
+/// parent page does not rebuild while panning).
 class MfPickMap extends StatefulWidget {
   const MfPickMap({
     super.key,
@@ -251,12 +285,30 @@ class MfPickMap extends StatefulWidget {
 
 class _MfPickMapState extends State<MfPickMap> {
   late final MapController _controller = widget.controller ?? MapController();
-  bool _moving = false;
+  final ValueNotifier<bool> _moving = ValueNotifier<bool>(false);
 
   @override
   void dispose() {
     if (widget.controller == null) _controller.dispose();
+    _moving.dispose();
     super.dispose();
+  }
+
+  void _setMoving(bool value) {
+    if (_moving.value != value) _moving.value = value;
+  }
+
+  void _reportCenter() {
+    _setMoving(false);
+    widget.onCenterChanged(_controller.camera.center);
+  }
+
+  void _onMapEvent(MapEvent event) {
+    if (event is MapEventMoveEnd ||
+        event is MapEventFlingAnimationEnd ||
+        event is MapEventDoubleTapZoomEnd) {
+      _reportCenter();
+    }
   }
 
   @override
@@ -274,28 +326,26 @@ class _MfPickMapState extends State<MfPickMap> {
               backgroundColor: context.mfSurface2,
               interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
               onPositionChanged: (camera, hasGesture) {
-                if (hasGesture && !_moving) setState(() => _moving = true);
-                widget.onCenterChanged(camera.center);
+                if (hasGesture) _setMoving(true);
               },
-              onMapEvent: (event) {
-                if (event is MapEventMoveEnd || event is MapEventFlingAnimationEnd || event is MapEventDoubleTapZoomEnd) {
-                  if (_moving) setState(() => _moving = false);
-                }
-              },
+              onMapEvent: _onMapEvent,
             ),
-            children: [mfTileLayer(context)],
+            children: const [MfTileLayer()],
           ),
         ),
         IgnorePointer(
           child: Center(
-            child: AnimatedSlide(
-              duration: MfDurations.fast,
-              offset: _moving ? const Offset(0, -0.18) : Offset.zero,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 42),
-                child: Icon(Icons.location_on_rounded, size: 46, color: widget.accent, shadows: const [
-                  Shadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 3)),
-                ]),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _moving,
+              builder: (context, moving, _) => AnimatedSlide(
+                duration: MfDurations.fast,
+                offset: moving ? const Offset(0, -0.18) : Offset.zero,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 42),
+                  child: Icon(Icons.location_on_rounded, size: 46, color: widget.accent, shadows: const [
+                    Shadow(color: Color(0x55000000), blurRadius: 8, offset: Offset(0, 3)),
+                  ]),
+                ),
               ),
             ),
           ),

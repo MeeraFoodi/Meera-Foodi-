@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'app_release.dart';
 import 'place.dart';
 
 /// Error raised for any failed Worker call. [code] is the Worker error string
@@ -88,6 +89,14 @@ class MeeraApi {
       );
 
   Future<Map<String, dynamic>> config() => _get('/v1/config');
+
+  /// Latest published Android release (version, APK URL, size, SHA-256) used
+  /// by the in-app updater.
+  Future<MfAppRelease?> latestAppRelease() async {
+    final json = await _get('/v1/app/latest');
+    final release = MfAppRelease.fromJson(json);
+    return release.hasApk ? release : null;
+  }
 
   Future<Map<String, dynamic>> sendOtp(String phone) => _post('/v1/otp/send', {'phone': phone, 'purpose': 'login'});
 

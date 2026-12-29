@@ -9,6 +9,8 @@ import 'about_screen.dart';
 import 'favourites_screen.dart';
 import 'support_screen.dart';
 import 'wallet_screen.dart';
+import '../widgets/update_sheet.dart';
+import '../core/updater.dart';
 import 'web_portal_screen.dart';
 
 /// Profile & settings tab: account, language, theme, area, partner portals
@@ -255,6 +257,16 @@ class ProfileTab extends StatelessWidget {
                         subtitle: state.areaLabel.isEmpty ? state.t('chooseArea') : state.displayAddress,
                         onTap: () => pushLocation(context),
                       ),
+                      Divider(height: 1, color: context.mfLine),
+                      _MenuRow(
+                        icon: Icons.system_update_rounded,
+                        iconColor: MfColors.grocery,
+                        title: state.t('appUpdate'),
+                        subtitle: state.availableUpdate != null
+                            ? '${state.t('newVersion')} v${state.availableUpdate!.version} · ${state.t('currentVersion')} ${state.currentVersion}'
+                            : '${state.t('currentVersion')} ${state.currentVersion}',
+                        onTap: () => showAppUpdateSheet(context, initialRelease: state.availableUpdate, manual: true),
+                      ),
                     ],
                   ),
                 ),
@@ -329,7 +341,7 @@ class ProfileTab extends StatelessWidget {
                 const SizedBox(height: 22),
                 Center(
                   child: Text(
-                    'Meera Foodi · v2.1.2',
+                    'Meera Foodi · v$kAppVersion',
                     style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, letterSpacing: 0.4),
                   ),
                 ),

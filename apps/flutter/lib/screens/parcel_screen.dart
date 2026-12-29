@@ -15,6 +15,7 @@ import '../widgets/area_picker.dart';
 import '../widgets/mf_map.dart';
 import '../widgets/page_header.dart';
 import '../widgets/route_parts.dart';
+import 'map_pick_screen.dart';
 
 /// Parcel module: choose parcel type, pickup and delivery areas, optionally
 /// leave the receiver's phone, and see distance + estimated cost from the
@@ -65,17 +66,36 @@ class _ParcelScreenState extends State<ParcelScreen> {
         : state.catalog.parcelTypes.first;
   }
 
-  Future<void> _openPicker({required bool from}) async {
+  Future<MfPlace?> _pickPlace({required bool from}) async {
     final state = AppScope.read(context);
     final start = state.startPlace;
-    final picked = await pickMfPlace(
+    final current = from ? _from : _to;
+    final title = state.t(from ? 'parcelFrom' : 'parcelTo');
+    final res = await pickMfPlaceResult(
       context,
-      selected: from ? _from : _to,
-      title: state.t(from ? 'parcelFrom' : 'parcelTo'),
+      selected: current,
+      title: title,
       accent: MfColors.parcel,
       nearLat: start?.lat,
       nearLng: start?.lng,
+      allowMap: true,
     );
+    if (res == null || !mounted) return null;
+    if (!res.wantsMap) return res.place;
+    final picked = await pushScreen<MfMapPick>(
+      context,
+      MapPickScreen(
+        initialLat: current?.lat ?? start?.lat,
+        initialLng: current?.lng ?? start?.lng,
+        accent: MfColors.parcel,
+        title: '${state.t('mapPickPinTitle')} · $title',
+      ),
+    );
+    return picked?.place;
+  }
+
+  Future<void> _openPicker({required bool from}) async {
+    final picked = await _pickPlace(from: from);
     if (picked == null || !mounted) return;
     setState(() {
       if (from) {

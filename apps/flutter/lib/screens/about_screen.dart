@@ -3,6 +3,7 @@ import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
 import '../core/nav.dart';
+import '../core/updater.dart';
 import '../widgets/page_header.dart';
 import 'web_portal_screen.dart';
 
@@ -10,7 +11,7 @@ import 'web_portal_screen.dart';
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
-  static const String version = '2.1.2';
+  static const String version = kAppVersion;
 
   @override
   Widget build(BuildContext context) {

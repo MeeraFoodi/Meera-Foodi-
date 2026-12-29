@@ -131,64 +131,60 @@ class _LocationScreenState extends State<LocationScreen> {
     });
     final fix = await MfLocator.currentPosition();
     if (!mounted) return;
-    switch (fix.status) {
-      case MfLocateStatus.ok:
-        final lat = fix.position!.latitude;
-        final lng = fix.position!.longitude;
-        if (!mfInsideBangladesh(lat, lng)) {
-          setState(() {
-            _locating = false;
-            _notice = state.t('gpsOutsideBangladesh');
-          });
-          return;
-        }
-        final rev = await state.api.reverseGeocode(lat, lng);
-        if (!mounted) return;
-        final nearest = mfNearestArea(state.catalog.areas, lat, lng);
-        final place = rev != null
-            ? rev.copyWith(areaId: nearest?.id, source: 'gps')
-            : MfPlace(
-                name: state.t('myLocation'),
-                label: '${state.t('myLocation')} · ${mfFormatLatLng(lat, lng)}',
-                lat: lat,
-                lng: lng,
-                kind: 'place',
-                areaId: nearest?.id,
-                source: 'gps',
-              );
-        _debounce?.cancel();
-        _seq++;
-        _search.clear();
-        setState(() {
-          _locating = false;
-          _place = place;
-          _results = null;
-          _searching = false;
-          _searchError = null;
-          _notice = null;
-        });
-        showMfToast(context, '${state.t('locatedNear')}: ${place.label}', tone: MfToastTone.success);
-      case MfLocateStatus.serviceOff:
-        setState(() {
-          _locating = false;
-          _notice = state.t('gpsOff');
-        });
-      case MfLocateStatus.denied:
-        setState(() {
-          _locating = false;
-          _notice = state.t('gpsDenied');
-        });
-      case MfLocateStatus.deniedForever:
-        setState(() {
-          _locating = false;
-          _notice = state.t('gpsDeniedForever');
-        });
-      case MfLocateStatus.failed:
-        setState(() {
-          _locating = false;
-          _notice = state.t('gpsFailed');
-        });
+    if (fix.status != MfLocateStatus.ok) {
+      setState(() {
+        _locating = false;
+        _notice = switch (fix.status) {
+          MfLocateStatus.serviceOff => state.t('gpsOff'),
+          MfLocateStatus.denied => state.t('gpsDenied'),
+          MfLocateStatus.deniedForever => state.t('gpsDeniedForever'),
+          _ => state.t('gpsFailed'),
+        };
+      });
+      return;
     }
+    final lat = fix.position!.latitude;
+    final lng = fix.position!.longitude;
+    if (!mfInsideBangladesh(lat, lng)) {
+      setState(() {
+        _locating = false;
+        _notice = state.t('gpsOutsideBangladesh');
+      });
+      return;
+    }
+    final nearest = mfNearestArea(state.catalog.areas, lat, lng);
+    final provisional = MfPlace(
+      name: state.t('myLocation'),
+      label: '${state.t('myLocation')} · ${mfFormatLatLng(lat, lng)}',
+      lat: lat,
+      lng: lng,
+      kind: 'place',
+      areaId: nearest?.id,
+      source: 'gps',
+    );
+    _debounce?.cancel();
+    _seq++;
+    _search.clear();
+    // Show the fix immediately; the readable address replaces it a moment later.
+    setState(() {
+      _locating = false;
+      _place = provisional;
+      _results = null;
+      _searching = false;
+      _searchError = null;
+      _notice = null;
+    });
+    showMfToast(context, '${state.t('locatedNear')}: ${provisional.label}', tone: MfToastTone.success);
+    final rev = await state.api.reverseGeocode(lat, lng).timeout(
+          const Duration(seconds: 8),
+          onTimeout: () => null,
+        );
+    if (!mounted || rev == null) return;
+    final cur = _place;
+    if (cur == null || !cur.samePoint(provisional, toleranceKm: 0.03)) return;
+    setState(() {
+      _place = rev.copyWith(areaId: nearest?.id, source: 'gps');
+    });
   }
 
   Future<void> _pickOnMap() async {

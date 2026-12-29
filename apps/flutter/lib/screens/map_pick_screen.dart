@@ -28,11 +28,20 @@ class MfMapPick {
 /// setup screen and from Profile → Area & address. Works anywhere in
 /// Bangladesh; the pinned point is reverse-geocoded to a readable address.
 class MapPickScreen extends StatefulWidget {
-  const MapPickScreen({super.key, this.initialLat, this.initialLng, this.accent = MfColors.brand});
+  const MapPickScreen({
+    super.key,
+    this.initialLat,
+    this.initialLng,
+    this.accent = MfColors.brand,
+    this.title,
+  });
 
   final double? initialLat;
   final double? initialLng;
   final Color accent;
+
+  /// Header label; defaults to the address-picking hint.
+  final String? title;
 
   @override
   State<MapPickScreen> createState() => _MapPickScreenState();
@@ -64,7 +73,8 @@ class _MapPickScreenState extends State<MapPickScreen> {
       _notice = null;
     });
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 420), () => _lookup(c));
+    _seq++; // invalidate any reverse lookup still in flight for the old pin
+    _debounce = Timer(const Duration(milliseconds: 320), () => _lookup(c));
   }
 
   Future<void> _lookup(LatLng c) async {
@@ -82,7 +92,10 @@ class _MapPickScreenState extends State<MapPickScreen> {
     }
     final seq = ++_seq;
     if (mounted) setState(() => _lookingUp = true);
-    final rev = await state.api.reverseGeocode(c.latitude, c.longitude);
+    final rev = await state.api.reverseGeocode(c.latitude, c.longitude).timeout(
+          const Duration(seconds: 8),
+          onTimeout: () => null,
+        );
     if (!mounted || seq != _seq) return;
     setState(() {
       _lookingUp = false;
@@ -138,9 +151,10 @@ class _MapPickScreenState extends State<MapPickScreen> {
     if (picked == null || !mounted) return;
     final p = LatLng(picked.lat, picked.lng);
     final nearest = mfNearestArea(state.catalog.areas, picked.lat, picked.lng);
+    _controller.move(p, 16);
     _debounce?.cancel();
     _seq++;
-    _controller.move(p, 16);
+    if (!mounted) return;
     setState(() {
       _center = p;
       _notice = null;
@@ -159,7 +173,14 @@ class _MapPickScreenState extends State<MapPickScreen> {
     var rev = _reverseAt == c ? _reverse : null;
     if (rev == null) {
       setState(() => _confirming = true);
-      rev = await state.api.reverseGeocode(c.latitude, c.longitude);
+      try {
+        rev = await state.api.reverseGeocode(c.latitude, c.longitude).timeout(
+              const Duration(seconds: 6),
+              onTimeout: () => null,
+            );
+      } catch (_) {
+        rev = null;
+      }
       if (!mounted) return;
       setState(() => _confirming = false);
     }
@@ -235,7 +256,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
                       boxShadow: MfShadows.card(Theme.of(context).brightness),
                     ),
                     child: Text(
-                      state.t('mapPickTitle'),
+                      widget.title ?? state.t('mapPickTitle'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: context.mfText.titleMedium?.copyWith(fontSize: 14.5),
