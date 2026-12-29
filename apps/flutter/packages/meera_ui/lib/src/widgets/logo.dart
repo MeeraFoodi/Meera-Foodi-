@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
 import '../tokens.dart';
 
 /// Animated Meera Foodi logo: elastic entrance, breathing glow and a soft
@@ -183,9 +184,9 @@ class MfLogoMark extends StatelessWidget {
 
 /// Animated three-dot loading indicator used under the splash logo.
 class MfPulseDots extends StatefulWidget {
-  const MfPulseDots({super.key, this.color = MfColors.brand, this.dotSize = 7});
+  const MfPulseDots({super.key, this.color, this.dotSize = 7});
 
-  final Color color;
+  final Color? color;
   final double dotSize;
 
   @override
@@ -203,6 +204,7 @@ class _MfPulseDotsState extends State<MfPulseDots> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    final color = widget.color ?? context.mfPrimary;
     return AnimatedBuilder(
       animation: _c,
       builder: (context, _) {
@@ -220,7 +222,7 @@ class _MfPulseDotsState extends State<MfPulseDots> with SingleTickerProviderStat
                   width: widget.dotSize,
                   height: widget.dotSize,
                   decoration: BoxDecoration(
-                    color: widget.color.withValues(alpha: 0.45 + 0.55 * wave),
+                    color: color.withValues(alpha: 0.45 + 0.55 * wave),
                     shape: BoxShape.circle,
                   ),
                 ),

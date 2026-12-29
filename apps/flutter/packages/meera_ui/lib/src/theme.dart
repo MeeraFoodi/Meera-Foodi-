@@ -3,6 +3,39 @@ import 'package:flutter/services.dart';
 
 import 'tokens.dart';
 
+/// Brand colours injected into [MfTheme] and the shared Material widgets.
+///
+/// The defaults are the customer app's burnt-orange brand palette. Other
+/// branded apps (for example Meera Foodi Rider) can pass their own palette
+/// without changing any customer colours.
+class MfThemeColors {
+  const MfThemeColors({
+    this.primary = MfColors.brand,
+    this.onPrimary = Colors.white,
+    this.secondary = MfColors.amber,
+    this.onSecondary = MfColors.inkStrong,
+    this.primarySoft = MfColors.brandSoft,
+    this.primarySoftDark = MfColors.darkSurface3,
+    this.onPrimarySoft = MfColors.brand,
+    this.onPrimarySoftDark = const Color(0xFFFFB38A),
+    this.secondarySoft = MfColors.amberSoft,
+    this.secondarySoftDark = const Color(0xFF3B2A0B),
+    this.navIndicatorDark = MfColors.brandSoft,
+  });
+
+  final Color primary;
+  final Color onPrimary;
+  final Color secondary;
+  final Color onSecondary;
+  final Color primarySoft;
+  final Color primarySoftDark;
+  final Color onPrimarySoft;
+  final Color onPrimarySoftDark;
+  final Color secondarySoft;
+  final Color secondarySoftDark;
+  final Color navIndicatorDark;
+}
+
 /// Builds the light and dark [ThemeData] for Meera Foodi.
 ///
 /// Headings use Poppins with a Hind Siliguri fallback so Bangla glyphs always
@@ -14,8 +47,8 @@ class MfTheme {
   static const String fontDisplay = 'Poppins';
   static const List<String> _fallback = ['HindSiliguri'];
 
-  static ThemeData light() => _build(Brightness.light);
-  static ThemeData dark() => _build(Brightness.dark);
+  static ThemeData light({MfThemeColors colors = const MfThemeColors()}) => _build(Brightness.light, colors);
+  static ThemeData dark({MfThemeColors colors = const MfThemeColors()}) => _build(Brightness.dark, colors);
 
   static TextTheme _textTheme(Color ink, Color inkSoft, Color muted) {
     TextStyle display(double size, FontWeight w) => TextStyle(
@@ -54,7 +87,7 @@ class MfTheme {
     );
   }
 
-  static ThemeData _build(Brightness brightness) {
+  static ThemeData _build(Brightness brightness, MfThemeColors colors) {
     final dark = brightness == Brightness.dark;
     final surface = dark ? MfColors.darkSurface : MfColors.surface;
     final ink = dark ? MfColors.darkInk : MfColors.ink;
@@ -66,14 +99,18 @@ class MfTheme {
 
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: MfColors.brand,
-      onPrimary: Colors.white,
-      secondary: MfColors.amber,
-      onSecondary: MfColors.inkStrong,
+      primary: colors.primary,
+      onPrimary: colors.onPrimary,
+      secondary: colors.secondary,
+      onSecondary: colors.onSecondary,
       tertiary: MfColors.grocery,
       onTertiary: Colors.white,
       error: MfColors.danger,
       onError: Colors.white,
+      primaryContainer: dark ? colors.primarySoftDark : colors.primarySoft,
+      onPrimaryContainer: dark ? colors.onPrimarySoftDark : colors.onPrimarySoft,
+      secondaryContainer: dark ? colors.secondarySoftDark : colors.secondarySoft,
+      onSecondaryContainer: colors.secondary,
       surface: surface,
       onSurface: ink,
       surfaceContainerLowest: dark ? MfColors.darkBg : Colors.white,
@@ -118,8 +155,8 @@ class MfTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: MfColors.brand,
-          foregroundColor: Colors.white,
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
           minimumSize: const Size(64, 52),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           textStyle: text.labelLarge,
@@ -129,7 +166,7 @@ class MfTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: MfColors.brand,
+          foregroundColor: colors.primary,
           minimumSize: const Size(48, 44),
           textStyle: TextStyle(
             fontFamily: fontDisplay,
@@ -157,13 +194,13 @@ class MfTheme {
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
         hintStyle: TextStyle(fontFamily: fontBody, fontSize: 15, color: muted, fontWeight: FontWeight.w400),
         labelStyle: TextStyle(fontFamily: fontBody, fontSize: 14.5, color: muted),
-        floatingLabelStyle: const TextStyle(fontFamily: fontBody, color: MfColors.brand, fontWeight: FontWeight.w600),
+        floatingLabelStyle: TextStyle(fontFamily: fontBody, color: colors.primary, fontWeight: FontWeight.w600),
         errorStyle: const TextStyle(fontFamily: fontBody, fontSize: 12.5, color: MfColors.danger, height: 1.3),
         prefixIconColor: muted,
         suffixIconColor: muted,
         border: inputBorder,
         enabledBorder: inputBorder,
-        focusedBorder: inputBorder.copyWith(borderSide: const BorderSide(color: MfColors.brand, width: 1.7)),
+        focusedBorder: inputBorder.copyWith(borderSide: BorderSide(color: colors.primary, width: 1.7)),
         errorBorder: inputBorder.copyWith(borderSide: const BorderSide(color: MfColors.danger, width: 1.3)),
         focusedErrorBorder: inputBorder.copyWith(borderSide: const BorderSide(color: MfColors.danger, width: 1.7)),
       ),
@@ -184,12 +221,12 @@ class MfTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: MfColors.brandSoft,
+        indicatorColor: dark ? colors.navIndicatorDark : colors.primarySoft,
         height: 68,
         elevation: 0,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(color: MfColors.brand),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.primary),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(color: MfColors.inkStrong, borderRadius: BorderRadius.circular(MfRadii.xs)),
         textStyle: const TextStyle(fontFamily: fontBody, color: Colors.white, fontSize: 12.5),
@@ -202,6 +239,10 @@ class MfTheme {
 extension MfContext on BuildContext {
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
   Color get mfBg => isDark ? MfColors.darkBg : MfColors.cream;
+  Color get mfPrimary => Theme.of(this).colorScheme.primary;
+  Color get mfOnPrimarySoft => Theme.of(this).colorScheme.onPrimaryContainer;
+  Color get mfPrimarySoft => Theme.of(this).colorScheme.primaryContainer;
+  Color get mfSecondary => Theme.of(this).colorScheme.secondary;
   Color get mfSurface => isDark ? MfColors.darkSurface : MfColors.surface;
   Color get mfSurface2 => isDark ? MfColors.darkSurface2 : const Color(0xFFFFFBF4);
   Color get mfSurface3 => isDark ? MfColors.darkSurface3 : const Color(0xFFF8EFE0);

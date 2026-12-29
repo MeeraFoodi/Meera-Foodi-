@@ -1,4 +1,4 @@
-# Meera Foodi Rider (v1.2.0)
+# Meera Foodi Rider (v1.3.0)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
 live ride, parcel and food/grocery/shop delivery order requests from the
@@ -8,7 +8,12 @@ track earnings. Bangla by default, English toggle, light / dark / system theme,
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.2.0+3`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.3.0+4`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+- **Rider-only palette** (`lib/core/theme.dart`): primary blue `#1D4ED8`,
+  secondary violet `#6D28D9`, light cream background `#FEF6E5`, dark navy
+  background `#0E1626` (injected into `meera_ui` via `MfThemeColors`; the
+  customer app keeps its own burnt-orange defaults and the website is
+  unchanged).
 - Shares the `meera_ui` design system with the customer app via a path
   dependency (`../flutter/packages/meera_ui`); brand assets and fonts are
   byte-identical copies.
@@ -57,7 +62,20 @@ Meera Foodi logo, colours and header — original code and design.
      pickup (waits for the first fix, refetches on ≥60 m movement or 15 s,
      straight-line fallback if routing fails); arrived/in_progress/picked_up =
      pickup→drop; map chip and panel show remaining km and minutes. For orders
-     pickup = the store and drop = the customer,
+     pickup = the store and drop = the customer. Before the first GPS fix the
+     accepted stage still shows the pickup→drop road preview and frames both
+     pins, then refits to rider + pickup + drop when the fix arrives. Pickup and
+     drop pins always carry name labels,
+   - **external navigation + in-app turn-by-turn** (`core/navigation.dart`,
+     `screens/home_screen.dart`): a prominent violet **Navigate** button opens
+     the phone's map app in driving-navigation mode to pickup/store
+     (accepted/arrived) or drop (picked_up/in_progress) — Android
+     `google.navigation:` intent first, then the universal Google Maps
+     directions link, then `geo:`. `/v1/route` now returns normalized road
+     `steps`; the panel shows a **next-turn card** (manoeuvre icon, localized
+     Bangla/English instruction and distance) plus an upcoming-steps list with
+     the active step highlighted. Falls back to the distance/ETA chip when
+     steps are unavailable,
    - **nearby-first dispatch**: offer cards show pickup distance/ETA and a
      Nearby badge; offers are sent to online free riders within 3 km first
      (nearest first) and open to other matching online riders after 45 s,
@@ -132,10 +150,10 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
 cd apps/rider
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 18 tests: strings parity, models, API, state flow (ride/parcel + order delivery), layouts
+flutter test        # 22 tests: strings parity, models, API (incl. route steps), state flow (ride/parcel + order delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn UI, layouts
 flutter run         # needs an attached Android device
 ```
 
 CI: `.github/workflows/rider-android.yml` builds, signs, tests and publishes
-`MeeraFoodiRider-v1.2.0.apk` on GitHub Release `rider-v1.2.0` (tag prefix
+`MeeraFoodiRider-v1.3.0.apk` on GitHub Release `rider-v1.3.0` (tag prefix
 `rider-v` keeps it separate from customer releases).

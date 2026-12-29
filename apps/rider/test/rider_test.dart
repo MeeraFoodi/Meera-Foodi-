@@ -12,6 +12,7 @@ import 'package:meera_rider/core/navigation.dart';
 import 'package:meera_rider/core/offer_alert.dart';
 import 'package:meera_rider/core/state.dart';
 import 'package:meera_rider/core/strings.dart';
+import 'package:meera_rider/core/theme.dart';
 import 'package:meera_rider/core/updater.dart';
 import 'package:meera_rider/core/ui.dart';
 import 'package:meera_rider/screens/home_screen.dart';
@@ -191,9 +192,9 @@ http.Client _fakeClient({String loginMode = 'ok'}) => MockClient((req) async {
         return _json({
           'ok': true,
           'app': 'rider',
-          'version': '1.2.1',
-          'tag': 'rider-v1.2.1',
-          'apkUrl': 'https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v1.2.1/MeeraFoodiRider-v1.2.1.apk',
+          'version': '1.3.1',
+          'tag': 'rider-v1.3.1',
+          'apkUrl': 'https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v1.3.1/MeeraFoodiRider-v1.3.1.apk',
           'size': 1234,
           'sha256': 'abc',
           'publishedAt': '2026-12-29T00:00:00Z',
@@ -231,8 +232,8 @@ Future<RiderState> _state(http.Client client, {Map<String, Object> prefs = const
 Widget _wrap(RiderState state, Widget child) => AppScope(
       state: state,
       child: MaterialApp(
-        theme: MfTheme.light(),
-        darkTheme: MfTheme.dark(),
+        theme: RiderTheme.light(),
+        darkTheme: RiderTheme.dark(),
         debugShowCheckedModeBanner: false,
         home: child,
       ),
@@ -306,7 +307,7 @@ Map<String, dynamic> _orderJson({
       if (earning != null) 'earning': earning,
     };
 
-http.Client _orderClient({String mode = 'offer'}) {
+http.Client _orderClient({String mode = 'offer', String activeStatus = 'picked_up'}) {
   var delivered = false;
   return MockClient((req) async {
       final path = req.url.path;
@@ -319,13 +320,13 @@ http.Client _orderClient({String mode = 'offer'}) {
       if (path == '/v1/rider/me') {
         return _json({
           'ok': true,
-          'rider': _riderJson(online: true, activeBooking: mode == 'active' && !delivered ? _orderJson(status: 'picked_up') : null),
+          'rider': _riderJson(online: true, activeBooking: mode == 'active' && !delivered ? _orderJson(status: activeStatus) : null),
           'fees': _feesJson(),
           'serverTime': 1798500200000,
         });
       }
       if (path == '/v1/rider/requests') {
-        final active = mode == 'active' && !delivered ? _orderJson(status: 'picked_up') : null;
+        final active = mode == 'active' && !delivered ? _orderJson(status: activeStatus) : null;
         return _json({
           'ok': true,
           'online': true,
@@ -361,6 +362,26 @@ http.Client _orderClient({String mode = 'offer'}) {
           'geometry': [
             [23.7461, 90.3742],
             [23.75, 90.38],
+          ],
+          'steps': [
+            {
+              'type': 'depart',
+              'modifier': '',
+              'name': 'Kazi Nazrul Islam Ave',
+              'instruction': 'Kazi Nazrul Islam Ave',
+              'distanceM': 300,
+              'durationS': 40,
+              'point': [23.7461, 90.3742],
+            },
+            {
+              'type': 'turn',
+              'modifier': 'left',
+              'name': 'Mirpur Rd',
+              'instruction': 'Turn left onto Mirpur Rd',
+              'distanceM': 700,
+              'durationS': 80,
+              'point': [23.75, 90.38],
+            },
           ],
         });
       }
@@ -495,10 +516,10 @@ void main() {
     expect(route.distanceM, 1000);
 
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
-    expect(release.version, '1.2.1');
+    expect(release.version, '1.3.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.2.0');
-    expect(mfIsNewerVersion('1.2.1', kAppVersion), isTrue);
+    expect(kAppVersion, '1.3.0');
+    expect(mfIsNewerVersion('1.3.1', kAppVersion), isTrue);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
@@ -742,11 +763,12 @@ void main() {
 
     final grocery = MfRideBooking.fromJson(_orderJson(service: 'grocery'));
     expect(grocery.accentService, 'grocery');
-    expect(kindAccent('order', 'food'), MfColors.brand);
-    expect(kindAccent('order', 'grocery'), MfColors.grocery);
-    expect(kindAccent('order', 'shop'), MfColors.shops);
-    expect(kindAccent('order', 'pharmacy'), MfColors.grocery);
-    expect(kindAccent('parcel'), MfColors.parcel);
+    expect(kindAccent('order', 'food'), RiderColors.primary);
+    expect(kindAccent('order', 'grocery'), RiderColors.primary);
+    expect(kindAccent('order', 'shop'), RiderColors.secondary);
+    expect(kindAccent('order', 'pharmacy'), RiderColors.primary);
+    expect(kindAccent('parcel'), RiderColors.secondary);
+    expect(kindAccent('ride'), RiderColors.primary);
   });
 
   test('order UI helpers localise store, items and status labels', () async {
@@ -887,6 +909,9 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('চলতি অর্ডার'), findsOneWidget);
     expect(find.text('ডেলিভারির পথে'), findsOneWidget);
+    expect(find.text('গন্তব্যের দিকে যান'), findsOneWidget);
+    expect(find.text('রাস্তার দিকনির্দেশনা'), findsOneWidget);
+    expect(find.textContaining('বাঁয়ে ঘুরুন'), findsWidgets);
     expect(find.text('ডেলিভারি সম্পন্ন করুন'), findsOneWidget);
 
     // Complete delivery asks for the customer's 4-digit delivery PIN.
@@ -913,6 +938,121 @@ void main() {
     expect(activeState.active, isNull);
     await tester.pumpWidget(const SizedBox());
     activeState.tracker.stop();
+  });
+
+  test('rider palette and theme use blue, violet, cream and dark navy', () {
+    expect(RiderColors.primary, const Color(0xFF1D4ED8));
+    expect(RiderColors.secondary, const Color(0xFF6D28D9));
+    expect(RiderColors.cream, const Color(0xFFFEF6E5));
+    expect(RiderColors.darkBg, const Color(0xFF0E1626));
+
+    final light = RiderTheme.light();
+    final dark = RiderTheme.dark();
+    expect(light.colorScheme.primary, RiderColors.primary);
+    expect(light.colorScheme.secondary, RiderColors.secondary);
+    expect(light.colorScheme.primaryContainer, RiderColors.primarySoft);
+    expect(light.scaffoldBackgroundColor, MfColors.cream);
+    expect(dark.colorScheme.primary, RiderColors.primary);
+    expect(dark.colorScheme.secondary, RiderColors.secondary);
+    expect(dark.scaffoldBackgroundColor, MfColors.darkBg);
+    // Customer defaults stay burnt orange / amber.
+    final customer = MfTheme.light();
+    expect(customer.colorScheme.primary, const Color(0xFFC8440B));
+    expect(customer.colorScheme.secondary, const Color(0xFFF4A300));
+  });
+
+  test('route steps parse, localise left/right instructions and pick the active step', () {
+    final steps = RiderApi.parseSteps([
+      {'type': 'depart', 'name': 'Kazi Nazrul Islam Ave', 'distanceM': 300, 'durationS': 40, 'point': [23.7461, 90.3742]},
+      {'type': 'turn', 'modifier': 'left', 'name': 'Mirpur Rd', 'distanceM': 700, 'durationS': 80, 'point': [23.77, 90.39]},
+      {'type': 'turn', 'modifier': 'right', 'name': '', 'distanceM': 200, 'durationS': 30, 'point': [23.7925, 90.4078]},
+      {'type': 'arrive', 'name': '', 'distanceM': 0, 'durationS': 0, 'point': [23.7925, 90.4078]},
+    ]);
+    expect(steps.length, 4);
+    expect(steps[1].type, 'turn');
+    expect(steps[1].modifier, 'left');
+    expect(steps[1].name, 'Mirpur Rd');
+    expect(steps[1].point, [23.77, 90.39]);
+    expect(steps[3].type, 'arrive');
+
+    final bn = MfStrings(true);
+    final en = MfStrings(false);
+    expect(routeStepInstruction(bn, steps[0]), contains('রওনা হোন'));
+    expect(routeStepInstruction(en, steps[0]), contains('Head out'));
+    expect(routeStepInstruction(en, steps[0]), contains('Kazi Nazrul Islam Ave'));
+    expect(routeStepInstruction(bn, steps[1]), contains('বাঁয়ে ঘুরুন'));
+    expect(routeStepInstruction(bn, steps[1]), contains('Mirpur Rd'));
+    expect(routeStepInstruction(en, steps[1]), contains('Turn left'));
+    expect(routeStepInstruction(en, steps[2]), 'Turn right');
+    expect(routeStepInstruction(en, steps[3]), 'You have arrived');
+    expect(routeStepIconKey(steps[1]), 'left');
+    expect(routeStepIconKey(steps[2]), 'right');
+    expect(routeStepIconKey(steps[3]), 'flag');
+
+    // Slight / sharp / u-turn / roundabout variants.
+    expect(
+      routeStepInstruction(en, const RiderRouteStep(type: 'turn', modifier: 'slight right', name: 'Road 5')),
+      'Keep slightly right · Road 5',
+    );
+    expect(routeStepInstruction(en, const RiderRouteStep(type: 'turn', modifier: 'sharp left', name: 'Road 7')), 'Sharp left · Road 7');
+    expect(routeStepInstruction(en, const RiderRouteStep(type: 'turn', modifier: 'uturn', name: '')), 'Make a U-turn');
+    expect(routeStepInstruction(en, const RiderRouteStep(type: 'roundabout', modifier: 'left', name: 'Circle')), 'Take the roundabout · Circle');
+    expect(routeStepInstruction(en, const RiderRouteStep(type: 'merge', name: 'Highway')), 'Merge onto the road · Highway');
+    expect(
+      routeStepInstruction(en, const RiderRouteStep(type: 'weird', instruction: 'Custom provider text')),
+      'Custom provider text',
+    );
+
+    final geometry = [
+      [23.7461, 90.3742],
+      [23.77, 90.39],
+      [23.7925, 90.4078],
+    ];
+    expect(activeRouteStepIndex(steps, geometry), 0);
+    expect(activeRouteStepIndex(steps, geometry, lat: 23.7461, lng: 90.3742), 1);
+    expect(activeRouteStepIndex(steps, geometry, lat: 23.77, lng: 90.39), 2);
+    expect(activeRouteStepIndex(const [], geometry), -1);
+    final progress = routeProgressMeters(geometry, 23.77, 90.39);
+    expect(progress, isNotNull);
+    expect(progress!, greaterThan(1000));
+  });
+
+  test('external navigation targets prefer Google Maps turn-by-turn then web and geo', () {
+    final targets = navigationTargetsFor(23.7925, 90.4078);
+    expect(targets.length, 3);
+    expect(targets[0].scheme, 'google.navigation');
+    expect(targets[0].toString(), contains('q=23.792500,90.407800'));
+    expect(targets[0].toString(), contains('mode=d'));
+    expect(targets[1].host, 'www.google.com');
+    expect(targets[1].queryParameters['destination'], '23.792500,90.407800');
+    expect(targets[1].queryParameters['travelmode'], 'driving');
+    expect(targets[2].scheme, 'geo');
+    expect(navigationTargetsFor(double.nan, 90.4), isEmpty);
+    expect(navigationTargetsFor(23.7, 200), isEmpty);
+  });
+
+  testWidgets('accepted active order shows navigate-to-store, pickup/drop pins and turn instructions', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final state = await _state(_orderClient(mode: 'active', activeStatus: 'accepted'), prefs: {
+      'mr.token': 'rider-token',
+      'mr.profile': jsonEncode(_riderJson(activeBooking: _orderJson(status: 'accepted'))),
+    });
+    state.restore();
+    await tester.pumpWidget(_wrap(state, HomeScreen(onPaused: (_) {}, onResumed: (_) {})));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('দোকানের দিকে যান'), findsOneWidget);
+    expect(find.text('দোকানে পৌঁছেছি'), findsOneWidget);
+    expect(find.text('রাস্তার দিকনির্দেশনা'), findsOneWidget);
+    expect(find.textContaining('বাঁয়ে ঘুরুন'), findsWidgets);
+    expect(find.textContaining('Mirpur Rd'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+    state.tracker.stop();
   });
 
 }

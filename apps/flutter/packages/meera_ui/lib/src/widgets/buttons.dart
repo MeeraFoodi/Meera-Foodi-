@@ -45,27 +45,28 @@ class MfButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = context.isDark;
+    final scheme = Theme.of(context).colorScheme;
     final bright = variant == MfButtonVariant.accent;
     Color bg;
     Color fg;
     Color? border;
     switch (variant) {
       case MfButtonVariant.primary:
-        bg = color ?? MfColors.brand;
-        fg = foreground ?? Colors.white;
+        bg = color ?? scheme.primary;
+        fg = foreground ?? scheme.onPrimary;
       case MfButtonVariant.accent:
-        bg = color ?? MfColors.amber;
-        fg = foreground ?? MfColors.inkStrong;
+        bg = color ?? scheme.secondary;
+        fg = foreground ?? scheme.onSecondary;
       case MfButtonVariant.soft:
-        bg = dark ? MfColors.darkSurface3 : MfColors.brandSoft;
-        fg = foreground ?? (dark ? const Color(0xFFFFB38A) : MfColors.brand);
+        bg = dark ? scheme.primaryContainer : scheme.primaryContainer;
+        fg = foreground ?? scheme.onPrimaryContainer;
       case MfButtonVariant.outline:
         bg = Colors.transparent;
         fg = foreground ?? (dark ? MfColors.darkInk : MfColors.ink);
         border = dark ? MfColors.darkLineStrong : MfColors.lineStrong;
       case MfButtonVariant.ghost:
         bg = Colors.transparent;
-        fg = foreground ?? (dark ? const Color(0xFFFFB38A) : MfColors.brand);
+        fg = foreground ?? (dark ? scheme.onPrimaryContainer : scheme.primary);
       case MfButtonVariant.danger:
         bg = color ?? MfColors.danger;
         fg = foreground ?? Colors.white;
@@ -256,11 +257,11 @@ class MfCountBadge extends StatelessWidget {
 
 /// Small circular toggle used by settings rows.
 class MfToggle extends StatelessWidget {
-  const MfToggle({super.key, required this.value, required this.onChanged, this.activeColor = MfColors.brand});
+  const MfToggle({super.key, required this.value, required this.onChanged, this.activeColor});
 
   final bool value;
   final ValueChanged<bool>? onChanged;
-  final Color activeColor;
+  final Color? activeColor;
 
   @override
   Widget build(BuildContext context) {
@@ -272,7 +273,7 @@ class MfToggle extends StatelessWidget {
           value: value,
           onChanged: onChanged,
           activeThumbColor: Colors.white,
-          activeTrackColor: activeColor,
+          activeTrackColor: activeColor ?? Theme.of(context).colorScheme.primary,
           inactiveThumbColor: Colors.white,
           inactiveTrackColor: context.mfLineStrong,
           trackOutlineColor: WidgetStateProperty.all(Colors.transparent),

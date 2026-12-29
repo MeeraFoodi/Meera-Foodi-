@@ -8,12 +8,14 @@ import 'package:http/testing.dart';
 import 'package:meera_customer/app.dart';
 import 'package:meera_customer/core/api.dart';
 import 'package:meera_customer/core/app_state.dart';
+import 'package:meera_customer/core/bd_locations.dart';
 import 'package:meera_customer/core/catalog.dart';
 import 'package:meera_customer/core/geo.dart';
 import 'package:meera_customer/core/google_auth.dart';
 import 'package:meera_customer/core/place.dart';
 import 'package:meera_customer/core/images.dart';
 import 'package:meera_customer/widgets/area_picker.dart';
+import 'package:meera_customer/widgets/bd_location_browser.dart';
 import 'package:meera_ui/meera_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -191,5 +193,158 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked?.name, 'Bashundhara City');
     expect(picked?.lat, 23.751142);
+  });
+
+  test('bundled Bangladesh locations cover all divisions, districts and upazilas with search and nearest', () {
+    final loc = BdLocations.fromJson(jsonDecode(File('assets/data/bd_locations.json').readAsStringSync()) as Map<String, dynamic>);
+    expect(loc.divisions.length, 8);
+    expect(loc.districtCount, 64);
+    expect(loc.upazilaCount, 576);
+    expect(loc.divisions.map((d) => d.en), containsAll(['Dhaka', 'Chattagram', 'Sylhet', 'Khulna', 'Rajshahi', 'Barisal', 'Rangpur', 'Mymensingh']));
+
+    final dhaka = loc.divisions.firstWhere((d) => d.en == 'Dhaka');
+    final dhakaDist = dhaka.districts.firstWhere((d) => d.en == 'Dhaka');
+    final savar = dhakaDist.upazilas.firstWhere((u) => u.en == 'Savar');
+    final place = loc.upazilaPlace(dhaka, dhakaDist, savar, isBn: true);
+    expect(place.name, 'সাভার');
+    expect(place.label, 'সাভার, ঢাকা, ঢাকা');
+    expect(place.kind, 'upazila');
+    expect(place.lat, closeTo(23.8583, 0.2));
+
+    final division = loc.divisionPlace(dhaka, isBn: false);
+    expect(division.kind, 'division');
+    expect(division.label, 'Dhaka, Bangladesh');
+    final district = loc.districtPlace(dhaka, dhakaDist, isBn: false);
+    expect(district.kind, 'district');
+    expect(district.label, 'Dhaka, Dhaka');
+
+    // Search English, Bangla and aliases.
+    final cumilla = loc.search('Cumilla', isBn: false);
+    expect(cumilla.any((p) => p.name == 'Comilla' && p.kind == 'district'), isTrue);
+    final chat = loc.search('Chattogram', isBn: false);
+    expect(chat.any((p) => p.name == 'Chattagram' && p.kind == 'division'), isTrue);
+    final cox = loc.search('কক্সবাজার', isBn: true);
+    expect(cox.first.name, 'কক্সবাজার');
+    final savarBn = loc.search('সাভার', isBn: true);
+    expect(savarBn.any((p) => p.name == 'সাভার' && p.kind == 'upazila'), isTrue);
+    expect(loc.search('', isBn: false), isEmpty);
+    // Prefix matches rank before substring matches.
+    final raj = loc.search('Raj', isBn: false);
+    expect(raj.first.name, 'Rajshahi');
+    expect(loc.search('Raj', isBn: false, limit: 2).length, 2);
+
+    final near = loc.nearest(23.8103, 90.4125, isBn: false);
+    expect(near, isNotNull);
+    expect(near!.kind, anyOf('upazila', 'thana', 'district'));
+    expect(near.label, contains('Dhaka'));
+    expect(loc.nearest(28.6139, 77.2090, isBn: false), isNull);
+  });
+
+  testWidgets('Bangladesh location browser drills Division → District → Upazila and picks a place', (tester) async {
+    SharedPreferences.setMockInitialValues({'mf.lang': 'en'});
+    final prefs = await SharedPreferences.getInstance();
+    final images = MfImages.fromJson(jsonDecode(File('assets/data/images.json').readAsStringSync()) as Map<String, dynamic>);
+    final state = AppState(
+      prefs: prefs,
+      catalog: catalog,
+      images: images,
+      api: MeeraApi(client: MockClient((_) async => http.Response('{"ok":false,"error":"not_found"}', 404))),
+    );
+    final loc = BdLocations.fromJson(jsonDecode(File('assets/data/bd_locations.json').readAsStringSync()) as Map<String, dynamic>);
+    MfPlace? picked;
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: MaterialApp(
+          theme: MfTheme.light(),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(12),
+              child: BdLocationBrowser(
+                locations: loc,
+                accent: MfColors.ride,
+                onPick: (p) => picked = p,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Choose a division'), findsOneWidget);
+    expect(find.text('Chattagram'), findsOneWidget);
+
+    Finder listItem(String text) => find.descendant(of: find.byType(ListView), matching: find.text(text));
+    Future<void> drill(String name) async {
+      final row = find.ancestor(of: listItem(name), matching: find.byType(InkWell)).first;
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: row, matching: find.byType(IconButton)));
+      await tester.pumpAndSettle();
+    }
+
+    await drill('Dhaka');
+    expect(find.text('Choose a district'), findsOneWidget);
+    await drill('Dhaka');
+    expect(find.text('Choose an upazila / thana'), findsOneWidget);
+    await tester.tap(listItem('Savar'));
+    await tester.pumpAndSettle();
+    expect(picked?.name, 'Savar');
+    expect(picked?.kind, 'upazila');
+    expect(picked?.label, 'Savar, Dhaka, Dhaka');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pickMfPlace finds a Bangladesh upazila offline from the bundled dataset', (tester) async {
+    SharedPreferences.setMockInitialValues({'mf.lang': 'en', 'mf.area': 'dhanmondi'});
+    final prefs = await SharedPreferences.getInstance();
+    final images = MfImages.fromJson(jsonDecode(File('assets/data/images.json').readAsStringSync()) as Map<String, dynamic>);
+    final api = MeeraApi(
+      client: MockClient((req) async {
+        if (req.url.path == '/v1/geocode') {
+          return http.Response(
+            jsonEncode({'ok': true, 'provider': 'photon', 'results': []}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{"ok":false,"error":"not_found"}', 404);
+      }),
+    );
+    final state = AppState(prefs: prefs, catalog: catalog, api: api, images: images);
+    BdLocations.prime(BdLocations.fromJson(jsonDecode(File('assets/data/bd_locations.json').readAsStringSync()) as Map<String, dynamic>));
+    MfPlace? picked;
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: MaterialApp(
+          theme: MfTheme.light(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () async {
+                    picked = await pickMfPlace(context);
+                  },
+                  child: const Text('open picker'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open picker'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.enterText(find.byType(TextField).first, 'Savar');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Savar'), findsWidgets);
+    expect(find.text('Dhaka, Dhaka'), findsWidgets);
+    await tester.tap(find.text('Savar').last);
+    await tester.pumpAndSettle();
+    expect(picked?.name, 'Savar');
+    expect(picked?.kind, anyOf('upazila', 'area'));
   });
 }

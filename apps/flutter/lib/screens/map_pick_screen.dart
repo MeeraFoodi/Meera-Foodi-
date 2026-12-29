@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
+import '../core/bd_locations.dart';
 import '../core/catalog.dart';
 import '../core/geo.dart';
 import '../core/location.dart';
@@ -58,6 +59,15 @@ class _MapPickScreenState extends State<MapPickScreen> {
   int _seq = 0;
   MfPlace? _reverse;
   LatLng? _reverseAt;
+  BdLocations? _bd;
+
+  @override
+  void initState() {
+    super.initState();
+    BdLocations.load().then((loc) {
+      if (mounted) setState(() => _bd = loc);
+    }).catchError((_) {});
+  }
 
   @override
   void dispose() {
@@ -184,14 +194,17 @@ class _MapPickScreenState extends State<MapPickScreen> {
       if (!mounted) return;
       setState(() => _confirming = false);
     }
+    final bdNear = _bd?.nearest(c.latitude, c.longitude, isBn: state.isBn);
     final place = rev != null
         ? rev.copyWith(areaId: nearest?.id, source: 'map')
         : MfPlace(
-            name: nearest?.label(state.isBn) ?? state.t('droppedPin'),
-            label: '${state.t('droppedPin')}, ${mfFormatLatLng(c.latitude, c.longitude)}',
+            name: bdNear?.name ?? nearest?.label(state.isBn) ?? state.t('droppedPin'),
+            label: bdNear != null
+                ? '${bdNear.label} · ${mfFormatLatLng(c.latitude, c.longitude)}'
+                : '${state.t('droppedPin')}, ${mfFormatLatLng(c.latitude, c.longitude)}',
             lat: c.latitude,
             lng: c.longitude,
-            kind: 'place',
+            kind: bdNear?.kind ?? 'place',
             areaId: nearest?.id,
             source: 'map',
           );
@@ -209,16 +222,20 @@ class _MapPickScreenState extends State<MapPickScreen> {
     final accent = widget.accent;
     final fresh = _reverseAt == _center ? _reverse : null;
     final revLabel = fresh == null ? '' : fresh.label;
+    final bdNear = inside ? _bd?.nearest(_center.latitude, _center.longitude, isBn: isBn) : null;
     final headTitle = fresh != null && fresh.name.isNotEmpty
         ? fresh.name
-        : (nearest == null ? state.t('droppedPin') : nearest.label(isBn));
+        : (bdNear?.name ?? (nearest == null ? state.t('droppedPin') : nearest.label(isBn)));
+    final nearLabel = bdNear?.label ?? nearest?.label(isBn);
     final subLine = !inside
         ? state.t('outsideBangladesh')
         : (_lookingUp
             ? state.t('reverseLookingUp')
             : (revLabel.isNotEmpty
                 ? revLabel
-                : '${state.t('nearestArea')}: ${nearest?.label(isBn) ?? '—'} · ${mfFormatLatLng(_center.latitude, _center.longitude)}'));
+                : (nearLabel == null
+                    ? mfFormatLatLng(_center.latitude, _center.longitude)
+                    : '${state.t('nearestArea')}: $nearLabel · ${mfFormatLatLng(_center.latitude, _center.longitude)}')));
 
     return Scaffold(
       body: Stack(

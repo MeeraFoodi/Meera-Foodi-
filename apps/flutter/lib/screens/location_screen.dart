@@ -5,11 +5,13 @@ import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
 import '../core/api.dart';
+import '../core/bd_locations.dart';
 import '../core/geo.dart';
 import '../core/location.dart';
 import '../core/nav.dart';
 import '../core/place.dart';
 import '../widgets/area_picker.dart';
+import '../widgets/bd_location_browser.dart';
 import 'map_pick_screen.dart';
 
 /// Lets the user pick their place (needed before the home feed): search
@@ -37,6 +39,7 @@ class _LocationScreenState extends State<LocationScreen> {
   bool _saving = false;
   bool _locating = false;
   String? _notice;
+  BdLocations? _bd;
 
   @override
   void initState() {
@@ -44,6 +47,9 @@ class _LocationScreenState extends State<LocationScreen> {
     final state = AppScope.read(context);
     _place = state.startPlace;
     _address = TextEditingController(text: state.address);
+    BdLocations.load().then((loc) {
+      if (mounted) setState(() => _bd = loc);
+    }).catchError((_) {});
   }
 
   @override
@@ -235,10 +241,12 @@ class _LocationScreenState extends State<LocationScreen> {
     final dark = context.isDark;
     final query = _search.text.trim();
     final ql = query.toLowerCase();
-    final local = state.catalog.areas
+    final localAreas = state.catalog.areas
         .where((a) => ql.isEmpty || a.en.toLowerCase().contains(ql) || a.bn.contains(query))
         .map((a) => MfPlace.fromArea(a, isBn: isBn))
         .toList(growable: false);
+    final bdMatches = query.isEmpty ? const <MfPlace>[] : (_bd?.search(query, isBn: isBn, limit: 40) ?? const <MfPlace>[]);
+    final local = mfMergePlaces(localAreas, bdMatches);
     final online = _results ?? const <MfPlace>[];
     final places = mfMergePlaces(local, online);
     final searching = _searching;
@@ -399,7 +407,7 @@ class _LocationScreenState extends State<LocationScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            state.t('placesNearbyHint'),
+                            state.t('bdBrowseHint'),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted, height: 1.3),
@@ -426,7 +434,19 @@ class _LocationScreenState extends State<LocationScreen> {
                       ],
                     ),
                   ),
-                if (_searchError != null && places.isEmpty)
+                if (ql.isEmpty)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: BdLocationBrowser(
+                        locations: _bd,
+                        accent: MfColors.brand,
+                        selected: selected,
+                        onPick: _selectPlace,
+                      ),
+                    ),
+                  )
+                else if (_searchError != null && places.isEmpty)
                   Expanded(
                     child: Center(
                       child: Padding(

@@ -11,6 +11,7 @@ import '../core/state.dart';
 import '../core/strings.dart';
 import '../core/ui.dart';
 import '../widgets/header.dart';
+import '../core/theme.dart';
 
 enum _LoginMethod { phone, email }
 
@@ -244,7 +245,7 @@ class _LoginScreenState extends State<LoginScreen> {
           MfBandHeader(
             title: state.t('appName'),
             subtitle: state.t('tagline'),
-            accent: MfColors.brand,
+            accent: RiderColors.primary,
             showBack: false,
             bottomPadding: 16,
             trailing: TextButton(
@@ -321,7 +322,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     label: state.t('phoneTab'),
                     icon: Icons.phone_iphone_rounded,
                     selected: isPhone,
-                    accent: MfColors.ride,
+                    accent: RiderColors.primary,
                     onTap: () => setState(() {
                       _method = _LoginMethod.phone;
                       _error = null;
@@ -334,7 +335,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     label: state.t('emailTab'),
                     icon: Icons.alternate_email_rounded,
                     selected: !isPhone,
-                    accent: MfColors.ride,
+                    accent: RiderColors.primary,
                     onTap: () => setState(() {
                       _method = _LoginMethod.email;
                       _error = null;
@@ -381,7 +382,7 @@ class _LoginScreenState extends State<LoginScreen> {
             MfButton(
               label: state.t(isPhone ? 'sendOtp' : 'sendCode'),
               icon: Icons.sms_rounded,
-              color: MfColors.ride,
+              color: RiderColors.primary,
               loading: _busy,
               onPressed: _busy ? null : () => _sendCode(),
             ),
@@ -411,16 +412,16 @@ class _LoginScreenState extends State<LoginScreen> {
       Container(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
-          color: MfColors.brand.withValues(alpha: context.isDark ? 0.16 : 0.07),
+          color: RiderColors.primary.withValues(alpha: context.isDark ? 0.16 : 0.07),
           borderRadius: BorderRadius.circular(MfRadii.m),
-          border: Border.all(color: MfColors.brand.withValues(alpha: 0.3)),
+          border: Border.all(color: RiderColors.primary.withValues(alpha: 0.3)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Padding(
               padding: EdgeInsets.only(top: 1),
-              child: Icon(Icons.verified_user_rounded, size: 18, color: MfColors.brand),
+              child: Icon(Icons.verified_user_rounded, size: 18, color: RiderColors.primary),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -456,7 +457,7 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Row(
                 children: [
                   Icon(_method == _LoginMethod.phone ? Icons.phone_iphone_rounded : Icons.alternate_email_rounded,
-                      size: 18, color: MfColors.ride),
+                      size: 18, color: RiderColors.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -506,7 +507,7 @@ class _LoginScreenState extends State<LoginScreen> {
             MfButton(
               label: state.t('verify'),
               icon: Icons.check_circle_rounded,
-              color: MfColors.ride,
+              color: RiderColors.primary,
               loading: _busy,
               onPressed: _busy ? null : _verify,
             ),

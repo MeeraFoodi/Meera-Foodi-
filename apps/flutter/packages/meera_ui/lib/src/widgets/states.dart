@@ -27,7 +27,7 @@ class MfEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = iconColor ?? MfColors.brand;
+    final c = iconColor ?? context.mfPrimary;
     return Center(
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 28, vertical: compact ? 20 : 40),

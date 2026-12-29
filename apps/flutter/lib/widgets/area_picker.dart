@@ -6,12 +6,17 @@ import 'package:meera_ui/meera_ui.dart';
 import '../app.dart';
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/bd_locations.dart';
 import '../core/place.dart';
+import 'bd_location_browser.dart';
 
 /// Material icon for an OpenStreetMap / bundled place kind.
 IconData mfPlaceIcon(String kind) {
   final k = kind.toLowerCase();
   if (k == 'area') return Icons.location_city_rounded;
+  if (k == 'division') return Icons.public_rounded;
+  if (k == 'district') return Icons.location_city_rounded;
+  if (k == 'upazila' || k == 'thana') return Icons.place_rounded;
   if (k == 'house_number' || k == 'address' || k == 'building' || k == 'apartments' || k == 'house') {
     return Icons.home_rounded;
   }
@@ -159,6 +164,15 @@ class _PlaceSheetState extends State<_PlaceSheet> {
   List<MfPlace>? _results;
   bool _loading = false;
   String? _error;
+  BdLocations? _bd;
+
+  @override
+  void initState() {
+    super.initState();
+    BdLocations.load().then((loc) {
+      if (mounted) setState(() => _bd = loc);
+    }).catchError((_) {});
+  }
 
   @override
   void dispose() {
@@ -225,10 +239,12 @@ class _PlaceSheetState extends State<_PlaceSheet> {
     final isBn = state.isBn;
     final q = _query.text.trim();
     final ql = q.toLowerCase();
-    final local = state.catalog.areas
+    final localAreas = state.catalog.areas
         .where((a) => ql.isEmpty || a.en.toLowerCase().contains(ql) || a.bn.contains(q))
         .map((a) => MfPlace.fromArea(a, isBn: isBn))
         .toList(growable: false);
+    final bdMatches = q.isEmpty ? const <MfPlace>[] : (_bd?.search(q, isBn: isBn, limit: 30) ?? const <MfPlace>[]);
+    final local = mfMergePlaces(localAreas, bdMatches);
     final online = _results ?? const <MfPlace>[];
     final merged = mfMergePlaces(local, online);
     final searching = _loading;
@@ -292,7 +308,7 @@ class _PlaceSheetState extends State<_PlaceSheet> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      state.t('placesNearbyHint'),
+                      state.t('bdBrowseHint'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted, height: 1.3),
@@ -333,7 +349,14 @@ class _PlaceSheetState extends State<_PlaceSheet> {
             ],
             const SizedBox(height: 10),
             Flexible(
-              child: merged.isEmpty
+              child: q.isEmpty
+                  ? BdLocationBrowser(
+                      locations: _bd,
+                      accent: widget.accent,
+                      selected: widget.selected,
+                      onPick: (p) => Navigator.of(context).pop(MfPlacePickResult.place(p)),
+                    )
+                  : merged.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 24),
                       child: Text(

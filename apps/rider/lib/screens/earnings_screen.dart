@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../widgets/header.dart';
+import '../core/theme.dart';
 
 /// Earnings tab: ledger balance, today's totals and the full earning /
 /// commission ledger from `GET /v1/rider/earnings`, plus commission & payout
@@ -85,7 +86,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
             subtitle: data == null
                 ? state.t('balanceLabel')
                 : '${state.t('balanceLabel')} ${moneyFor(state.isBn, data.balance)}',
-            accent: MfColors.grocery,
+            accent: RiderColors.primary,
             showBack: false,
             bottomPadding: 16,
             trailing: MfIconButton(
@@ -105,7 +106,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
 
   Widget _body(BuildContext context, RiderState state, MfEarnings? data) {
     if (_loading && data == null) {
-      return const Center(child: CircularProgressIndicator(color: MfColors.grocery));
+      return const Center(child: CircularProgressIndicator(color: RiderColors.primary));
     }
     if (_error != null && data == null) {
       return SingleChildScrollView(
@@ -114,7 +115,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
           children: [
             MfEmptyState(
               icon: Icons.wifi_off_rounded,
-              iconColor: MfColors.grocery,
+              iconColor: RiderColors.primary,
               title: state.t('earningsTitle'),
               message: _error!,
             ),
@@ -122,7 +123,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
             MfButton(
               label: state.t('retry'),
               icon: Icons.refresh_rounded,
-              color: MfColors.grocery,
+              color: RiderColors.primary,
               expanded: false,
               onPressed: () => _load(),
             ),
@@ -135,7 +136,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
     final fees = data.fees;
     final note = isBn ? fees.noteBn : fees.noteEn;
     return RefreshIndicator(
-      color: MfColors.grocery,
+      color: RiderColors.primary,
       onRefresh: () => _load(refresh: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -148,7 +149,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
               Expanded(
                 child: _StatTile(
                   icon: Icons.today_rounded,
-                  color: MfColors.grocery,
+                  color: RiderColors.primary,
                   label: state.t('todayEarning'),
                   value: moneyFor(isBn, data.todayEarning),
                 ),
@@ -157,7 +158,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
               Expanded(
                 child: _StatTile(
                   icon: Icons.route_rounded,
-                  color: MfColors.ride,
+                  color: RiderColors.primary,
                   label: state.t('todayTrips'),
                   value: digitsFor(isBn, data.todayTrips),
                 ),
@@ -166,7 +167,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
               Expanded(
                 child: _StatTile(
                   icon: Icons.history_rounded,
-                  color: MfColors.parcel,
+                  color: RiderColors.secondary,
                   label: state.t('totalTrips'),
                   value: digitsFor(isBn, data.totalTrips),
                 ),
@@ -177,7 +178,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: MfColors.grocery.withValues(alpha: context.isDark ? 0.16 : 0.07),
+              color: RiderColors.primary.withValues(alpha: context.isDark ? 0.16 : 0.07),
               borderRadius: BorderRadius.circular(MfRadii.m),
             ),
             child: Row(
@@ -185,7 +186,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
               children: [
                 const Padding(
                   padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.info_outline_rounded, size: 16, color: MfColors.grocery),
+                  child: Icon(Icons.info_outline_rounded, size: 16, color: RiderColors.primary),
                 ),
                 const SizedBox(width: 7),
                 Expanded(
@@ -214,7 +215,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
               ),
               child: MfEmptyState(
                 icon: Icons.account_balance_wallet_outlined,
-                iconColor: MfColors.grocery,
+                iconColor: RiderColors.primary,
                 title: state.t('ledgerEmpty'),
                 message: state.t('ledgerEmptyMsg'),
                 compact: true,
@@ -257,7 +258,7 @@ class _BalanceCard extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [MfColors.grocery, Color(0xFF1F9D55)],
+          colors: [RiderColors.primary, RiderColors.primaryDark],
         ),
         borderRadius: BorderRadius.circular(MfRadii.xl),
       ),
@@ -403,7 +404,7 @@ class _FeesCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
                 children: [
-                  Icon(rows[i].$1, size: 17, color: MfColors.grocery),
+                  Icon(rows[i].$1, size: 17, color: RiderColors.primary),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(

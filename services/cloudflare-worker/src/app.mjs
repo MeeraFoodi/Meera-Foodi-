@@ -192,12 +192,67 @@ function cleanTrackCode(code) {
   const c = String(code || "").trim().toUpperCase();
   return /^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(c) ? c : null;
 }
+function cleanRoadName(name) {
+  const s = String(name || "").trim();
+  return s === "-" ? "" : s.slice(0, 120);
+}
+function routeStep(type, modifier, name, instruction, distance, duration, point) {
+  const step = {
+    type: String(type || "continue"),
+    modifier: String(modifier || ""),
+    name: cleanRoadName(name),
+    instruction: String(instruction || "").slice(0, 220),
+    distanceM: Math.max(0, Math.round(Number(distance) || 0)),
+    durationS: Math.max(0, Math.round(Number(duration) || 0))
+  };
+  if (Array.isArray(point) && point.length >= 2) step.point = point;
+  return step;
+}
+/* Public OSRM step -> compact, provider-neutral manoeuvre used by the apps. */
+function osrmSteps(r) {
+  const out = [];
+  for (const leg of (r && Array.isArray(r.legs) ? r.legs : [])) {
+    for (const s of (leg && Array.isArray(leg.steps) ? leg.steps : [])) {
+      const m = (s && s.maneuver) || {};
+      let point = null;
+      if (Array.isArray(m.location) && m.location.length >= 2) {
+        const lat = +(+m.location[1]).toFixed(6), lng = +(+m.location[0]).toFixed(6);
+        if (isFinite(lat) && isFinite(lng)) point = [lat, lng];
+      }
+      out.push(routeStep(m.type || "continue", m.modifier || "", s.name, s.name || "", s.distance, s.duration, point));
+    }
+  }
+  return out;
+}
+/* ORS direction type codes -> OSRM-style type/modifier. */
+const ORS_STEP_TYPES = {
+  0: ["turn", "left"], 1: ["turn", "right"], 2: ["turn", "sharp left"], 3: ["turn", "sharp right"],
+  4: ["turn", "slight left"], 5: ["turn", "slight right"], 6: ["continue", "straight"],
+  7: ["roundabout", "left"], 8: ["roundabout", "right"], 9: ["turn", "uturn"],
+  10: ["arrive", ""], 11: ["depart", ""], 12: ["fork", "left"], 13: ["fork", "right"]
+};
+function orsSteps(segments, geometry) {
+  const out = [];
+  for (const seg of (Array.isArray(segments) ? segments : [])) {
+    for (const s of (seg && Array.isArray(seg.steps) ? seg.steps : [])) {
+      const mapped = ORS_STEP_TYPES[Number(s.type)];
+      const type = mapped ? mapped[0] : "continue";
+      const modifier = mapped ? mapped[1] : "";
+      let point = null;
+      if (Array.isArray(s.way_points) && geometry && geometry[Number(s.way_points[0])]) {
+        point = geometry[Number(s.way_points[0])];
+      }
+      out.push(routeStep(type, modifier, s.name, s.instruction, s.distance, s.duration, point));
+    }
+  }
+  return out;
+}
 async function osrmRoute(fetchImpl, profile, from, to) {
   const osrmProfile = ROUTE_PROFILES[profile] === "foot" ? "foot" : ROUTE_PROFILES[profile] === "bike" ? "bike" : "driving";
   const url = "https://router.project-osrm.org/route/v1/" + osrmProfile + "/" + from.lng + "," + from.lat + ";" + to.lng + "," + to.lat +
-    "?overview=full&geometries=geojson&alternatives=false&steps=false";
+    "?overview=full&geometries=geojson&alternatives=false&steps=true";
   /* Public OSRM rejects requests without a User-Agent from some networks (Cloudflare egress included). */
-  const res = await fetchImpl(url, { headers: { Accept: "application/json", "User-Agent": "MeeraFoodi/1.2 (+https://meerafoodi.xyz)" } });
+  const res = await fetchImpl(url, { headers: { Accept: "application/json", "User-Agent": "MeeraFoodi/2.5 (+https://meerafoodi.xyz)" } });
   if (!res.ok) return null;
   let data = null;
   try { data = await res.json(); } catch (e) { return null; }
@@ -205,7 +260,13 @@ async function osrmRoute(fetchImpl, profile, from, to) {
   if (!r || !r.geometry || !Array.isArray(r.geometry.coordinates)) return null;
   const geometry = r.geometry.coordinates.filter(c => Array.isArray(c) && c.length >= 2).map(c => [+(+c[1]).toFixed(6), +(+c[0]).toFixed(6)]);
   if (geometry.length < 2) return null;
-  return { provider: "osrm", distanceM: Math.round(r.distance), durationS: Math.round(r.duration), geometry };
+  return {
+    provider: "osrm",
+    distanceM: Math.round(r.distance),
+    durationS: Math.round(r.duration),
+    geometry,
+    steps: osrmSteps(r)
+  };
 }
 async function orsRoute(fetchImpl, env, profile, from, to) {
   /* api.openrouteservice.org is deprecated in favour of api.heigit.org/openrouteservice/v2 (shutdown Nov 2026).
@@ -214,18 +275,25 @@ async function orsRoute(fetchImpl, env, profile, from, to) {
   const res = await fetchImpl(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: env.ORS_API_KEY },
-    body: JSON.stringify({ coordinates: [[from.lng, from.lat], [to.lng, to.lat]], instructions: false, language: "en", units: "m" })
+    body: JSON.stringify({ coordinates: [[from.lng, from.lat], [to.lng, to.lat]], instructions: true, language: "en", units: "m" })
   });
   if (!res.ok) return null;
   let data = null;
   try { data = await res.json(); } catch (e) { return null; }
-  const r = data && data.routes && data.routes[0];
+  const feature = data && data.features && data.features[0];
+  const r = (data && data.routes && data.routes[0]) || (feature && { summary: feature.properties && feature.properties.summary, geometry: feature.geometry, segments: feature.properties && feature.properties.segments });
   if (!r || !r.summary) return null;
   let geometry = null;
   if (typeof r.geometry === "string") geometry = decodePolyline(r.geometry, 5);
   else if (r.geometry && Array.isArray(r.geometry.coordinates)) geometry = r.geometry.coordinates.map(c => [+(+c[1]).toFixed(6), +(+c[0]).toFixed(6)]);
   if (!geometry || geometry.length < 2) return null;
-  return { provider: "openrouteservice", distanceM: Math.round(r.summary.distance), durationS: Math.round(r.summary.duration), geometry };
+  return {
+    provider: "openrouteservice",
+    distanceM: Math.round(r.summary.distance),
+    durationS: Math.round(r.summary.duration),
+    geometry,
+    steps: orsSteps(r.segments, geometry)
+  };
 }
 
 /* ------------------------------- CORS ---------------------------------- */
@@ -898,7 +966,7 @@ async function route(req, env, fetchImpl, url, p, method) {
     if (Math.abs(from.lat - to.lat) < 1e-5 && Math.abs(from.lng - to.lng) < 1e-5) return json({ ok: false, error: "same_point" }, 400);
     let profile = url.searchParams.get("profile") || "driving-car";
     if (!ROUTE_PROFILES[profile]) profile = "driving-car";
-    const cacheKey = "rt:" + (env.ORS_API_KEY ? "ors" : "osrm") + ":" + profile + ":" +
+    const cacheKey = "rt:v2:" + (env.ORS_API_KEY ? "ors" : "osrm") + ":" + profile + ":" +
       from.lat.toFixed(5) + "," + from.lng.toFixed(5) + ":" + to.lat.toFixed(5) + "," + to.lng.toFixed(5);
     const cachedRaw = await env.KV.get(cacheKey);
     if (cachedRaw) {

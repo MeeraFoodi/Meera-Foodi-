@@ -1,3 +1,31 @@
+## Meera Foodi Rider — Android APK (v1.3.0)
+
+The separate Android app for **approved Meera Foodi riders**. v1.3.0 focuses on navigation and clarity on the road: a fresh Rider-only blue/violet palette, one-tap external navigation to pickup/store and drop, in-app turn-by-turn road directions, and a map that always shows every place that matters.
+
+### New in v1.3.0
+- **New Rider look (Rider app only)** — primary blue `#1D4ED8`, secondary violet `#6D28D9`, warm cream light background `#FEF6E5` and deep navy dark background `#0E1626`, with matching buttons, cards, headers and status chips. The old orange module colours are no longer used in the Rider app. The customer app and website are unchanged; success green / danger red stay semantic.
+- **Navigate to pickup / store or drop** — a prominent violet **Navigate** button on the active trip panel opens your phone's map app in driving turn-by-turn mode to the pickup (or store for delivery orders) after you accept, and switches to the drop / customer after pickup/start. It tries the Google Maps navigation intent first, then the universal Google Maps driving link, then `geo:`, and tells you if no map app is available.
+- **In-app road instructions** — the Worker `/v1/route` response now includes normalized road **steps** (manoeuvre type, modifier, road name, instruction, distance); the trip panel shows a **next-turn card** with a direction icon, localized Bangla/English instruction and distance, plus an **upcoming steps** list with the active step highlighted.
+- **Map & GPS improvements** — pickup and drop pins always carry name labels; after Accept, even before the first GPS fix the map shows the pickup→drop road preview and frames both places, then refits to rider + pickup + drop when your GPS arrives. The live rider→pickup route refreshes on ≥60 m movement or 15 s and keeps the last road route visible when a refresh is loading; if routing is briefly unreachable a straight guide line with distance/ETA is shown.
+- **From v1.2.0** — real food, grocery, shop and pharmacy delivery orders (store, item list, cash total to collect, arrival at store, pickup without OTP, delivery with the customer's 4-digit PIN, delivery ledger entries), original looping request ringtone + vibration, nearby-first dispatch and one-tap calling.
+
+### Payment & limits (honest notes)
+- **Cash only** in this release. For orders, collect the full cash total shown (items + delivery fee) from the customer at handoff; your ledger records the delivery fee (+) and platform commission (−). In-app payout requests are not built yet.
+- **GPS works while the app is open** (foreground). There is no background location service; when you return to the app it resumes sharing your location. Keep the app open while online and during a trip or delivery.
+- **Orders cannot be cancelled after pickup**; before pickup you can give the order up and it is re-queued to other online riders.
+- **External navigation** requires a map app that accepts Google Maps / `geo:` links on your phone (Google Maps or any installed maps app); in-app turn instructions come from the Worker's routing provider and fall back to distance/ETA if steps are unavailable.
+- **Google sign-in** uses the Chrome Custom Tab flow (`meerafoodirider://oauth`), not a native Google picker.
+
+### Notes
+- App id `xyz.meerafoodi.rider`, version `1.3.0` (4). Minimum Android 7.0 (API 24).
+- Signed with the Meera Foodi release keystore (same certificate as the Meera Foodi customer app), so future Rider updates install in place.
+- Permissions: `INTERNET`, `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` (requested when you go online), `REQUEST_INSTALL_PACKAGES` (for the in-app update prompt), `VIBRATE`.
+- Map tiles: © OpenStreetMap contributors. Routing: OpenRouteService / OSRM via the Meera Foodi Worker.
+- Website: [meerafoodi.xyz](https://meerafoodi.xyz) · Rider portal: [meerafoodi.xyz/rider](https://meerafoodi.xyz/rider) · API: [api.meerafoodi.xyz](https://api.meerafoodi.xyz)
+- Built on Flutter 3.50.4. `flutter analyze` clean; 22 automated tests pass.
+
+---
+
 ## Meera Foodi Rider — Android APK (v1.2.0)
 
 The separate Android app for **approved Meera Foodi riders**. v1.2.0 adds **food, grocery and shop delivery orders** from the Meera Foodi customer app alongside rides and parcels — with the store, item list, cash total to collect, store-to-customer route and a 4-digit delivery PIN at handoff.

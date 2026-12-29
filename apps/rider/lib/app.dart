@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import 'core/state.dart';
+import 'core/theme.dart';
 import 'screens/login_screen.dart';
 import 'screens/shell.dart';
 import 'screens/splash_screen.dart';
@@ -65,8 +66,8 @@ class _MeeraRiderAppState extends State<MeeraRiderApp> {
           return MaterialApp(
             title: 'Meera Foodi Rider',
             debugShowCheckedModeBanner: false,
-            theme: MfTheme.light(),
-            darkTheme: MfTheme.dark(),
+            theme: RiderTheme.light(),
+            darkTheme: RiderTheme.dark(),
             themeMode: mode,
             builder: (context, child) => MediaQuery.withClampedTextScaling(
               minScaleFactor: 0.9,

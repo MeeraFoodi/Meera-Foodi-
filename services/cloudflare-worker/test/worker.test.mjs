@@ -436,7 +436,15 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
   const rec = [];
   const osrmBody = {
     code: "Ok",
-    routes: [{ distance: 5200.4, duration: 900.2, geometry: { coordinates: [[90.3742, 23.7461], [90.39, 23.77], [90.4078, 23.7925]] } }]
+    routes: [{
+      distance: 5200.4, duration: 900.2,
+      geometry: { coordinates: [[90.3742, 23.7461], [90.39, 23.77], [90.4078, 23.7925]] },
+      legs: [{ steps: [
+        { name: "Kazi Nazrul Islam Ave", distance: 1200.4, duration: 210.2, maneuver: { type: "depart", location: [90.3742, 23.7461] } },
+        { name: "Mirpur Rd", distance: 4000, duration: 690, maneuver: { type: "turn", modifier: "left", location: [90.39, 23.77] } },
+        { name: "", distance: 0, duration: 0, maneuver: { type: "arrive", location: [90.4078, 23.7925] } }
+      ] }]
+    }]
   };
   const ff = fakeFetch(rec, [["router.project-osrm.org", () => new Response(JSON.stringify(osrmBody), { status: 200, headers: { "Content-Type": "application/json" } })]]);
   let res = await call(env, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ff);
@@ -449,14 +457,27 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
   assert.equal(data.cached, false);
   assert.deepEqual(data.geometry[0], [23.7461, 90.3742]);
   assert.deepEqual(data.geometry[2], [23.7925, 90.4078]);
+  assert.equal(data.steps.length, 3);
+  assert.deepEqual(data.steps[0], {
+    type: "depart", modifier: "", name: "Kazi Nazrul Islam Ave", instruction: "Kazi Nazrul Islam Ave",
+    distanceM: 1200, durationS: 210, point: [23.7461, 90.3742]
+  });
+  assert.equal(data.steps[1].type, "turn");
+  assert.equal(data.steps[1].modifier, "left");
+  assert.equal(data.steps[1].name, "Mirpur Rd");
+  assert.deepEqual(data.steps[1].point, [23.77, 90.39]);
+  assert.equal(data.steps[2].type, "arrive");
+  assert.equal(data.steps[2].name, "");
   assert.ok(rec[0].url.startsWith("https://router.project-osrm.org/route/v1/driving/90.3742,23.7461;90.4078,23.7925"));
   assert.ok(rec[0].url.includes("overview=full"));
   assert.ok(rec[0].url.includes("geometries=geojson"));
+  assert.ok(rec[0].url.includes("steps=true"));
 
-  // second call is served from KV cache (no new upstream request)
+  // second call is served from KV cache (no new upstream request), steps included
   res = await call(env, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ff);
   data = await res.json();
   assert.equal(data.cached, true);
+  assert.equal(data.steps.length, 3);
   assert.equal(rec.length, 1);
 
   // invalid coordinates / same point
@@ -475,7 +496,14 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
     assert.equal(init.headers.Authorization, "ors-test");
     const body = JSON.parse(init.body);
     assert.deepEqual(body.coordinates, [[90.3742, 23.7461], [90.4078, 23.7925]]);
-    return new Response(JSON.stringify({ routes: [{ summary: { distance: 6123.4, duration: 1234.5 }, geometry: line }] }), { status: 200 });
+    assert.equal(body.instructions, true);
+    return new Response(JSON.stringify({ routes: [{
+      summary: { distance: 6123.4, duration: 1234.5 }, geometry: line,
+      segments: [{ steps: [
+        { instruction: "Head north on Kazi Nazrul Islam Ave", name: "Kazi Nazrul Islam Ave", type: 11, way_points: [0, 1], distance: 2000.2, duration: 300.4 },
+        { instruction: "Turn left onto Mirpur Rd", name: "Mirpur Rd", type: 0, way_points: [1, 2], distance: 4123.2, duration: 934.1 }
+      ] }]
+    }] }), { status: 200 });
   }]]);
   const envOrs = { KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" };
   res = await call(envOrs, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffOrs);
@@ -486,6 +514,15 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
   assert.equal(data.durationS, 1235);
   assert.deepEqual(data.geometry[0], [23.7461, 90.3742]);
   assert.deepEqual(data.geometry[2], [23.7925, 90.4078]);
+  assert.equal(data.steps.length, 2);
+  assert.equal(data.steps[0].type, "depart");
+  assert.equal(data.steps[0].instruction, "Head north on Kazi Nazrul Islam Ave");
+  assert.deepEqual(data.steps[0].point, [23.7461, 90.3742]);
+  assert.equal(data.steps[1].type, "turn");
+  assert.equal(data.steps[1].modifier, "left");
+  assert.equal(data.steps[1].name, "Mirpur Rd");
+  assert.equal(data.steps[1].distanceM, 4123);
+  assert.deepEqual(data.steps[1].point, [23.77, 90.39]);
   assert.equal(rec2.length, 1);
 
   // ORS failure falls back to OSRM, and total failure returns 502 route_failed

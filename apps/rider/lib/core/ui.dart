@@ -4,6 +4,7 @@ import 'package:meera_ui/meera_ui.dart';
 import 'api.dart';
 import 'models.dart';
 import 'state.dart';
+import 'theme.dart';
 
 /// Converts Western digits to Bengali digits when [isBn] is true.
 String digitsFor(bool isBn, Object input) {
@@ -168,14 +169,14 @@ Color kindAccent(String kind, [String? service]) {
     switch (service) {
       case 'grocery':
       case 'pharmacy':
-        return MfColors.grocery;
+        return RiderColors.primary;
       case 'shop':
-        return MfColors.shops;
+        return RiderColors.secondary;
       default:
-        return MfColors.brand;
+        return RiderColors.primary;
     }
   }
-  return kind == 'parcel' ? MfColors.parcel : MfColors.ride;
+  return kind == 'parcel' ? RiderColors.secondary : RiderColors.primary;
 }
 
 String statusLabel(RiderState state, MfRideBooking b) {
@@ -272,7 +273,10 @@ String riderErrorText(RiderState state, Object error) {
       context.isDark ? const Color(0xFF6EE7A8) : MfColors.success,
     );
   }
-  if (b.isActive) return (accent.withValues(alpha: context.isDark ? 0.28 : 0.12), context.isDark ? accent == MfColors.parcel ? MfColors.amber : const Color(0xFF93B4FF) : accent);
+  if (b.isActive) {
+    final darkFg = accent == RiderColors.secondary ? const Color(0xFFC3A6FF) : const Color(0xFF93B4FF);
+    return (accent.withValues(alpha: context.isDark ? 0.28 : 0.12), context.isDark ? darkFg : accent);
+  }
   if (b.isCancelled) return (MfColors.danger.withValues(alpha: context.isDark ? 0.24 : 0.1), MfColors.danger);
   return (accent.withValues(alpha: context.isDark ? 0.28 : 0.12), accent);
 }

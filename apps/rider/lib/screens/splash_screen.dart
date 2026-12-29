@@ -5,6 +5,7 @@ import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
 import '../core/updater.dart';
+import '../core/theme.dart';
 
 /// Animated launch screen: elastic Meera logo entrance, breathing glow and
 /// pulsing dots, then hands over to login / shell.
@@ -45,22 +46,22 @@ class _SplashScreenState extends State<SplashScreen> {
           Positioned(
             right: -90,
             top: -80,
-            child: _blob(270, MfColors.brand.withValues(alpha: dark ? 0.20 : 0.09)),
+            child: _blob(270, RiderColors.primary.withValues(alpha: dark ? 0.20 : 0.09)),
           ),
           Positioned(
             left: -90,
             bottom: -80,
-            child: _blob(250, MfColors.amber.withValues(alpha: dark ? 0.12 : 0.16)),
+            child: _blob(250, RiderColors.secondary.withValues(alpha: dark ? 0.12 : 0.16)),
           ),
           Positioned(
             left: 40,
             top: 150,
-            child: _blob(46, MfColors.ride.withValues(alpha: dark ? 0.18 : 0.12)),
+            child: _blob(46, RiderColors.primarySoft.withValues(alpha: dark ? 0.18 : 0.12)),
           ),
           Positioned(
             right: 46,
             bottom: 190,
-            child: _blob(34, MfColors.grocery.withValues(alpha: dark ? 0.20 : 0.12)),
+            child: _blob(34, RiderColors.secondarySoft.withValues(alpha: dark ? 0.20 : 0.12)),
           ),
           SafeArea(
             child: Center(
@@ -83,7 +84,7 @@ class _SplashScreenState extends State<SplashScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                       decoration: BoxDecoration(
-                        color: MfColors.brand,
+                        color: RiderColors.primary,
                         borderRadius: BorderRadius.circular(MfRadii.pill),
                       ),
                       child: const Text(
@@ -104,7 +105,7 @@ class _SplashScreenState extends State<SplashScreen> {
                       style: context.mfText.bodyMedium?.copyWith(color: context.mfInkSoft, fontSize: 14, height: 1.5),
                     ),
                     const SizedBox(height: 30),
-                    const MfPulseDots(color: MfColors.brand),
+                    const MfPulseDots(color: RiderColors.primary),
                   ],
                 ),
               ),

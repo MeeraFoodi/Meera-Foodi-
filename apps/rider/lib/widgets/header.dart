@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
+import '../core/theme.dart';
 
 /// Coloured header band used on pushed screens (Ride, Parcel, Wallet, …).
 /// Mirrors the `header_search` module band from the JSON sections.
@@ -8,7 +9,7 @@ class MfBandHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
-    this.accent = MfColors.brand,
+    this.accent = RiderColors.primary,
     this.onBack,
     this.trailing,
     this.showBack = true,

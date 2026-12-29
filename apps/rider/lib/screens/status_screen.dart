@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/strings.dart';
 import '../core/ui.dart';
 import '../widgets/header.dart';
+import '../core/theme.dart';
 
 /// Shown when a rider signs in with a verified number / email that does not
 /// (yet) belong to an approved rider: explains the application status and
@@ -55,13 +56,13 @@ class _StatusScreenState extends State<StatusScreen> {
   (String titleKey, String msgKey, IconData icon, Color color) _view(String? code) {
     switch (code) {
       case 'application_pending':
-        return ('statusPendingTitle', 'statusPendingMsg', Icons.hourglass_top_rounded, MfColors.amber);
+        return ('statusPendingTitle', 'statusPendingMsg', Icons.hourglass_top_rounded, RiderColors.secondary);
       case 'application_needs_info':
-        return ('statusNeedsInfoTitle', 'statusNeedsInfoMsg', Icons.info_rounded, MfColors.parcel);
+        return ('statusNeedsInfoTitle', 'statusNeedsInfoMsg', Icons.info_rounded, RiderColors.secondary);
       case 'application_rejected':
         return ('statusRejectedTitle', 'statusRejectedMsg', Icons.cancel_rounded, MfColors.danger);
       case 'not_applied':
-        return ('statusNotAppliedTitle', 'statusNotAppliedMsg', Icons.person_search_rounded, MfColors.ride);
+        return ('statusNotAppliedTitle', 'statusNotAppliedMsg', Icons.person_search_rounded, RiderColors.primary);
       default:
         return ('statusNotApprovedTitle', 'statusNotApprovedMsg', Icons.lock_rounded, MfColors.danger);
     }
@@ -79,7 +80,7 @@ class _StatusScreenState extends State<StatusScreen> {
           MfBandHeader(
             title: state.t('statusTitle'),
             subtitle: state.t('appName'),
-            accent: MfColors.brand,
+            accent: RiderColors.primary,
             showBack: false,
             bottomPadding: 16,
             trailing: TextButton(
@@ -139,7 +140,7 @@ class _StatusScreenState extends State<StatusScreen> {
                 MfButton(
                   label: state.t('statusRefresh'),
                   icon: Icons.refresh_rounded,
-                  color: MfColors.brand,
+                  color: RiderColors.primary,
                   loading: _refreshing,
                   onPressed: _refreshing ? null : _refresh,
                 ),

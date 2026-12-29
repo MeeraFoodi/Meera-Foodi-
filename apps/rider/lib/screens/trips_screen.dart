@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../widgets/header.dart';
+import '../core/theme.dart';
 
 /// Trips tab: history of every trip this rider accepted (live, completed,
 /// cancelled or given up), newest first, from `GET /v1/rider/trips`.
@@ -82,7 +83,7 @@ class _TripsScreenState extends State<TripsScreen> {
           MfBandHeader(
             title: state.t('tripsTitle'),
             subtitle: state.t('tripsTotal', args: {'n': digitsFor(state.isBn, _trips.length)}),
-            accent: MfColors.ride,
+            accent: RiderColors.primary,
             showBack: false,
             bottomPadding: 16,
             trailing: MfIconButton(
@@ -102,7 +103,7 @@ class _TripsScreenState extends State<TripsScreen> {
 
   Widget _body(BuildContext context, RiderState state) {
     if (_loading && _trips.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: MfColors.ride));
+      return const Center(child: CircularProgressIndicator(color: RiderColors.primary));
     }
     if (_error != null && _trips.isEmpty) {
       return SingleChildScrollView(
@@ -111,7 +112,7 @@ class _TripsScreenState extends State<TripsScreen> {
           children: [
             MfEmptyState(
               icon: Icons.wifi_off_rounded,
-              iconColor: MfColors.ride,
+              iconColor: RiderColors.primary,
               title: state.t('tripsTitle'),
               message: _error!,
             ),
@@ -119,7 +120,7 @@ class _TripsScreenState extends State<TripsScreen> {
             MfButton(
               label: state.t('retry'),
               icon: Icons.refresh_rounded,
-              color: MfColors.ride,
+              color: RiderColors.primary,
               expanded: false,
               onPressed: () => _load(),
             ),
@@ -128,7 +129,7 @@ class _TripsScreenState extends State<TripsScreen> {
       );
     }
     return RefreshIndicator(
-      color: MfColors.ride,
+      color: RiderColors.primary,
       onRefresh: () => _load(refresh: true),
       child: _trips.isEmpty
           ? ListView(
@@ -138,7 +139,7 @@ class _TripsScreenState extends State<TripsScreen> {
                 const SizedBox(height: 40),
                 MfEmptyState(
                   icon: Icons.receipt_long_rounded,
-                  iconColor: MfColors.ride,
+                  iconColor: RiderColors.primary,
                   title: state.t('tripsEmpty'),
                   message: state.t('tripsEmptyMsg'),
                 ),
@@ -242,7 +243,7 @@ class _TripCard extends StatelessWidget {
               ],
               const Spacer(),
               if (b.rating != null) ...[
-                const Icon(Icons.star_rounded, size: 15, color: MfColors.amber),
+                const Icon(Icons.star_rounded, size: 15, color: RiderColors.secondary),
                 const SizedBox(width: 2),
                 Text(
                   digitsFor(isBn, b.rating!.stars),

@@ -18,6 +18,7 @@ import '../core/state.dart';
 import '../core/ui.dart';
 import '../widgets/header.dart';
 import '../widgets/map_parts.dart';
+import '../core/theme.dart';
 
 /// Home tab: live map, online / offline switch, incoming trip requests and the
 /// active trip workflow (accept → arrive → PIN start → complete / give up).
@@ -47,10 +48,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<List<double>> _route = const <List<double>>[];
   double? _routeDistanceM;
   double? _routeDurationS;
+  List<RiderRouteStep> _routeSteps = const <RiderRouteStep>[];
   bool _routeLoading = false;
   double? _routeOriginLat;
   double? _routeOriginLng;
   DateTime? _routeFetchedAt;
+  bool _routeFollowsFix = false;
   String _fitKey = '';
 
   @override
@@ -69,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final state = AppScope.read(context);
       if (state.requests.isNotEmpty) setState(() {});
       _syncOfferAlert();
+      if (state.active != null || state.requests.isNotEmpty) _syncRouteAndCamera(state);
     });
     _boot();
   }
@@ -91,6 +95,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } else if (s == AppLifecycleState.resumed) {
       widget.onResumed(DateTime.now());
       _syncOfferAlert();
+      _syncRouteAndCamera(AppScope.read(context));
     }
   }
 
@@ -173,10 +178,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _route = const <List<double>>[];
     _routeDistanceM = null;
     _routeDurationS = null;
+    _routeSteps = const <RiderRouteStep>[];
     _routeLoading = false;
     _routeOriginLat = null;
     _routeOriginLng = null;
     _routeFetchedAt = null;
+    _routeFollowsFix = false;
   }
 
   /// Keeps the road route and camera in sync with the trip stage:
@@ -204,8 +211,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _routeKey = key;
     }
 
-    LatLng? from;
-    LatLng? to;
+    late LatLng from;
+    late LatLng to;
     var refresh = false;
     switch (stage) {
       case RiderRouteStage.offer:
@@ -214,8 +221,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         refresh = _routeFetchedAt == null;
         break;
       case RiderRouteStage.toPickup:
-        // Wait for the first GPS fix instead of requesting a zero-length route.
         if (fix != null) {
+          // Rider -> pickup with live movement refresh.
           from = fix;
           to = LatLng(b.pickup.lat, b.pickup.lng);
           final moved = haversineMeters(
@@ -225,16 +232,23 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 fix.longitude,
               ) >=
               60;
-          refresh = shouldRefreshRoute(
-            lastLat: _routeOriginLat,
-            lastLng: _routeOriginLng,
-            lat: fix.latitude,
-            lng: fix.longitude,
-            lastAt: _routeFetchedAt,
-            now: now,
-            minMoveM: 60,
-          ) ||
+          refresh = !_routeFollowsFix ||
+              shouldRefreshRoute(
+                lastLat: _routeOriginLat,
+                lastLng: _routeOriginLng,
+                lat: fix.latitude,
+                lng: fix.longitude,
+                lastAt: _routeFetchedAt,
+                now: now,
+                minMoveM: 60,
+              ) ||
               moved;
+        } else {
+          // No GPS fix yet: still show the pickup -> drop trip road route and
+          // both pins so the rider always sees where the job goes.
+          from = LatLng(b.pickup.lat, b.pickup.lng);
+          to = LatLng(b.drop.lat, b.drop.lng);
+          refresh = _routeFetchedAt == null;
         }
         break;
       case RiderRouteStage.trip:
@@ -243,22 +257,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         refresh = _routeFetchedAt == null;
         break;
     }
-    if (refresh && from != null && to != null && !_routeLoading) {
-      _fetchRoute(key, stage, from, to, b);
+    if (refresh && !_routeLoading) {
+      _fetchRoute(key, stage, from, to, b, followsFix: stage == RiderRouteStage.toPickup && fix != null);
     }
 
-    // Camera fits the points that matter for the current stage. For the
-    // pickup stage wait for the first fix so the rider + pickup are framed.
+    // Camera fits the points that matter for the current stage. The pickup
+    // stage frames once before the first fix (pickup + drop) and refits when
+    // the rider's own fix arrives (rider + pickup + drop).
     final fitKey = stage == RiderRouteStage.toPickup
         ? '$key:${fix != null ? 'fix' : 'nofix'}'
         : key;
-    if (fitKey != _fitKey && (stage != RiderRouteStage.toPickup || fix != null)) {
+    if (fitKey != _fitKey) {
       _fitKey = fitKey;
       _fit(b, fix, stage);
     }
   }
 
-  Future<void> _fetchRoute(String key, RiderRouteStage stage, LatLng from, LatLng to, MfRideBooking b) async {
+  Future<void> _fetchRoute(
+    String key,
+    RiderRouteStage stage,
+    LatLng from,
+    LatLng to,
+    MfRideBooking b, {
+    bool followsFix = false,
+  }) async {
     final state = AppScope.read(context);
     final token = ++_routeToken;
     final startedAt = DateTime.now();
@@ -281,10 +303,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _route = line;
         _routeDistanceM = r.distanceM;
         _routeDurationS = r.durationS;
+        _routeSteps = r.steps;
         _routeLoading = false;
         _routeOriginLat = from.latitude;
         _routeOriginLng = from.longitude;
         _routeFetchedAt = startedAt;
+        _routeFollowsFix = followsFix;
       });
     } catch (_) {
       if (!mounted || _routeKey != key || _routeToken != token) return;
@@ -302,10 +326,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ];
         _routeDistanceM = fb.distanceM;
         _routeDurationS = fb.durationS;
+        _routeSteps = const <RiderRouteStep>[];
         _routeLoading = false;
         _routeOriginLat = from.latitude;
         _routeOriginLng = from.longitude;
         _routeFetchedAt = startedAt;
+        _routeFollowsFix = followsFix;
       });
     }
   }
@@ -316,7 +342,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final drop = LatLng(b.drop.lat, b.drop.lng);
     final pts = <LatLng>[];
     if (stage == RiderRouteStage.toPickup) {
+      // Keep pickup, drop and the rider's fix all visible so the rider can see
+      // the whole job and where they are heading.
       pts.add(pickup);
+      pts.add(drop);
       if (fix != null) pts.add(fix);
     } else {
       pts.add(pickup);
@@ -475,9 +504,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (done == null || !mounted) return;
     setState(() => _actionBusy = false);
-    _routeKey = '';
     _fitKey = '';
-    _route = const <List<double>>[];
+    _resetRoute();
     _syncRouteAndCamera(state);
     final earning = done.earning ?? done.riderEarning;
     await showMfSheet<void>(
@@ -573,9 +601,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final done = await state.completeTrip();
       if (!mounted) return;
       setState(() => _actionBusy = false);
-      _routeKey = '';
       _fitKey = '';
-      _route = const <List<double>>[];
+      _resetRoute();
       _syncRouteAndCamera(state);
       final earning = done.earning ?? done.riderEarning;
       await showMfSheet<void>(
@@ -648,9 +675,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await state.cancelTrip();
       if (!mounted) return;
       setState(() => _actionBusy = false);
-      _routeKey = '';
       _fitKey = '';
-      _route = const <List<double>>[];
+      _resetRoute();
       _syncRouteAndCamera(state);
       showMfToast(context, state.t(isOrder ? 'orderGivenUpToast' : 'cancelTripToast'), tone: MfToastTone.info);
     } on RiderApiException catch (e) {
@@ -682,6 +708,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Opens the phone's map app in driving-navigation mode to [lat], [lng].
+  /// Tries the Android Google Maps navigation intent first, then the universal
+  /// Google Maps directions link and finally a `geo:` URI.
+  Future<void> _navigateTo(double lat, double lng) async {
+    final targets = navigationTargetsFor(lat, lng);
+    if (targets.isEmpty) return;
+    for (final uri in targets) {
+      try {
+        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (ok) return;
+      } catch (_) {
+        // Try the next target.
+      }
+      try {
+        final ok = await launchUrl(uri);
+        if (ok) return;
+      } catch (_) {
+        // Try the next target.
+      }
+    }
+    if (mounted) {
+      showMfToast(context, AppScope.read(context).t('openFailed'), tone: MfToastTone.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -695,7 +746,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           MfBandHeader(
             title: state.t('appName'),
             subtitle: name.isEmpty ? state.t('tagline') : '$name · ${state.t('approvedRider')}',
-            accent: MfColors.brand,
+            accent: RiderColors.primary,
             showBack: false,
             bottomPadding: 14,
             trailing: _OnlineButton(
@@ -720,7 +771,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: IconButton(
                       tooltip: state.t('navHome'),
                       onPressed: _recenter,
-                      icon: const Icon(Icons.center_focus_strong_rounded, color: MfColors.ride),
+                      icon: const Icon(Icons.center_focus_strong_rounded, color: RiderColors.primary),
                     ),
                   ),
                 ),
@@ -738,7 +789,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         routeStage: _stage(state),
                         routeDistanceM: _routeDistanceM,
                         routeDurationS: _routeDurationS,
+                        routeSteps: _routeSteps,
+                        activeStepIndex: activeRouteStepIndex(
+                          _routeSteps,
+                          _route,
+                          lat: state.tracker.hasFix ? state.tracker.lat : null,
+                          lng: state.tracker.hasFix ? state.tracker.lng : null,
+                        ),
                         routeLoading: _routeLoading,
+                        onNavigatePickup: () => _navigateTo(active.pickup.lat, active.pickup.lng),
+                        onNavigateDrop: () => _navigateTo(active.drop.lat, active.drop.lng),
                         onArrive: _arrive,
                         onPickup: _pickupOrder,
                         onStart: _startWithOtp,
@@ -787,7 +847,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _mapView(BuildContext context, RiderState state, MfRideBooking? active, MfRideBooking? offer) {
     final fix = _riderLatLng(state.tracker);
     final b = active ?? offer;
-    final accent = b == null ? MfColors.ride : kindAccent(b.kind, b.accentService);
+    final accent = b == null ? RiderColors.primary : kindAccent(b.kind, b.accentService);
     final line = _route.map((p) => LatLng(p[0], p[1])).toList(growable: false);
     final center = fix ??
         (b != null ? LatLng(b.pickup.lat, b.pickup.lng) : const LatLng(23.8103, 90.4125));
@@ -833,13 +893,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 height: 36,
                 child: const MfMapPin(color: MfColors.danger, icon: Icons.location_on_rounded),
               ),
+              Marker(
+                point: LatLng(b.pickup.lat, b.pickup.lng),
+                width: 156,
+                height: 46,
+                alignment: Alignment.topCenter,
+                child: _MapPinLabel(
+                  text: displayPickup(state, b).name.isEmpty
+                      ? state.t(b.isOrder ? 'orderStoreLabel' : 'pickupLabel')
+                      : displayPickup(state, b).name,
+                  color: kindAccent(b.kind, b.accentService),
+                ),
+              ),
+              Marker(
+                point: LatLng(b.drop.lat, b.drop.lng),
+                width: 156,
+                height: 46,
+                alignment: Alignment.topCenter,
+                child: _MapPinLabel(
+                  text: b.drop.name.isEmpty ? state.t(b.isOrder ? 'orderDeliverLabel' : 'dropLabel') : b.drop.name,
+                  color: MfColors.danger,
+                ),
+              ),
             ],
             if (fix != null)
               Marker(
                 point: fix,
                 width: 40,
                 height: 40,
-                child: const MfMapPin(color: MfColors.brand, icon: Icons.navigation_rounded, size: 40),
+                child: const MfMapPin(color: RiderColors.primary, icon: Icons.navigation_rounded, size: 40),
               ),
           ],
         ),
@@ -862,10 +944,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: _MapBadge(
               icon: stage == RiderRouteStage.toPickup ? Icons.near_me_rounded : Icons.route_rounded,
               text: stage == RiderRouteStage.toPickup
-                  ? state.t('toPickupEta', args: {
-                      'km': kmFor(state.isBn, _routeDistanceM! / 1000),
-                      'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
-                    })
+                  ? (fix == null
+                      ? state.t('pickupPreviewEta', args: {
+                          'km': kmFor(state.isBn, _routeDistanceM! / 1000),
+                          'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
+                        })
+                      : state.t('toPickupEta', args: {
+                          'km': kmFor(state.isBn, _routeDistanceM! / 1000),
+                          'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
+                        }))
                   : state.t('tripRouteEta', args: {
                       'km': kmFor(state.isBn, _routeDistanceM! / 1000),
                       'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
@@ -908,6 +995,73 @@ class _MapBadge extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Small label chip shown under a map pin with the pickup / drop name.
+class _MapPinLabel extends StatelessWidget {
+  const _MapPinLabel({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 22),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: context.mfSurface.withValues(alpha: 0.95),
+              borderRadius: BorderRadius.circular(MfRadii.pill),
+              border: Border.all(color: color.withValues(alpha: 0.55), width: 1),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: context.isDark ? 0.3 : 0.12), blurRadius: 6, offset: const Offset(0, 2))],
+            ),
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: context.mfInk, height: 1.15),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+IconData _stepIconData(String key) {
+  switch (key) {
+    case 'flag':
+      return Icons.flag_rounded;
+    case 'depart':
+      return Icons.navigation_rounded;
+    case 'roundabout':
+      return Icons.rotate_right_rounded;
+    case 'merge':
+      return Icons.merge_rounded;
+    case 'fork_left':
+      return Icons.fork_left_rounded;
+    case 'fork_right':
+      return Icons.fork_right_rounded;
+    case 'sharp_left':
+      return Icons.turn_sharp_left_rounded;
+    case 'sharp_right':
+      return Icons.turn_sharp_right_rounded;
+    case 'slight_left':
+      return Icons.turn_slight_left_rounded;
+    case 'slight_right':
+      return Icons.turn_slight_right_rounded;
+    case 'left':
+      return Icons.turn_left_rounded;
+    case 'right':
+      return Icons.turn_right_rounded;
+    case 'uturn':
+      return Icons.u_turn_left_rounded;
+    default:
+      return Icons.straight_rounded;
   }
 }
 
@@ -989,7 +1143,7 @@ class _LocationStrip extends StatelessWidget {
         strip = _row(context, MfColors.success, Icons.gps_fixed_rounded, state.t('updatingLocation'), null, null);
         break;
       case LocationState.denied:
-        strip = _row(context, MfColors.parcel, Icons.location_disabled_rounded, state.t('locationDeniedMsg'), state.t('grantPermission'), () async {
+        strip = _row(context, RiderColors.secondary, Icons.location_disabled_rounded, state.t('locationDeniedMsg'), state.t('grantPermission'), () async {
           t.stop();
           await t.start();
         });
@@ -1000,7 +1154,7 @@ class _LocationStrip extends StatelessWidget {
         });
         break;
       case LocationState.servicesOff:
-        strip = _row(context, MfColors.parcel, Icons.location_off_rounded, state.t('locationServicesOff'), state.t('openSettings'), () {
+        strip = _row(context, RiderColors.secondary, Icons.location_off_rounded, state.t('locationServicesOff'), state.t('openSettings'), () {
           Geolocator.openLocationSettings();
         });
         break;
@@ -1325,7 +1479,11 @@ class _ActiveTripPanel extends StatelessWidget {
     required this.routeStage,
     required this.routeDistanceM,
     required this.routeDurationS,
+    required this.routeSteps,
+    required this.activeStepIndex,
     required this.routeLoading,
+    required this.onNavigatePickup,
+    required this.onNavigateDrop,
     required this.onArrive,
     required this.onPickup,
     required this.onStart,
@@ -1340,7 +1498,11 @@ class _ActiveTripPanel extends StatelessWidget {
   final RiderRouteStage routeStage;
   final double? routeDistanceM;
   final double? routeDurationS;
+  final List<RiderRouteStep> routeSteps;
+  final int activeStepIndex;
   final bool routeLoading;
+  final VoidCallback onNavigatePickup;
+  final VoidCallback onNavigateDrop;
   final VoidCallback onArrive;
   final VoidCallback onPickup;
   final VoidCallback onStart;
@@ -1380,6 +1542,17 @@ class _ActiveTripPanel extends StatelessWidget {
     } else {
       etaText = null;
     }
+    final stepIndex = routeSteps.isEmpty
+        ? -1
+        : (activeStepIndex < 0 ? 0 : activeStepIndex.clamp(0, routeSteps.length - 1));
+    final activeStep = stepIndex >= 0 ? routeSteps[stepIndex] : null;
+    final headingToDrop = b.status == 'in_progress' || b.status == 'picked_up';
+    final showNavigate = b.status == 'accepted' || b.status == 'arrived' || headingToDrop;
+    final navigateLabel = headingToDrop
+        ? state.t('navigateToDrop')
+        : state.t(b.isOrder ? 'navigateToStore' : 'navigateToPickup');
+    final stepStart = stepIndex < 0 ? 0 : stepIndex;
+    final upcoming = routeSteps.skip(stepStart).take(12).toList(growable: false);
     return Container(
       decoration: BoxDecoration(
         color: context.mfSurface,
@@ -1472,6 +1645,54 @@ class _ActiveTripPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: 7),
                   ],
+                  if (activeStep != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                      decoration: BoxDecoration(
+                        color: RiderColors.secondary.withValues(alpha: context.isDark ? 0.22 : 0.09),
+                        borderRadius: BorderRadius.circular(MfRadii.m),
+                        border: Border.all(color: RiderColors.secondary.withValues(alpha: 0.28), width: 1),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(color: RiderColors.secondary, shape: BoxShape.circle),
+                            child: Icon(
+                              _stepIconData(routeStepIconKey(activeStep)),
+                              size: 19,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  state.t('nextTurnLabel'),
+                                  style: context.mfText.labelSmall?.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: RiderColors.secondary),
+                                ),
+                                Text(
+                                  routeStepInstruction(state.strings, activeStep),
+                                  style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800, height: 1.3),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (activeStep.distanceM > 0) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              kmFor(isBn, activeStep.distanceM / 1000),
+                              style: context.mfText.labelSmall?.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: context.mfInkSoft),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   if (b.isOrder) ...[
                     _OrderItemsBox(booking: b, state: state, accent: accent),
                     const SizedBox(height: 8),
@@ -1485,13 +1706,63 @@ class _ActiveTripPanel extends StatelessWidget {
                   const SizedBox(height: 7),
                   _PlaceRow(icon: Icons.location_on_rounded, color: MfColors.danger, label: state.t(b.isOrder ? 'orderDeliverLabel' : 'dropLabel'), point: b.drop),
                   const SizedBox(height: 8),
+                  if (upcoming.isNotEmpty) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            state.t('routeStepsTitle'),
+                            style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: context.mfMuted),
+                          ),
+                        ),
+                        if (routeLoading)
+                          SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: accent),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: context.mfSurface2,
+                        borderRadius: BorderRadius.circular(MfRadii.m),
+                        border: Border.all(color: context.mfLine, width: 1),
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < upcoming.length; i++)
+                            _RouteStepRow(
+                              step: upcoming[i],
+                              isBn: isBn,
+                              active: stepStart + i == stepIndex,
+                              accent: accent,
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (routeSteps.length > stepStart + upcoming.length)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          state.t('upcomingSteps'),
+                          style: context.mfText.labelSmall?.copyWith(fontSize: 10, color: context.mfMuted),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                  ] else if (!routeLoading) ...[
+                    _NoteBox(text: state.t('routeNoSteps'), color: accent),
+                    const SizedBox(height: 8),
+                  ],
                   Row(
                     children: [
                       Container(
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(color: context.mfSurface2, shape: BoxShape.circle),
-                        child: const Icon(Icons.person_rounded, size: 18, color: MfColors.brand),
+                        child: const Icon(Icons.person_rounded, size: 18, color: RiderColors.primary),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -1579,7 +1850,19 @@ class _ActiveTripPanel extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-            child: switch (b.status) {
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showNavigate) ...[
+                  MfButton(
+                    label: navigateLabel,
+                    icon: Icons.navigation_rounded,
+                    color: RiderColors.secondary,
+                    onPressed: busy ? null : (headingToDrop ? onNavigateDrop : onNavigatePickup),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                switch (b.status) {
               'accepted' => Column(
                   children: [
                     MfButton(
@@ -1622,8 +1905,64 @@ class _ActiveTripPanel extends StatelessWidget {
                   onPressed: busy ? null : onComplete,
                 ),
               _ => const SizedBox.shrink(),
-            },
+                },
+              ],
+            ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RouteStepRow extends StatelessWidget {
+  const _RouteStepRow({required this.step, required this.isBn, required this.active, required this.accent});
+
+  final RiderRouteStep step;
+  final bool isBn;
+  final bool active;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final instruction = routeStepInstruction(AppScope.of(context).strings, step);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: active ? accent : context.mfSurface,
+              shape: BoxShape.circle,
+              border: Border.all(color: active ? accent : context.mfLine, width: 1),
+            ),
+            child: Icon(
+              _stepIconData(routeStepIconKey(step)),
+              size: 15,
+              color: active ? Colors.white : context.mfInkSoft,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              instruction,
+              style: context.mfText.bodySmall?.copyWith(
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                height: 1.25,
+                color: context.mfInk,
+              ),
+            ),
+          ),
+          if (step.distanceM > 0) ...[
+            const SizedBox(width: 6),
+            Text(
+              kmFor(isBn, step.distanceM / 1000),
+              style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w600, color: context.mfMuted),
+            ),
+          ],
         ],
       ),
     );

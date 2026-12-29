@@ -1,3 +1,29 @@
+## Meera Foodi — Android APK (v2.5.0)
+
+Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.5.0 adds **complete Bangladesh location search**: browse or search every division, district and upazila/thana in the country, even offline.
+
+### New in v2.5.0
+- **Complete Bangladesh location list** — the app now bundles all **8 divisions, 64 districts and 576 upazilas / city thanas** with Bangla and English names, common English spellings (Cumilla/Comilla, Chattogram/Chattagram, Cox's Bazar, etc.) and coordinates, so place picking works across the whole country without waiting for a network search.
+- **Browse Division → District → Upazila / Thana** — the Location setup screen, the Ride & Parcel pickup/drop sheets and the place search sheet show a breadcrumb drill-down list: tap a row to select that place, or tap the chevron to open its districts then upazilas/thanas. Every row shows whether it is a division, district, upazila or thana.
+- **Direct search, offline first** — typing in the place search box searches the bundled Bangladesh list instantly (exact/prefix matches first), then merges online `/v1/geocode` results for shops, houses, roads and landmarks. Map-pin picking still works anywhere, and when reverse geocoding is unavailable the pin is named from the nearest bundled upazila/thana.
+- **Location hints & icons** — search fields and helper text now mention বিভাগ / জেলা / উপজেলা; divisions, districts and upazilas have their own icons and labels.
+- **Design-system groundwork** — `meera_ui` theme now supports injectable primary/secondary colours (`MfThemeColors`); the customer app keeps its existing burnt-orange/amber look unchanged.
+- **From v2.4.0** — real cash-on-delivery food / grocery / shop ordering from the catalogue stores with variant-aware cart, single-store checkout, live order tracking with road route, ETA, 4-digit delivery PIN, rider card + call, cancel before pickup, 5-star rating and order history; live Ride & Parcel booking and tracking with nearby-first dispatch.
+
+### Coming soon (shown honestly in-app)
+- Online payment / Meera Wallet top-up, in-app notifications/messages and support tickets.
+- Product reviews, search filters beyond the catalogue snapshot, and push notifications (the app polls the active order while the tracking screen is open and refreshes the Orders tab when opened).
+
+### Notes
+- App id `xyz.meerafoodi.app`, version `2.5.0` (250). Minimum Android 7.0 (API 24).
+- Signed in CI with the same release keystore / certificate (SHA-256 `0ca42af1…a6456a9d`) as earlier releases, so it installs over them in place without losing settings, cart, favourites, bookings, orders or saved place.
+- Permissions: `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION` (only requested when you tap location), `REQUEST_INSTALL_PACKAGES` (for the Android update prompt). Camera photos use the system camera app without extra camera permission.
+- Map tiles and place data: © OpenStreetMap contributors; bundled Bangladesh locations derived from HedaetShahriar/bangladesh-locations-dataset v1.5.0 (MIT, licence in `assets/data/bd_locations_LICENSE.txt`). Photos: free-licensed, credited in `assets/img/CREDITS.md`.
+- Website: [meerafoodi.xyz](https://meerafoodi.xyz) · API: [api.meerafoodi.xyz](https://api.meerafoodi.xyz)
+- Built on Flutter 3.50.4. `flutter analyze` clean; 138 tests pass.
+
+---
+
 ## Meera Foodi — Android APK (v2.4.0)
 
 Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.4.0 makes **food / grocery / shop ordering real**: pick items from the catalogue stores, check out with cash on delivery, and track the order live until a rider hands it over with your 4-digit delivery PIN.

@@ -24,13 +24,68 @@ class RiderApiException implements Exception {
   String toString() => 'RiderApiException($status $code)';
 }
 
+/// One turn-by-turn manoeuvre from the Worker (`/v1/route`).
+class RiderRouteStep {
+  const RiderRouteStep({
+    required this.type,
+    this.modifier = '',
+    this.name = '',
+    this.instruction = '',
+    this.distanceM = 0,
+    this.durationS = 0,
+    this.point,
+  });
+
+  /// Provider-neutral OSRM-style type (`depart`, `turn`, `continue`, `merge`,
+  /// `fork`, `roundabout`, `arrive`, …).
+  final String type;
+
+  /// `left`, `right`, `slight left`, `sharp right`, `uturn`, `straight`, …
+  final String modifier;
+  final String name;
+
+  /// English fallback instruction from the provider (used only when the
+  /// structured type/modifier is not recognised).
+  final String instruction;
+  final double distanceM;
+  final double durationS;
+
+  /// `[lat, lng]` where the manoeuvre happens, when provided.
+  final List<double>? point;
+
+  static List<double>? _point(Object? raw) {
+    if (raw is! List || raw.length < 2) return null;
+    final a = raw[0], b = raw[1];
+    if (a is! num || b is! num) return null;
+    final lat = a.toDouble(), lng = b.toDouble();
+    if (lat.abs() > 90 || lng.abs() > 180) return null;
+    return [lat, lng];
+  }
+
+  factory RiderRouteStep.fromJson(Map<String, dynamic> j) => RiderRouteStep(
+        type: (j['type'] ?? 'continue').toString(),
+        modifier: (j['modifier'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        instruction: (j['instruction'] ?? '').toString(),
+        distanceM: (j['distanceM'] as num?)?.toDouble() ?? 0,
+        durationS: (j['durationS'] as num?)?.toDouble() ?? 0,
+        point: _point(j['point']),
+      );
+}
+
 /// Road route result from the Worker (`/v1/route`).
 class RiderRoute {
-  const RiderRoute({required this.distanceM, required this.durationS, this.geometry = const <List<double>>[]});
+  const RiderRoute({
+    required this.distanceM,
+    required this.durationS,
+    this.geometry = const <List<double>>[],
+    this.steps = const <RiderRouteStep>[],
+  });
 
   final double distanceM;
   final double durationS;
   final List<List<double>> geometry;
+  final List<RiderRouteStep> steps;
 }
 
 /// HTTP client for the Meera Foodi Worker rider endpoints
@@ -234,7 +289,21 @@ class RiderApi {
     final distance = (json['distanceM'] as num?)?.toDouble();
     final duration = (json['durationS'] as num?)?.toDouble();
     if (distance == null || duration == null) throw RiderApiException('route_failed');
-    return RiderRoute(distanceM: distance, durationS: duration, geometry: parseGeometry(json['geometry']));
+    return RiderRoute(
+      distanceM: distance,
+      durationS: duration,
+      geometry: parseGeometry(json['geometry']),
+      steps: parseSteps(json['steps']),
+    );
+  }
+
+  static List<RiderRouteStep> parseSteps(Object? raw) {
+    if (raw is! List) return const <RiderRouteStep>[];
+    final out = <RiderRouteStep>[];
+    for (final item in raw) {
+      if (item is Map) out.add(RiderRouteStep.fromJson(item.cast<String, dynamic>()));
+    }
+    return out;
   }
 
   static List<List<double>> parseGeometry(Object? raw) {

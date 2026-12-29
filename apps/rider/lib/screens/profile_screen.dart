@@ -7,6 +7,7 @@ import '../core/api.dart';
 import '../core/strings.dart';
 import '../core/ui.dart';
 import '../widgets/update_sheet.dart';
+import '../core/theme.dart';
 
 /// Profile tab: rider identity, vehicle, payout account, language, theme,
 /// in-app update, rider portal link and logout.
@@ -72,7 +73,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final initial = name.characters.first.toUpperCase();
     final online = state.online;
     return RefreshIndicator(
-      color: MfColors.brand,
+      color: RiderColors.primary,
       onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -83,7 +84,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [MfColors.brand, MfColors.brandBright],
+                colors: [RiderColors.primary, RiderColors.secondary],
               ),
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
             ),
@@ -141,7 +142,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     fontFamily: MfTheme.fontDisplay,
                                     fontSize: 27,
                                     fontWeight: FontWeight.w800,
-                                    color: MfColors.brand,
+                                    color: RiderColors.primary,
                                   ),
                                 ),
                               ),
@@ -283,28 +284,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       _InfoRow(
                         icon: Icons.directions_car_rounded,
-                        color: MfColors.ride,
+                        color: RiderColors.primary,
                         label: state.t('vehicleType'),
                         value: p == null || p.vehicleType.isEmpty ? '—' : serviceLabel(state, p.vehicleType),
                       ),
                       Divider(height: 1, color: context.mfLine),
                       _InfoRow(
                         icon: Icons.build_circle_rounded,
-                        color: MfColors.ride,
+                        color: RiderColors.primary,
                         label: state.t('vehicleModel'),
                         value: p == null || p.vehicleModel.isEmpty ? '—' : p.vehicleModel,
                       ),
                       Divider(height: 1, color: context.mfLine),
                       _InfoRow(
                         icon: Icons.pin_rounded,
-                        color: MfColors.ride,
+                        color: RiderColors.primary,
                         label: state.t('vehicleReg'),
                         value: p == null || p.vehicleReg.isEmpty ? '—' : digitsFor(isBn, p.vehicleReg),
                       ),
                       Divider(height: 1, color: context.mfLine),
                       _InfoRow(
                         icon: Icons.badge_rounded,
-                        color: MfColors.ride,
+                        color: RiderColors.primary,
                         label: state.t('licenceLabel'),
                         value: p == null || p.licenceNumber.isEmpty ? '—' : digitsFor(isBn, p.licenceNumber),
                       ),
@@ -317,7 +318,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _Card(
                   child: _InfoRow(
                     icon: Icons.account_balance_wallet_rounded,
-                    color: MfColors.grocery,
+                    color: RiderColors.primary,
                     label: state.t('payoutTitle'),
                     value: p == null || p.payoutAccount.isEmpty ? state.t('payoutNotSet') : p.payoutAccount.label,
                     valueSub: p == null || p.payoutAccount.name.isEmpty ? null : p.payoutAccount.name,
@@ -342,14 +343,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   label: state.t('bangla'),
                                   selected: isBn,
                                   icon: Icons.check_rounded,
-                                  accent: MfColors.brand,
+                                  accent: RiderColors.primary,
                                   onTap: () => state.setLang(MfStrings.bnCode),
                                 ),
                                 MfChip(
                                   label: state.t('english'),
                                   selected: !isBn,
                                   icon: Icons.check_rounded,
-                                  accent: MfColors.brand,
+                                  accent: RiderColors.primary,
                                   onTap: () => state.setLang(MfStrings.enCode),
                                 ),
                               ],
@@ -372,19 +373,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 MfChip(
                                   label: state.t('themeSystem'),
                                   selected: state.themeCode == 'system',
-                                  accent: MfColors.brand,
+                                  accent: RiderColors.primary,
                                   onTap: () => state.setTheme('system'),
                                 ),
                                 MfChip(
                                   label: state.t('themeLight'),
                                   selected: state.themeCode == 'light',
-                                  accent: MfColors.brand,
+                                  accent: RiderColors.primary,
                                   onTap: () => state.setTheme('light'),
                                 ),
                                 MfChip(
                                   label: state.t('themeDark'),
                                   selected: state.themeCode == 'dark',
-                                  accent: MfColors.brand,
+                                  accent: RiderColors.primary,
                                   onTap: () => state.setTheme('dark'),
                                 ),
                               ],
@@ -401,7 +402,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       _MenuRow(
                         icon: Icons.system_update_rounded,
-                        iconColor: MfColors.grocery,
+                        iconColor: RiderColors.primary,
                         title: state.t('appUpdate'),
                         subtitle: state.availableUpdate != null
                             ? '${state.t('newVersion')} v${state.availableUpdate!.version} · ${state.t('currentVersion')} ${state.currentVersion}'
@@ -411,7 +412,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Divider(height: 1, color: context.mfLine),
                       _MenuRow(
                         icon: Icons.language_rounded,
-                        iconColor: MfColors.ride,
+                        iconColor: RiderColors.primary,
                         title: state.t('portalLink'),
                         subtitle: state.portalUrl.replaceFirst(RegExp(r'^https?://'), ''),
                         onTap: _openPortal,

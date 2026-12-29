@@ -8,6 +8,7 @@ import 'earnings_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
 import 'trips_screen.dart';
+import '../core/theme.dart';
 
 /// Root shell for a signed-in, approved rider: Home (map, online switch,
 /// requests, active trip), Trips, Earnings and Profile.
@@ -106,7 +107,7 @@ class _RiderBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = context.isDark;
-    final selectedColor = dark ? const Color(0xFFFFA26B) : MfColors.brand;
+    final selectedColor = dark ? RiderColors.onPrimarySoftDark : RiderColors.primary;
     final unselectedColor = context.mfMuted;
 
     NavigationDestination destination({required IconData outlined, required IconData filled, required String label, bool dot = false}) {
@@ -142,7 +143,7 @@ class _RiderBottomNav extends StatelessWidget {
           backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
-          indicatorColor: dark ? MfColors.brand.withValues(alpha: 0.26) : MfColors.brandSoft,
+          indicatorColor: dark ? RiderColors.primary.withValues(alpha: 0.26) : RiderColors.primarySoft,
           indicatorShape: const StadiumBorder(),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           labelTextStyle: WidgetStateProperty.resolveWith(
@@ -186,7 +187,7 @@ class _UpdateBanner extends StatelessWidget {
     final state = AppScope.of(context);
     final text = state.t('updateBannerText', args: {'v': release.version});
     return Material(
-      color: MfColors.brand,
+      color: RiderColors.primary,
       child: InkWell(
         onTap: () => showAppUpdateSheet(context, initialRelease: release),
         child: Padding(
@@ -214,7 +215,7 @@ class _UpdateBanner extends StatelessWidget {
                   child: Text(
                     state.t('updateBannerAction'),
                     style: context.mfText.labelMedium?.copyWith(
-                      color: MfColors.brand,
+                      color: RiderColors.primary,
                       fontWeight: FontWeight.w700,
                       fontSize: 12,
                     ),

@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/app_release.dart';
 import '../core/state.dart';
 import '../core/updater.dart';
+import '../core/theme.dart';
 
 /// In-app update flow. With [manual] true it first checks the Worker for the
 /// latest release (Profile → App update); otherwise it shows [initialRelease]
@@ -259,7 +260,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
           const SizedBox(
             width: 28,
             height: 28,
-            child: CircularProgressIndicator(strokeWidth: 2.6, color: MfColors.brand),
+            child: CircularProgressIndicator(strokeWidth: 2.6, color: RiderColors.primary),
           ),
           const SizedBox(height: 14),
           Text(
@@ -363,7 +364,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
             child: LinearProgressIndicator(
               value: _progress <= 0 ? null : _progress,
               minHeight: 10,
-              color: MfColors.brand,
+              color: RiderColors.primary,
               backgroundColor: context.mfLine,
             ),
           ),
@@ -412,7 +413,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: MfColors.brand.withValues(alpha: context.isDark ? 0.20 : 0.08),
+              color: RiderColors.primary.withValues(alpha: context.isDark ? 0.20 : 0.08),
               borderRadius: BorderRadius.circular(MfRadii.m),
             ),
             child: Text(
@@ -483,7 +484,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
 }
 
 class _HeroIcon extends StatelessWidget {
-  const _HeroIcon({required this.icon, this.color = MfColors.brand});
+  const _HeroIcon({required this.icon, this.color = RiderColors.primary});
 
   final IconData icon;
   final Color color;

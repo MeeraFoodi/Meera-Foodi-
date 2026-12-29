@@ -184,7 +184,7 @@ class _MfOtpInputState extends State<MfOtpInput> {
               final borderColor = widget.hasError
                   ? MfColors.danger
                   : isActive
-                      ? MfColors.brand
+                      ? context.mfPrimary
                       : filled
                           ? context.mfLineStrong
                           : context.mfLineStrong;
@@ -196,10 +196,10 @@ class _MfOtpInputState extends State<MfOtpInput> {
                     height: 54,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: filled ? (context.isDark ? MfColors.darkSurface3 : MfColors.brandSoft.withValues(alpha: 0.55)) : context.mfSurface,
+                      color: filled ? (context.isDark ? MfColors.darkSurface3 : context.mfPrimarySoft.withValues(alpha: 0.55)) : context.mfSurface,
                       borderRadius: BorderRadius.circular(MfRadii.m),
                       border: Border.all(color: borderColor, width: isActive ? 1.8 : 1.2),
-                      boxShadow: isActive ? [BoxShadow(color: MfColors.brand.withValues(alpha: 0.16), blurRadius: 10, offset: const Offset(0, 3))] : null,
+                      boxShadow: isActive ? [BoxShadow(color: context.mfPrimary.withValues(alpha: 0.16), blurRadius: 10, offset: const Offset(0, 3))] : null,
                     ),
                     child: Text(
                       filled ? text[i] : '',
