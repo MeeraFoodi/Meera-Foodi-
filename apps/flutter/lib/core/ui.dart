@@ -8,6 +8,7 @@ import 'app_state.dart';
 import 'catalog.dart';
 import 'images.dart';
 import 'nav.dart';
+import 'strings.dart';
 
 /// Bottom navigation tab order used by the shell and by deep links.
 const int kTabHome = 0;
@@ -194,6 +195,60 @@ String apiErrorText(AppState state, Object error) {
     }
   }
   return state.t('authFailed');
+}
+
+/// Localised label for a ride / parcel service id (`bike`, `cng`, `car`,
+/// `bicycle`, `document`, `food`, `gift`, `other`). Falls back to the raw id.
+String bookingServiceLabel(AppState state, String service) {
+  if (service.isEmpty) return '';
+  final key = 'bookingService${service[0].toUpperCase()}${service.substring(1).toLowerCase()}';
+  return MfStrings.hasKey(key) ? state.t(key) : service;
+}
+
+/// Icon for a ride / parcel service shown on booking cards and map markers.
+IconData bookingServiceIcon(String kind, String service) {
+  if (kind == 'parcel') return Icons.inventory_2_rounded;
+  switch (service) {
+    case 'cng':
+      return Icons.local_taxi_rounded;
+    case 'car':
+      return Icons.directions_car_rounded;
+    case 'bicycle':
+      return Icons.pedal_bike_rounded;
+    default:
+      return Icons.two_wheeler_rounded;
+  }
+}
+
+/// Localised message for a failed booking / tracking call.
+String bookingErrorText(AppState state, Object error) {
+  if (error is ApiException) {
+    switch (error.code) {
+      case 'network':
+        return state.t('networkError');
+      case 'not_found':
+        return state.t('bookingNotFound');
+      case 'already_finished':
+      case 'invalid_status':
+      case 'not_available':
+      case 'invalid_otp':
+        return state.t('bookingConflict');
+      case 'trip_started':
+        return state.t('bookingTripStarted');
+      case 'parcel_note_required':
+        return state.t('bookingNoteRequired');
+      case 'invalid_customer_name':
+        return state.t('bookingNameRequired');
+      case 'invalid_phone':
+        return state.t('invalidPhone');
+      case 'rate_limited':
+      case 'too_many_attempts':
+        return state.t('rateLimited');
+      default:
+        return state.t('bookingFailed');
+    }
+  }
+  return state.t('bookingFailed');
 }
 
 /// Localised message for a failed `/v1/route` estimate.

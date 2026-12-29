@@ -5,21 +5,25 @@ import 'package:meera_ui/meera_ui.dart';
 import '../app.dart';
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/booking.dart';
 import '../core/catalog.dart';
 import '../core/fare.dart';
 import '../core/nav.dart';
 import '../core/place.dart';
 import '../core/ui.dart';
 import '../widgets/area_picker.dart';
+import '../widgets/booking_parts.dart';
 import '../widgets/mf_map.dart';
 import '../widgets/page_header.dart';
 import '../widgets/route_parts.dart';
+import 'booking_track_screen.dart';
 import 'map_pick_screen.dart';
 
 /// Ride module: pick bike / CNG / car, choose pickup and destination, fetch
-/// the real distance from the Worker `/v1/route` endpoint and show an
-/// estimated fare. Booking is honestly marked as coming soon because the
-/// Worker has no ride-booking endpoint yet.
+/// the real distance from the Worker `/v1/route` endpoint, show the fare and
+/// create a live booking (`POST /v1/bookings`) that is tracked on the map in
+/// [BookingTrackScreen]. An unfinished booking on this device is shown as a
+/// resume card at the top.
 class RideScreen extends StatefulWidget {
   const RideScreen({super.key});
 
@@ -36,6 +40,9 @@ class _RideScreenState extends State<RideScreen> {
   String? _error;
   int _seq = 0;
   bool _initialised = false;
+  bool _creating = false;
+  String? _activeId;
+  MfBooking? _active;
 
   @override
   void didChangeDependencies() {
@@ -44,6 +51,89 @@ class _RideScreenState extends State<RideScreen> {
     _initialised = true;
     final state = AppScope.read(context);
     _pickup = state.startPlace;
+    _resumeActive();
+  }
+
+  Future<void> _resumeActive() async {
+    final state = AppScope.read(context);
+    final id = state.activeBookingId('ride');
+    if (id == null) {
+      if (mounted && (_activeId != null || _active != null)) {
+        setState(() {
+          _activeId = null;
+          _active = null;
+        });
+      }
+      return;
+    }
+    if (mounted && _activeId != id) setState(() => _activeId = id);
+    try {
+      final b = await state.api.getBooking(id);
+      if (!mounted) return;
+      await state.saveBooking(b);
+      if (!mounted) return;
+      setState(() {
+        _active = b.isActive ? b : null;
+        _activeId = b.isActive ? b.id : null;
+      });
+    } catch (_) {
+      // Offline: keep the saved id so the resume card can still open tracking.
+    }
+  }
+
+  Future<void> _openTrack() async {
+    final id = _activeId;
+    if (id == null) return;
+    await pushScreen<void>(context, BookingTrackScreen(bookingId: id, kind: 'ride'));
+    if (!mounted) return;
+    await _resumeActive();
+  }
+
+  Future<void> _book(AppState state, MfVehicle? vehicle, RouteEstimate? route, int? fare, bool isBn) async {
+    final pickup = _pickup;
+    final drop = _drop;
+    if (_creating || pickup == null || drop == null || vehicle == null || route == null || fare == null) return;
+    final km = mfRoundKm(route.km);
+    final contact = await showMfBookingConfirmSheet(
+      context,
+      kind: 'ride',
+      serviceLabel: vehicle.label(isBn),
+      pickupText: pickup.title(state.catalog, isBn: isBn),
+      dropText: drop.title(state.catalog, isBn: isBn),
+      fareText: moneyFor(isBn, fare),
+      metaText: '${kmFor(isBn, km)} · ${minFor(isBn, _minutesFor(vehicle, km))}',
+      accent: MfColors.ride,
+    );
+    if (contact == null || !mounted) return;
+    setState(() => _creating = true);
+    try {
+      final booking = await state.api.createBooking(
+        kind: 'ride',
+        service: vehicle.id,
+        pickup: pickup,
+        drop: drop,
+        distanceM: route.distanceM,
+        durationS: route.durationS,
+        customerName: contact.name,
+        customerPhone: contact.phone,
+        note: contact.note,
+      );
+      if (!mounted) return;
+      await state.saveBooking(booking);
+      if (!mounted) return;
+      setState(() {
+        _creating = false;
+        _active = booking;
+        _activeId = booking.id;
+      });
+      await pushScreen<void>(context, BookingTrackScreen(bookingId: booking.id, kind: 'ride'));
+      if (!mounted) return;
+      await _resumeActive();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _creating = false);
+      showMfToast(context, bookingErrorText(state, e), tone: MfToastTone.error);
+    }
   }
 
   List<MfVehicle> _vehicles(AppState state) => state.catalog.vehicles;
@@ -195,6 +285,15 @@ class _RideScreenState extends State<RideScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_activeId != null) ...[
+                          MfActiveBookingCard(
+                            booking: _active,
+                            fallbackKind: 'ride',
+                            accent: MfColors.ride,
+                            onOpen: _openTrack,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         MfRouteMap(
                           accent: MfColors.ride,
                           pickup: pickup == null ? null : LatLng(pickup.lat, pickup.lng),
@@ -304,33 +403,16 @@ class _RideScreenState extends State<RideScreen> {
             actionLabel: state.t('bookRide'),
             icon: Icons.two_wheeler_rounded,
             accent: MfColors.ride,
-            onAction: fare == null
-                ? null
-                : () => showComingSoonSheet(
-                      context,
-                      title: state.t('rideBookingSoonTitle'),
-                      message: state.t('rideBookingSoonMsg'),
-                      closeLabel: state.t('close'),
-                      icon: Icons.two_wheeler_rounded,
-                      accent: MfColors.ride,
-                      note: '${state.t('estFare')}: ${moneyFor(isBn, fare)}',
-                    ),
+            onAction: fare == null || _creating ? null : () => _book(state, vehicle, route, fare, isBn),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _openHistory(BuildContext context) {
-    final state = AppScope.read(context);
-    return showMfHistorySheet(
-      context,
-      title: state.t('rideHistory'),
-      emptyTitle: state.t('noRides'),
-      emptyMessage: state.t('noRidesMsg'),
-      accent: MfColors.ride,
-      icon: Icons.two_wheeler_rounded,
-    );
+  Future<void> _openHistory(BuildContext context) async {
+    await showMfBookingHistorySheet(context, kind: 'ride', accent: MfColors.ride);
+    if (mounted) await _resumeActive();
   }
 }
 

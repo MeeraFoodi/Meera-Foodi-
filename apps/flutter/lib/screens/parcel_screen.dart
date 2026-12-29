@@ -6,20 +6,25 @@ import 'package:meera_ui/meera_ui.dart';
 import '../app.dart';
 import '../core/api.dart';
 import '../core/app_state.dart';
+import '../core/booking.dart';
 import '../core/catalog.dart';
 import '../core/fare.dart';
 import '../core/nav.dart';
 import '../core/place.dart';
 import '../core/ui.dart';
 import '../widgets/area_picker.dart';
+import '../widgets/booking_parts.dart';
 import '../widgets/mf_map.dart';
 import '../widgets/page_header.dart';
 import '../widgets/route_parts.dart';
+import 'booking_track_screen.dart';
 import 'map_pick_screen.dart';
 
-/// Parcel module: choose parcel type, pickup and delivery areas, optionally
-/// leave the receiver's phone, and see distance + estimated cost from the
-/// Worker route API. Booking is honestly marked as coming soon.
+/// Parcel module: choose parcel type, pickup and delivery places, optionally
+/// leave the receiver's phone, see distance + cost from the Worker route API
+/// and create a live parcel booking (`POST /v1/bookings`) tracked on the map
+/// in [BookingTrackScreen]. An unfinished booking on this device is shown as
+/// a resume card at the top.
 class ParcelScreen extends StatefulWidget {
   const ParcelScreen({super.key});
 
@@ -38,6 +43,9 @@ class _ParcelScreenState extends State<ParcelScreen> {
   String? _receiverError;
   int _seq = 0;
   bool _initialised = false;
+  bool _creating = false;
+  String? _activeId;
+  MfBooking? _active;
 
   @override
   void didChangeDependencies() {
@@ -49,12 +57,48 @@ class _ParcelScreenState extends State<ParcelScreen> {
     if (state.catalog.parcelTypes.isNotEmpty) {
       _typeId = state.catalog.parcelTypes.first.id;
     }
+    _resumeActive();
   }
 
   @override
   void dispose() {
     _receiver.dispose();
     super.dispose();
+  }
+
+  Future<void> _resumeActive() async {
+    final state = AppScope.read(context);
+    final id = state.activeBookingId('parcel');
+    if (id == null) {
+      if (mounted && (_activeId != null || _active != null)) {
+        setState(() {
+          _activeId = null;
+          _active = null;
+        });
+      }
+      return;
+    }
+    if (mounted && _activeId != id) setState(() => _activeId = id);
+    try {
+      final b = await state.api.getBooking(id);
+      if (!mounted) return;
+      await state.saveBooking(b);
+      if (!mounted) return;
+      setState(() {
+        _active = b.isActive ? b : null;
+        _activeId = b.isActive ? b.id : null;
+      });
+    } catch (_) {
+      // Offline: keep the saved id so the resume card can still open tracking.
+    }
+  }
+
+  Future<void> _openTrack() async {
+    final id = _activeId;
+    if (id == null) return;
+    await pushScreen<void>(context, BookingTrackScreen(bookingId: id, kind: 'parcel'));
+    if (!mounted) return;
+    await _resumeActive();
   }
 
   MfParcelType _typeOf(AppState state) {
@@ -165,22 +209,57 @@ class _ParcelScreenState extends State<ParcelScreen> {
     return RegExp(r'^01[3-9]\d{8}$').hasMatch(digits);
   }
 
-  void _book(AppState state, int? fare, bool isBn) {
+  Future<void> _book(AppState state, MfParcelType type, double? km, int? minutes, RouteEstimate? route, int? fare, bool isBn) async {
+    final from = _from;
+    final to = _to;
+    if (_creating || from == null || to == null || route == null || km == null || fare == null) return;
     final trimmed = _receiver.text.trim();
     if (!_validOptionalPhone(trimmed)) {
       setState(() => _receiverError = state.t('invalidPhone'));
       return;
     }
     setState(() => _receiverError = null);
-    showComingSoonSheet(
+    final contact = await showMfBookingConfirmSheet(
       context,
-      title: state.t('parcelSoonTitle'),
-      message: state.t('parcelSoonMsg'),
-      closeLabel: state.t('close'),
-      icon: Icons.inventory_2_rounded,
+      kind: 'parcel',
+      serviceLabel: type.label(isBn),
+      pickupText: from.title(state.catalog, isBn: isBn),
+      dropText: to.title(state.catalog, isBn: isBn),
+      fareText: moneyFor(isBn, fare),
+      metaText: '${kmFor(isBn, km)} · ${minFor(isBn, minutes ?? 0)}',
       accent: MfColors.parcel,
-      note: fare == null ? null : '${state.t('parcelEstimate')}: ${moneyFor(isBn, fare)}',
     );
+    if (contact == null || !mounted) return;
+    final note = (trimmed.isEmpty ? contact.note : '${contact.note} · Receiver: $trimmed').trim();
+    setState(() => _creating = true);
+    try {
+      final booking = await state.api.createBooking(
+        kind: 'parcel',
+        service: type.id,
+        pickup: from,
+        drop: to,
+        distanceM: route.distanceM,
+        durationS: route.durationS,
+        customerName: contact.name,
+        customerPhone: contact.phone,
+        note: note,
+      );
+      if (!mounted) return;
+      await state.saveBooking(booking);
+      if (!mounted) return;
+      setState(() {
+        _creating = false;
+        _active = booking;
+        _activeId = booking.id;
+      });
+      await pushScreen<void>(context, BookingTrackScreen(bookingId: booking.id, kind: 'parcel'));
+      if (!mounted) return;
+      await _resumeActive();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _creating = false);
+      showMfToast(context, bookingErrorText(state, e), tone: MfToastTone.error);
+    }
   }
 
   @override
@@ -228,6 +307,15 @@ class _ParcelScreenState extends State<ParcelScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_activeId != null) ...[
+                          MfActiveBookingCard(
+                            booking: _active,
+                            fallbackKind: 'parcel',
+                            accent: MfColors.parcel,
+                            onOpen: _openTrack,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         MfRouteMap(
                           accent: MfColors.parcel,
                           pickup: from == null ? null : LatLng(from.lat, from.lng),
@@ -364,23 +452,16 @@ class _ParcelScreenState extends State<ParcelScreen> {
             actionLabel: state.t('bookParcel'),
             icon: Icons.inventory_2_rounded,
             accent: MfColors.parcel,
-            onAction: () => _book(state, fare, isBn),
+            onAction: fare == null || _creating ? null : () => _book(state, type, km, minutes, route, fare, isBn),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _openHistory(BuildContext context) {
-    final state = AppScope.read(context);
-    return showMfHistorySheet(
-      context,
-      title: state.t('parcelHistory'),
-      emptyTitle: state.t('noParcels'),
-      emptyMessage: state.t('noParcelsMsg'),
-      accent: MfColors.parcel,
-      icon: Icons.inventory_2_rounded,
-    );
+  Future<void> _openHistory(BuildContext context) async {
+    await showMfBookingHistorySheet(context, kind: 'parcel', accent: MfColors.parcel);
+    if (mounted) await _resumeActive();
   }
 }
 

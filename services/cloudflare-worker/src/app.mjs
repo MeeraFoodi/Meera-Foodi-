@@ -16,6 +16,7 @@
 
 import { handleAdminRoute, adminOrigin } from "./admin.mjs";
 import { handlePartnerRoute } from "./partners.mjs";
+import { handleBookingRoute } from "./bookings.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -24,6 +25,7 @@ const DEFAULTS = {
   EMAIL_FROM: "Meera Foodi <no-reply@meerafoodi.xyz>",
   PUBLIC_SITE_URL: "https://meerafoodi.xyz",
   APP_SCHEME: "meerafoodi",
+  APP_RIDER_SCHEME: "meerafoodirider",
   ALLOWED_ORIGINS: "https://appassets.androidplatform.net,https://meerafoodi.xyz,https://www.meerafoodi.xyz,http://127.0.0.1:4175,http://localhost:4175",
   OTP_TTL: "300",
   EMAIL_TTL: "600",
@@ -522,10 +524,10 @@ function googleStartUrl(env, origin, state) {
   return u.toString();
 }
 
-function errorPage(title, message) {
+function errorPage(title, message, scheme = "meerafoodi", appLabel = "Meera Foodi") {
   return '<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + escHtml(title) + '</title><style>body{margin:0;background:#FFF9F4;font-family:system-ui,sans-serif;color:#15241E;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}main{max-width:420px;background:#fff;border:1px solid #F1E5DA;border-radius:20px;padding:28px;text-align:center}h1{font-size:20px;margin:0 0 10px}p{color:#4E5D56;line-height:1.6;margin:0 0 18px}a{display:inline-block;background:#D62839;color:#fff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:700}</style></head>' +
-    '<body><main><h1>' + escHtml(title) + '</h1><p>' + escHtml(message) + '</p><a href="meerafoodi://oauth?error=access_denied">Meera Foodi-তে ফিরুন</a></main></body></html>';
+    '<body><main><h1>' + escHtml(title) + '</h1><p>' + escHtml(message) + '</p><a href="' + escHtml(scheme) + '://oauth?error=access_denied">' + escHtml(appLabel) + '-তে ফিরুন</a></main></body></html>';
 }
 
 async function handleGoogleCallback(ctx) {
@@ -539,7 +541,12 @@ async function handleGoogleCallback(ctx) {
   if (!stateRecRaw) return html(errorPage("লিংকটির মেয়াদ শেষ", "আবার Google দিয়ে সাইন-ইন করার চেষ্টা করুন।"), 400);
   const stateRec = JSON.parse(stateRecRaw);
   await env.KV.delete("goauth:" + state);
-  if (oauthErr || !code) return html(errorPage("সাইন-ইন বাতিল হয়েছে", "Google অনুমতি দেওয়া হয়নি। আবার চেষ্টা করুন।"), 400);
+  // Rider app sign-in returns to its own URL scheme so Android does not have
+  // to disambiguate between the customer app and Meera Foodi Rider.
+  const isRiderApp = stateRec && stateRec.app === "rider";
+  const replyScheme = isRiderApp ? cfg(env, "APP_RIDER_SCHEME") : cfg(env, "APP_SCHEME");
+  const replyLabel = isRiderApp ? "Meera Foodi Rider" : "Meera Foodi";
+  if (oauthErr || !code) return html(errorPage("সাইন-ইন বাতিল হয়েছে", "Google অনুমতি দেওয়া হয়নি। আবার চেষ্টা করুন।", replyScheme, replyLabel), 400);
   const redirectUri = env.GOOGLE_REDIRECT_URI || (origin + "/v1/auth/google/callback");
   const form = new URLSearchParams({
     code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
@@ -551,18 +558,18 @@ async function handleGoogleCallback(ctx) {
   let tokenData = null;
   try { tokenData = await tokenRes.json(); } catch (e) {}
   if (!tokenRes.ok || !tokenData || !tokenData.id_token) {
-    return html(errorPage("Google যাচাই ব্যর্থ", "Google-এর সাথে কথা বলে লগইন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।"), 502);
+    return html(errorPage("Google যাচাই ব্যর্থ", "Google-এর সাথে কথা বলে লগইন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।", replyScheme, replyLabel), 502);
   }
   const infoRes = await fetchImpl("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(tokenData.id_token));
   let info = null;
   try { info = await infoRes.json(); } catch (e) {}
   if (!infoRes.ok || !info || info.aud !== env.GOOGLE_CLIENT_ID || !info.sub) {
-    return html(errorPage("Google যাচাই ব্যর্থ", "টোকেনটি যাচাই করা যায়নি।"), 401);
+    return html(errorPage("Google যাচাই ব্যর্থ", "টোকেনটি যাচাই করা যায়নি।", replyScheme, replyLabel), 401);
   }
   const issOk = info.iss === "https://accounts.google.com" || info.iss === "accounts.google.com";
-  if (!issOk) return html(errorPage("Google যাচাই ব্যর্থ", "ভুল ইস্যুয়ার।"), 401);
+  if (!issOk) return html(errorPage("Google যাচাই ব্যর্থ", "ভুল ইস্যুয়ার।", replyScheme, replyLabel), 401);
   if (String(info.email_verified) !== "true") {
-    return html(errorPage("ইমেইল যাচাই হয়নি", "আপনার Google অ্যাকাউন্টের ইমেইল যাচাই করা নেই।"), 403);
+    return html(errorPage("ইমেইল যাচাই হয়নি", "আপনার Google অ্যাকাউন্টের ইমেইল যাচাই করা নেই।", replyScheme, replyLabel), 403);
   }
   const ticket = randomHex(24);
   const profile = {
@@ -571,8 +578,7 @@ async function handleGoogleCallback(ctx) {
   };
   await env.KV.put("gticket:" + ticket, JSON.stringify(profile), { expirationTtl: 300 });
   await env.KV.put("guser:" + profile.sub, JSON.stringify({ profile, updatedAt: Date.now() }), { expirationTtl: 60 * 60 * 24 * 365 * 2 });
-  const scheme = cfg(env, "APP_SCHEME");
-  return new Response(null, { status: 302, headers: { "Location": scheme + "://oauth?ticket=" + ticket + "&state=" + encodeURIComponent(state), "Cache-Control": "no-store" } });
+  return new Response(null, { status: 302, headers: { "Location": replyScheme + "://oauth?ticket=" + ticket + "&state=" + encodeURIComponent(state), "Cache-Control": "no-store" } });
 }
 
 
@@ -709,6 +715,95 @@ async function edgeCached(req, compute) {
   return res;
 }
 
+/* ---------------------- app release lookup ------------------------------ */
+const APP_RELEASE_ASSET = {
+  customer: /^MeeraFoodi-v(.+)\.apk$/i,
+  rider: /^MeeraFoodiRider-v(.+)\.apk$/i
+};
+function appReleaseInfo(release, kind) {
+  if (!release || typeof release !== "object" || release.draft || release.prerelease) return null;
+  const assets = Array.isArray(release.assets) ? release.assets : [];
+  const re = APP_RELEASE_ASSET[kind];
+  let apk = null, version = "";
+  for (const a of assets) {
+    const m = re.exec(String((a && a.name) || ""));
+    if (m) { apk = a; version = String(m[1] || "").trim(); break; }
+  }
+  if (!apk) return null;
+  const tagRaw = String(release.tag_name || "").trim();
+  if (kind === "customer" && !version && /^v?\d/.test(tagRaw)) version = tagRaw.replace(/^v/i, "");
+  if (!version || !/^\d+(\.\d+)*$/.test(version)) return null;
+  const apkUrl = String(apk.browser_download_url || "");
+  if (!/^https:\/\/github\.com\//i.test(apkUrl)) return null;
+  const digest = String(apk.digest || "");
+  const size = Number(apk.size);
+  const info = {
+    version,
+    tag: kind === "rider" ? "rider-v" + version : (tagRaw.startsWith("v") ? tagRaw : "v" + version),
+    platform: "android",
+    apkUrl,
+    size: isFinite(size) && size > 0 ? Math.round(size) : 0,
+    sha256: /^sha256:[0-9a-f]{64}$/i.test(digest) ? digest.slice(7).toLowerCase() : null,
+    notes: typeof release.body === "string" ? release.body.slice(0, 4000) : "",
+    publishedAt: release.published_at || release.created_at || null,
+    releaseUrl: release.html_url || null
+  };
+  if (kind === "rider") info.app = "rider";
+  return info;
+}
+async function appLatestRelease(env, fetchImpl, kind) {
+  const cacheKey = kind === "rider" ? "app:latest:android:rider" : "app:latest:android";
+  const staleKey = cacheKey + ":stale";
+  const cachedRaw = await env.KV.get(cacheKey);
+  if (cachedRaw) {
+    try {
+      const c = JSON.parse(cachedRaw);
+      if (c && c.version && c.apkUrl) {
+        return json(Object.assign({ ok: true, cached: true }, c), 200, { "Cache-Control": "public, max-age=300" });
+      }
+    } catch (e) {}
+  }
+  const repo = String(env.GITHUB_REPO || "MeeraFoodi/Meera-Foodi-").trim();
+  let list = null;
+  try {
+    const r = await fetchImpl("https://api.github.com/repos/" + repo + "/releases?per_page=30", {
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "meera-foodi-worker",
+        "X-GitHub-Api-Version": "2022-11-28"
+      }
+    });
+    if (r && r.ok) list = await r.json();
+  } catch (e) { list = null; }
+  let info = null;
+  if (Array.isArray(list)) {
+    const releases = list.slice().sort((a, b) => {
+      const ta = Date.parse((a && (a.published_at || a.created_at)) || 0) || 0;
+      const tb = Date.parse((b && (b.published_at || b.created_at)) || 0) || 0;
+      return tb - ta;
+    });
+    for (const rel of releases) {
+      const found = appReleaseInfo(rel, kind);
+      if (found) { info = found; break; }
+    }
+  }
+  if (info) {
+    await env.KV.put(cacheKey, JSON.stringify(info), { expirationTtl: 600 });
+    await env.KV.put(staleKey, JSON.stringify(info));
+    return json(Object.assign({ ok: true, cached: false }, info), 200, { "Cache-Control": "public, max-age=300" });
+  }
+  const staleRaw = await env.KV.get(staleKey);
+  if (staleRaw) {
+    try {
+      const st = JSON.parse(staleRaw);
+      if (st && st.version && st.apkUrl) {
+        return json(Object.assign({ ok: true, cached: true, stale: true }, st), 200, { "Cache-Control": "public, max-age=60" });
+      }
+    } catch (e) {}
+  }
+  return json({ ok: false, error: "app_release_unavailable" }, 502);
+}
+
 /* --------------------------------- app --------------------------------- */
 export async function handleRequest(req, env, fetchImpl = fetch) {
   if (!env || !env.KV) return json({ ok: false, error: "server_not_configured" }, 503);
@@ -725,6 +820,15 @@ async function route(req, env, fetchImpl, url, p, method) {
   if (p.startsWith("/v1/admin/")) {
     try {
       return (await handleAdminRoute(req, env, p, method)) || json({ ok: false, error: "not_found" }, 404);
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
+  /* Live bookings + Meera Foodi Rider app API (dispatch, live GPS, trips, earnings). */
+  if (p === "/v1/bookings" || p.startsWith("/v1/bookings/") || p.startsWith("/v1/rider/")) {
+    try {
+      const res = await handleBookingRoute(req, env, p, method, url);
+      if (res) return res;
     } catch (e) {
       return json({ ok: false, error: "server_error" }, 500);
     }
@@ -760,70 +864,10 @@ async function route(req, env, fetchImpl, url, p, method) {
     });
   }
 
-  /* ---- Latest Android app release for the in-app updater ---- */
-  if (method === "GET" && p === "/v1/app/latest") {
-    const cacheKey = "app:latest:android";
-    const staleKey = "app:latest:android:stale";
-    const cachedRaw = await env.KV.get(cacheKey);
-    if (cachedRaw) {
-      try {
-        const c = JSON.parse(cachedRaw);
-        if (c && c.version && c.apkUrl) {
-          return json(Object.assign({ ok: true, cached: true }, c), 200, { "Cache-Control": "public, max-age=300" });
-        }
-      } catch (e) {}
-    }
-    const repo = String(env.GITHUB_REPO || "MeeraFoodi/Meera-Foodi-").trim();
-    let release = null;
-    try {
-      const r = await fetchImpl("https://api.github.com/repos/" + repo + "/releases/latest", {
-        headers: {
-          "Accept": "application/vnd.github+json",
-          "User-Agent": "meera-foodi-worker",
-          "X-GitHub-Api-Version": "2022-11-28"
-        }
-      });
-      if (r && r.ok) release = await r.json();
-    } catch (e) { release = null; }
-    let info = null;
-    if (release && typeof release === "object" && !release.draft) {
-      const tag = String(release.tag_name || "").trim();
-      const version = tag.replace(/^v/i, "");
-      const assets = Array.isArray(release.assets) ? release.assets : [];
-      const apk = assets.find(a => a && /\.apk$/i.test(String(a.name || "")) && /meerafoodi/i.test(String(a.name || ""))) ||
-        assets.find(a => a && /\.apk$/i.test(String(a.name || "")));
-      const apkUrl = apk ? String(apk.browser_download_url || "") : "";
-      if (version && /^\d+(\.\d+)*$/.test(version) && /^https:\/\/github\.com\//i.test(apkUrl)) {
-        const digest = String(apk.digest || "");
-        const size = Number(apk.size);
-        info = {
-          version,
-          tag: tag.startsWith("v") ? tag : "v" + version,
-          platform: "android",
-          apkUrl,
-          size: isFinite(size) && size > 0 ? Math.round(size) : 0,
-          sha256: /^sha256:[0-9a-f]{64}$/i.test(digest) ? digest.slice(7).toLowerCase() : null,
-          notes: typeof release.body === "string" ? release.body.slice(0, 4000) : "",
-          publishedAt: release.published_at || release.created_at || null,
-          releaseUrl: release.html_url || null
-        };
-      }
-    }
-    if (info) {
-      await env.KV.put(cacheKey, JSON.stringify(info), { expirationTtl: 600 });
-      await env.KV.put(staleKey, JSON.stringify(info));
-      return json(Object.assign({ ok: true, cached: false }, info), 200, { "Cache-Control": "public, max-age=300" });
-    }
-    const staleRaw = await env.KV.get(staleKey);
-    if (staleRaw) {
-      try {
-        const st = JSON.parse(staleRaw);
-        if (st && st.version && st.apkUrl) {
-          return json(Object.assign({ ok: true, cached: true, stale: true }, st), 200, { "Cache-Control": "public, max-age=60" });
-        }
-      } catch (e) {}
-    }
-    return json({ ok: false, error: "app_release_unavailable" }, 502);
+  /* ---- Latest Android app releases for the in-app updaters (customer + Rider) ---- */
+  if (method === "GET" && (p === "/v1/app/latest" || p === "/v1/app/latest/rider")) {
+    const kind = (p === "/v1/app/latest/rider" || url.searchParams.get("app") === "rider") ? "rider" : "customer";
+    return appLatestRelease(env, fetchImpl, kind);
   }
 
   /* ---- Route directions (OpenRouteService when configured, public OSRM fallback) ---- */
@@ -974,7 +1018,8 @@ async function route(req, env, fetchImpl, url, p, method) {
     if (!capabilities(env).google) return json({ ok: false, error: "google_not_configured" }, 503);
     let state = url.searchParams.get("state") || "";
     if (!/^[a-f0-9]{16,64}$/i.test(state)) state = randomHex(16);
-    await env.KV.put("goauth:" + state, JSON.stringify({ createdAt: Date.now(), origin: new URL(req.url).origin }), { expirationTtl: 600 });
+    const app = url.searchParams.get("app") === "rider" ? "rider" : "";
+    await env.KV.put("goauth:" + state, JSON.stringify({ createdAt: Date.now(), origin: new URL(req.url).origin, app }), { expirationTtl: 600 });
     const target = googleStartUrl(env, new URL(req.url).origin, state);
     // Browser navigation gets a redirect; fetch callers asking for JSON get the URL.
     if (url.searchParams.get("format") === "json") return json({ ok: true, url: target, state });

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'app_release.dart';
+import 'booking.dart';
 import 'place.dart';
 
 /// Error raised for any failed Worker call. [code] is the Worker error string
@@ -45,7 +46,8 @@ class RouteEstimate {
 /// Thin HTTP client for the Meera Foodi Cloudflare Worker (`api.meerafoodi.xyz`).
 ///
 /// Only endpoints that actually exist on the Worker are implemented here:
-/// config, SMS OTP, email OTP, Google sign-in exchange and route estimates.
+/// config, SMS OTP, email OTP, Google sign-in exchange, geocoding, route
+/// estimates, live ride/parcel bookings (v2.2) and the app release lookup.
 class MeeraApi {
   MeeraApi({http.Client? client, this.baseUrl = 'https://api.meerafoodi.xyz'}) : _client = client ?? http.Client();
 
@@ -178,6 +180,57 @@ class MeeraApi {
       provider: (json['provider'] ?? 'osrm').toString(),
       geometry: parseGeometry(json['geometry']),
     );
+  }
+
+  /// Creates a live ride or parcel booking. The Worker computes the fare
+  /// server-side from the same catalog; [distanceM]/[durationS] come from the
+  /// `/v1/route` estimate shown to the customer.
+  Future<MfBooking> createBooking({
+    required String kind,
+    required String service,
+    required MfPlace pickup,
+    required MfPlace drop,
+    required double distanceM,
+    required double durationS,
+    required String customerName,
+    required String customerPhone,
+    String note = '',
+  }) async {
+    final json = await _post('/v1/bookings', {
+      'kind': kind,
+      'service': service,
+      'pickup': {'name': pickup.name, 'label': pickup.label, 'lat': pickup.lat, 'lng': pickup.lng},
+      'drop': {'name': drop.name, 'label': drop.label, 'lat': drop.lat, 'lng': drop.lng},
+      'distanceM': distanceM.round(),
+      'durationS': durationS.round(),
+      'customer': {'name': customerName, 'phone': customerPhone},
+      'note': note,
+    });
+    final booking = MfBooking.tryParse(json['booking']);
+    if (booking == null) throw ApiException('booking_failed');
+    return booking;
+  }
+
+  /// Live booking view (status, rider info, rider GPS, pickup PIN).
+  Future<MfBooking> getBooking(String id) async {
+    final json = await _get('/v1/bookings/${Uri.encodeComponent(id)}');
+    final booking = MfBooking.tryParse(json['booking']);
+    if (booking == null) throw ApiException('booking_failed');
+    return booking;
+  }
+
+  Future<MfBooking> cancelBooking(String id) async {
+    final json = await _post('/v1/bookings/${Uri.encodeComponent(id)}/cancel', const {});
+    final booking = MfBooking.tryParse(json['booking']);
+    if (booking == null) throw ApiException('booking_failed');
+    return booking;
+  }
+
+  Future<MfBooking> rateBooking(String id, int stars) async {
+    final json = await _post('/v1/bookings/${Uri.encodeComponent(id)}/rate', {'stars': stars});
+    final booking = MfBooking.tryParse(json['booking']);
+    if (booking == null) throw ApiException('booking_failed');
+    return booking;
   }
 
   /// Converts the Worker `geometry` array into `[lat, lng]` doubles, dropping

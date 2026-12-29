@@ -29,6 +29,7 @@ import {
 import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import * as PA from "@/lib/partner";
+import { RiderDownload } from "@/components/RiderDownload";
 
 type Locale = "bn" | "en";
 type PhotoField = "nidFront" | "nidBack" | "selfie" | "licencePhoto" | "vehiclePhoto" | "tradeLicencePhoto";
@@ -1008,6 +1009,8 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
           </div>
         </div>
 
+        {!isMerchant && app.status === "approved" ? <RiderDownload locale={locale} /> : null}
+
         {/* rider alert sound */}
         {!isMerchant ? (
           <div className="card">
@@ -1044,8 +1047,8 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             </button>
             <p className="hint mt-2" style={{ lineHeight: 1.6 }}>
               {t(
-                "Note: customer rides and orders currently run on-device; once server-side ride dispatch is enabled, this sound will play for new rides while the portal/app is open.",
-                "নোট: গ্রাহকের রাইড ও অর্ডার এখনো ডিভাইসেই চলে; সার্ভার থেকে রাইড ডিসপ্যাচ চালু হলে নতুন রাইড এলে অ্যাপ/পোর্টাল খোলা থাকলে এই সাউন্ড বাজবে।",
+                "Note: live ride and parcel requests are shown on screen in the Meera Foodi Rider app (with a 2-minute acceptance timer). The sound chosen here is saved on this device for the portal and is not played by the Rider app yet.",
+                "নোট: লাইভ রাইড ও পার্সেলের অনুরোধ মীরা ফুডি রাইডার অ্যাপে স্ক্রিনে দেখানো হয় (২ মিনিটের গ্রহণের সময়সহ)। এখানে বাছাই করা সাউন্ড এই ডিভাইসে পোর্টালের জন্য সেভ থাকে; রাইডার অ্যাপে এটি এখনো বাজে না।",
               )}
             </p>
           </div>

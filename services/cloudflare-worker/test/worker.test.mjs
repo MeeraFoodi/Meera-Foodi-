@@ -75,14 +75,14 @@ test("health + config report capabilities honestly", async () => {
   assert.deepEqual(data.routing, { enabled: true, provider: "openrouteservice", fallback: "osrm" });
 });
 
-test("app latest release: proxies GitHub latest APK, caches in KV, falls back to stale", async () => {
+test("app latest release: picks the customer APK from the release list, ignores Rider releases, caches and falls back to stale", async () => {
   const kv = makeKV();
   const env = { KV: kv, ...BASE_ENV };
-  const sha = "a".repeat(64);
-  const release = {
+  const sha = "a".repeat(64), rsha = "b".repeat(64);
+  const customer = {
     tag_name: "v2.2.0",
     draft: false,
-    body: "Notes here",
+    body: "Customer notes here",
     published_at: "2026-01-02T03:04:05Z",
     html_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/tag/v2.2.0",
     assets: [
@@ -90,8 +90,19 @@ test("app latest release: proxies GitHub latest APK, caches in KV, falls back to
       { name: "MeeraFoodi-v2.2.0.apk", size: 60837591, browser_download_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v2.2.0/MeeraFoodi-v2.2.0.apk", digest: "sha256:" + sha }
     ]
   };
+  const rider = {
+    tag_name: "rider-v1.0.0",
+    draft: false,
+    body: "Rider notes",
+    published_at: "2026-02-01T00:00:00Z",
+    html_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/tag/rider-v1.0.0",
+    assets: [
+      { name: "MeeraFoodiRider-v1.0.0.apk", size: 41000000, browser_download_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v1.0.0/MeeraFoodiRider-v1.0.0.apk", digest: "sha256:" + rsha }
+    ]
+  };
   const calls = [];
-  const ff = fakeFetch(calls, [["api.github.com/repos/MeeraFoodi/Meera-Foodi-/releases/latest", () => new Response(JSON.stringify(release), { status: 200, headers: { "Content-Type": "application/json" } })]]);
+  const list = [rider, customer]; // newest first: Rider release published after the customer release
+  const ff = fakeFetch(calls, [["api.github.com/repos/MeeraFoodi/Meera-Foodi-/releases?per_page=30", () => new Response(JSON.stringify(list), { status: 200, headers: { "Content-Type": "application/json" } })]]);
   let res = await call(env, "GET", "/v1/app/latest", null, {}, ff);
   let data = await res.json();
   assert.equal(res.status, 200);
@@ -100,10 +111,11 @@ test("app latest release: proxies GitHub latest APK, caches in KV, falls back to
   assert.equal(data.version, "2.2.0");
   assert.equal(data.tag, "v2.2.0");
   assert.equal(data.platform, "android");
+  assert.equal(data.app, undefined);
   assert.equal(data.apkUrl, "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/v2.2.0/MeeraFoodi-v2.2.0.apk");
   assert.equal(data.size, 60837591);
   assert.equal(data.sha256, sha);
-  assert.equal(data.notes, "Notes here");
+  assert.equal(data.notes, "Customer notes here");
   assert.equal(calls.length, 1);
   assert.ok(calls[0].init.headers["User-Agent"].includes("meera-foodi"));
   assert.equal(res.headers.get("Cache-Control"), "public, max-age=300");
@@ -115,6 +127,23 @@ test("app latest release: proxies GitHub latest APK, caches in KV, falls back to
   assert.equal(data.cached, true);
   assert.equal(data.version, "2.2.0");
   assert.equal(calls.length, 1);
+
+  // The Rider endpoint uses its own cache key and picks the Rider APK (tag rider-v*).
+  res = await call(env, "GET", "/v1/app/latest/rider", null, {}, ff);
+  data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.cached, false);
+  assert.equal(data.app, "rider");
+  assert.equal(data.version, "1.0.0");
+  assert.equal(data.tag, "rider-v1.0.0");
+  assert.equal(data.apkUrl, "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v1.0.0/MeeraFoodiRider-v1.0.0.apk");
+  assert.equal(data.size, 41000000);
+  assert.equal(data.sha256, rsha);
+  assert.equal(calls.length, 2);
+  res = await call(env, "GET", "/v1/app/latest?app=rider", null, {}, ff);
+  data = await res.json();
+  assert.equal(data.cached, true);
+  assert.equal(data.version, "1.0.0");
 
   // When GitHub is down and the fresh cache expired, the stale copy is used.
   kv._map.delete("app:latest:android");
@@ -130,9 +159,10 @@ test("app latest release: proxies GitHub latest APK, caches in KV, falls back to
   assert.equal(res.status, 502);
   assert.equal((await res.json()).error, "app_release_unavailable");
 
-  // Release without an APK asset is rejected.
-  const noApk = { tag_name: "v2.2.1", draft: false, assets: [] };
-  const ffNoApk = fakeFetch([], [["api.github.com", () => new Response(JSON.stringify(noApk), { status: 200 })]]);
+  // Release without an APK asset is rejected; draft/prerelease releases are skipped.
+  const noApk = { tag_name: "v2.2.1", draft: false, assets: [], published_at: "2026-03-01T00:00:00Z" };
+  const pre = Object.assign({}, customer, { prerelease: true, published_at: "2026-04-01T00:00:00Z" });
+  const ffNoApk = fakeFetch([], [["api.github.com", () => new Response(JSON.stringify([pre, noApk]), { status: 200 })]]);
   res = await call({ KV: makeKV(), ...BASE_ENV }, "GET", "/v1/app/latest", null, {}, ffNoApk);
   assert.equal(res.status, 502);
 });
@@ -327,6 +357,20 @@ test("Google OAuth: start -> callback -> one-time ticket -> exchange", async () 
   res = await call(env, "POST", "/v1/auth/google/exchange", { ticket });
   assert.equal(res.status, 400);
   assert.equal((await res.json()).error, "ticket_expired");
+
+  // Rider app start returns to its own URL scheme (meerafoodirider://oauth).
+  const riderState = "b1b2c3d4e5f60719";
+  res = await call(env, "GET", "/v1/auth/google/start?state=" + riderState + "&app=rider&format=json");
+  assert.equal(res.status, 200);
+  res = await call(env, "GET", "/v1/auth/google/callback?code=abc&state=" + riderState, null, {}, ff);
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get("Location"), /^meerafoodirider:\/\/oauth\?ticket=[a-f0-9]+&state=/);
+  // Cancelled rider sign-in page links back to the Rider app scheme.
+  res = await call(env, "GET", "/v1/auth/google/start?state=" + "c1b2c3d4e5f60719" + "&app=rider&format=json");
+  res = await call(env, "GET", "/v1/auth/google/callback?error=access_denied&state=c1b2c3d4e5f60719");
+  assert.equal(res.status, 400);
+  const body = await res.text();
+  assert.ok(body.includes("meerafoodirider://oauth?error=access_denied"));
 });
 
 test("Google callback rejects wrong audience and unverified email", async () => {

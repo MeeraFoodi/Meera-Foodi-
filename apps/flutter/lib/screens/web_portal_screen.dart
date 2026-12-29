@@ -50,6 +50,19 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
             if (!mounted) return;
             setState(() => _loading = false);
           },
+          onNavigationRequest: (request) {
+            final uri = Uri.tryParse(request.url);
+            if (uri == null) return NavigationDecision.navigate;
+            final path = uri.path.toLowerCase();
+            // APK downloads (e.g. the Rider app inside the Rider portal) must
+            // leave the WebView so Android's DownloadManager / browser can
+            // save and install the file instead of rendering a blank page.
+            if (path.endsWith('.apk')) {
+              _openUrlExternal(request.url, openFailedKey: 'openFailed');
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.navigate;
+          },
           onWebResourceError: (error) {
             if (!mounted) return;
             if (error.isForMainFrame ?? true) {
@@ -152,12 +165,19 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
     _controller?.loadRequest(Uri.parse(widget.url));
   }
 
-  Future<void> _openExternal() async {
-    final ok = await launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication);
+  Future<void> _openUrlExternal(String url, {required String openFailedKey}) async {
+    var ok = false;
+    try {
+      ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      ok = false;
+    }
     if (!ok && mounted) {
-      showMfToast(context, AppScope.read(context).t('openFailed'), tone: MfToastTone.error);
+      showMfToast(context, AppScope.read(context).t(openFailedKey), tone: MfToastTone.error);
     }
   }
+
+  Future<void> _openExternal() => _openUrlExternal(widget.url, openFailedKey: 'openFailed');
 
   @override
   Widget build(BuildContext context) {

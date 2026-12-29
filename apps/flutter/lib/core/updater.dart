@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// Fallback/display version; keep in sync with pubspec `version:` and the
 /// GitHub workflow `VERSION_NAME`.
-const String kAppVersion = '2.1.3';
+const String kAppVersion = '2.2.0';
 
 class _DigestSink implements Sink<crypto.Digest> {
   crypto.Digest? value;

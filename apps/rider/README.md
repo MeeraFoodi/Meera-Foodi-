@@ -1,0 +1,106 @@
+# Meera Foodi Rider (v1.0.0)
+
+Separate Android app for **approved Meera Foodi riders**: go online, receive
+live ride and parcel requests from the customer app, accept, navigate, collect
+the 4-digit pickup PIN, complete the trip and track earnings. Bangla by
+default, English toggle, light / dark / system theme, Meera Foodi logo, colours
+and header — original code and design.
+
+- App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
+  `1.0.0+1`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+- Shares the `meera_ui` design system with the customer app via a path
+  dependency (`../flutter/packages/meera_ui`); brand assets and fonts are
+  byte-identical copies.
+- Reference workflow (accept → navigate → arrive → PIN start → complete) is
+  implemented with original Meera Foodi UI; no third-party app code, logos or
+  assets are used.
+
+## Rider flow
+
+1. **Login** (`screens/login_screen.dart`) — mobile OTP, email OTP or Google
+   (Chrome Custom Tab, callback `meerafoodirider://oauth`, Worker start URL
+   `/v1/auth/google/start?app=rider`). Verified login token is exchanged at
+   `POST /v1/rider/login`.
+2. **Approved riders only** — `403 application_pending` /
+   `application_needs_info` / `application_rejected` / `not_approved` or
+   `404 not_applied` open the **application status** screen
+   (`screens/status_screen.dart`) with the submitted application summary,
+   issues/review note, refresh button, and a link to the rider portal
+   (`https://meerafoodi.xyz/rider`) for applying, updating details or
+   downloading the APK after approval.
+3. **Home** (`screens/home_screen.dart`) — live OpenStreetMap map with cached
+   tiles, online / offline switch, GPS status strip with permission / settings
+   actions, incoming request card (service, fare, your earning, pickup, drop,
+   note, distance, ETA, 2-minute acceptance countdown with progress bar,
+   Accept / Decline), and the active trip panel:
+   - accepted → **I've arrived at pickup** (or give up the trip with
+     confirmation; the trip returns to other riders and is hidden from you for
+     15 minutes),
+   - arrived → enter the customer's **4-digit PIN** to start,
+   - in progress → cash fare reminder, **Complete trip** with confirmation,
+     completion sheet showing the net earning added to the ledger,
+   - customer name + one-tap call, road route polyline via `/v1/route`,
+     recenter button, multiple-request count.
+4. **Trips** (`screens/trips_screen.dart`) — every trip this rider accepted,
+   newest first, with status, route, fare, earning and customer rating.
+5. **Earnings** (`screens/earnings_screen.dart`) — ledger balance, today's
+   earnings / trips, lifetime trips, earning (+) and commission (−) ledger
+   entries, commission percentages and payout rules from `fees:v1`.
+6. **Profile** (`screens/profile_screen.dart`) — rider identity, rating / trips,
+   vehicle and licence, payout account (masked), language, theme, in-app
+   update, rider portal link and logout (turns the rider offline first).
+7. **In-app updates** (`core/updater.dart`, `core/app_release.dart`,
+   `widgets/update_sheet.dart`) — checks `GET /v1/app/latest/rider` on launch
+   and from Profile, downloads `MeeraFoodiRider-v<version>.apk` with progress,
+   verifies SHA-256 and opens the Android installer through the native channel
+   `xyz.meerafoodi.rider/installer` (`MainActivity.kt`, FileProvider).
+
+## Worker API used
+
+Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.mjs`):
+
+- `POST /v1/otp/send|verify`, `POST /v1/email/send|verify` — login codes.
+- `GET /v1/auth/google/start?app=rider` → `meerafoodirider://oauth?ticket=…` →
+  `POST /v1/auth/google/exchange`.
+- `POST /v1/rider/login` — `{loginToken}` → `{token, rider, fees, portalUrl}`
+  (or a block error with `application`).
+- `GET /v1/rider/me` — profile, fees and `activeBooking`.
+- `POST /v1/rider/status` — `{online}`; heartbeat lasts 120 s and is refreshed
+  by the requests poll.
+- `POST /v1/rider/location` — `{lat, lng, heading?, speed?, accuracy?}`.
+- `GET /v1/rider/requests` — active booking + pending offers (customer phone
+  is empty until accepted) + `pollMs`.
+- `POST /v1/rider/bookings/<id>/accept|decline|cancel|arrive|start|complete`
+  (`start` requires `{otp}` 4 digits).
+- `GET /v1/rider/trips`, `GET /v1/rider/earnings`.
+- `GET /v1/route`, `GET /v1/config`, `GET /v1/app/latest/rider`.
+
+## Honest limits in this release
+
+- **Cash only.** Fares are collected in cash from the customer; the earnings
+  ledger records fare (+) and platform commission (−). In-app payout requests
+  are not built yet — the Profile / Earnings tabs show the rules instead.
+- **Foreground GPS only.** Location streams while the app is open
+  (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`); no background location
+  service is requested. If Android pauses the app, updates resume on return
+  (the Worker treats location older than 45 s as stale).
+- **Pilot-scale dispatch.** Matching uses the Worker KV store; a request is
+  offered to online riders of the matching vehicle type and first accept wins
+  (KV has no compare-and-swap). Polling is every ~4 s while online and GPS is
+  pushed at most every ~5 s; KV free-tier daily write limits apply.
+- **Google sign-in** uses the Worker OAuth flow in a Custom Tab (no native
+  Google SDK / Android OAuth client needed).
+
+## Develop
+
+```bash
+cd apps/rider
+flutter pub get
+flutter analyze     # 0 issues
+flutter test        # 10 tests: strings parity, models, API, state flow, layouts
+flutter run         # needs an attached Android device
+```
+
+CI: `.github/workflows/rider-android.yml` builds, signs, tests and publishes
+`MeeraFoodiRider-v1.0.0.apk` on GitHub Release `rider-v1.0.0` (tag prefix
+`rider-v` keeps it separate from customer releases).

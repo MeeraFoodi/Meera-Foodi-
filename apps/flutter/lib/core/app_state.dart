@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'app_release.dart';
+import 'booking.dart';
 import 'catalog.dart';
 import 'images.dart';
 import 'place.dart';
@@ -108,6 +109,8 @@ class AppState extends ChangeNotifier {
   static const _kSession = 'mf.session';
   static const _kCart = 'mf.cart';
   static const _kFavs = 'mf.favs';
+  static const _kBookingActivePrefix = 'mf.booking.active.';
+  static const _kBookingHistory = 'mf.bookings';
 
   bool get onboarded => _prefs.getBool(_kOnboarded) ?? false;
 
@@ -238,6 +241,64 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     await _prefs.remove(_kSession);
+    notifyListeners();
+  }
+
+
+  // --------------------------- Bookings (v2.2) ---------------------------
+
+  /// Id of the unfinished ride / parcel booking for [kind] (`ride` or
+  /// `parcel`), kept on this device so the screen can resume live tracking
+  /// after the app is reopened.
+  String? activeBookingId(String kind) {
+    final id = _prefs.getString('$_kBookingActivePrefix$kind');
+    return (id == null || id.isEmpty) ? null : id;
+  }
+
+  /// Device-local booking history (newest first, capped at 30), shared by the
+  /// Ride and Parcel history sheets.
+  List<MfBooking> get bookingHistory {
+    final raw = _prefs.getString(_kBookingHistory);
+    if (raw == null || raw.isEmpty) return const <MfBooking>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const <MfBooking>[];
+      final out = <MfBooking>[];
+      for (final item in decoded) {
+        final b = MfBooking.tryParse(item);
+        if (b != null) out.add(b);
+      }
+      out.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return out;
+    } catch (_) {
+      return const <MfBooking>[];
+    }
+  }
+
+  List<MfBooking> historyOf(String kind) => bookingHistory.where((b) => b.kind == kind).toList(growable: false);
+
+  /// Saves the latest server view of [booking] locally. Active bookings also
+  /// become the resume pointer for their kind; finished ones clear it (when
+  /// the pointer still matches).
+  Future<void> saveBooking(MfBooking booking) async {
+    final list = bookingHistory.toList();
+    list.removeWhere((b) => b.id == booking.id);
+    if (booking.id.isNotEmpty) list.insert(0, booking);
+    await _prefs.setString(
+      _kBookingHistory,
+      jsonEncode(list.take(30).map((b) => b.toJson()).toList()),
+    );
+    final key = '$_kBookingActivePrefix${booking.kind}';
+    if (booking.isActive) {
+      await _prefs.setString(key, booking.id);
+    } else if (_prefs.getString(key) == booking.id) {
+      await _prefs.remove(key);
+    }
+    notifyListeners();
+  }
+
+  Future<void> clearActiveBooking(String kind) async {
+    await _prefs.remove('$_kBookingActivePrefix$kind');
     notifyListeners();
   }
 

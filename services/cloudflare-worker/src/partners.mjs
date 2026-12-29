@@ -29,6 +29,8 @@
  *  - Cloudflare KV free tier allows ~1,000 writes/day; fine for onboarding + catalogue pilot, not high-volume orders.
  */
 
+import { adminBookings } from "./bookings.mjs";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -462,9 +464,11 @@ async function submitApplication(env, req, existing) {
   /* update indexes (and clean old ones if phone/NID changed on resubmit) */
   if (data.phone) await env.KV.put(await indexKey(env, "phone", type, data.phone), id);
   if (/^\d{10,17}$/.test(data.nidNumber)) await env.KV.put(await indexKey(env, "nid", type, data.nidNumber), id);
+  if (data.email) await env.KV.put("pidx:email:" + type + ":" + data.email.toLowerCase(), id);
   if (oldData) {
     if (oldData.phone && oldData.phone !== data.phone) await env.KV.delete(await indexKey(env, "phone", type, oldData.phone));
     if (oldData.nidNumber && /^\d{10,17}$/.test(oldData.nidNumber) && oldData.nidNumber !== data.nidNumber) await env.KV.delete(await indexKey(env, "nid", type, oldData.nidNumber));
+    if (oldData.email && oldData.email.toLowerCase() !== data.email.toLowerCase()) await env.KV.delete("pidx:email:" + type + ":" + oldData.email.toLowerCase());
   }
   const token = await signPartnerToken(env, { kind: "partner", sub: id, typ: type, iat: Math.floor(now / 1000), exp: Math.floor(now / 1000) + PARTNER_TOKEN_TTL_SEC });
   return jres({ ok: true, application: publicApplication(app), token, reviewSlaHours: 24 });
@@ -740,6 +744,9 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
   };
 
   if (method === "GET" && p === "/v1/admin/ops/overview") return adminOverview(env);
+
+  /* Live ride & parcel bookings (read-only list + stats for the admin console). */
+  if (method === "GET" && p === "/v1/admin/ops/bookings") return adminBookings(env, url);
 
   if (method === "GET" && p === "/v1/admin/ops/fees") return jres({ ok: true, fees: await getFees(env) });
   if (method === "PUT" && p === "/v1/admin/ops/fees") {
