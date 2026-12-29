@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,15 +42,68 @@ class MfSession {
 class AppState extends ChangeNotifier {
   AppState({
     required SharedPreferences prefs,
-    required this.catalog,
+    required MfCatalog catalog,
     required this.api,
     this.images = MfImages.blank,
-  }) : _prefs = prefs;
+  })  : _prefs = prefs,
+        _catalog = catalog;
 
   final SharedPreferences _prefs;
-  final MfCatalog catalog;
+  MfCatalog _catalog;
   final MeeraApi api;
   final MfImages images;
+
+  /// Current catalogue: bundled products/stores plus the latest approved
+  /// merchant storefronts fetched from the Worker.
+  MfCatalog get catalog => _catalog;
+
+  bool _catalogRefreshing = false;
+
+  /// Pulls approved merchant stores and products (`/v1/catalog/products`) and
+  /// merges them into [catalog]. Failures are silent: the bundled catalogue
+  /// (and any earlier live result) keeps working offline.
+  Future<void> refreshCatalog() async {
+    if (_catalogRefreshing) return;
+    _catalogRefreshing = true;
+    try {
+      final json = await api.publicCatalog();
+      final stores = <MfStore>[];
+      final rawStores = json['stores'];
+      if (rawStores is List) {
+        for (final item in rawStores) {
+          if (item is Map) {
+            final st = mfLiveStoreFromJson(item.cast<String, dynamic>());
+            if (st != null) stores.add(st);
+          }
+        }
+      }
+      final products = <MfProduct>[];
+      final rawProducts = json['products'];
+      if (rawProducts is List) {
+        for (final item in rawProducts) {
+          if (item is Map) {
+            final p = mfLiveProductFromJson(item.cast<String, dynamic>());
+            if (p != null) products.add(p);
+          }
+        }
+      }
+      _catalog = _catalog.mergedWith(stores: stores, products: products);
+      final currentCart = cart;
+      final valid = <String, int>{};
+      currentCart.forEach((key, qty) {
+        if (_catalog.product(mfCartBaseId(key)) != null) valid[key] = qty;
+      });
+      if (valid.length != currentCart.length) {
+        await _saveCart(valid);
+      } else {
+        notifyListeners();
+      }
+    } catch (_) {
+      // Offline: keep the previous catalogue.
+    } finally {
+      _catalogRefreshing = false;
+    }
+  }
 
   // Selected bottom-navigation tab. Kept in memory only; the shell listens to
   // changes so any pushed route can jump back to a tab.
@@ -114,8 +168,51 @@ class AppState extends ChangeNotifier {
   static const _kBookingHistory = 'mf.bookings';
   static const _kOrders = 'mf.orders';
   static const _kOrderActive = 'mf.order.active';
+  static const _kNotifyKey = 'mf.notifyKey';
+  static const _kNotifsRead = 'mf.notifs.read';
+  static const _kSupportIds = 'mf.support.ids';
 
   bool get onboarded => _prefs.getBool(_kOnboarded) ?? false;
+
+  /// Random device key attached to new orders/bookings so the Worker can file
+  /// status updates into this phone's in-app inbox. Never derived from the
+  /// phone number; generated once and kept in local preferences.
+  String get notifyKey {
+    var key = _prefs.getString(_kNotifyKey) ?? '';
+    if (key.length >= 16) return key;
+    final rnd = Random.secure();
+    final bytes = List<int>.generate(18, (_) => rnd.nextInt(256));
+    key = base64Url.encode(bytes).replaceAll('=', '');
+    _prefs.setString(_kNotifyKey, key);
+    return key;
+  }
+
+  Set<String> get readNotificationIds => (_prefs.getStringList(_kNotifsRead) ?? const <String>[]).toSet();
+
+  Future<void> markNotificationsRead(Iterable<String> ids) async {
+    final merged = <String>{...readNotificationIds, ...ids};
+    final list = merged.toList();
+    if (list.length > 200) list.removeRange(0, list.length - 200);
+    await _prefs.setStringList(_kNotifsRead, list);
+    notifyListeners();
+  }
+
+  /// Ticket ids created on this device (newest first); the ticket id itself is
+  /// the capability for reading/replaying the support thread.
+  List<String> get supportTicketIds => _prefs.getStringList(_kSupportIds) ?? const <String>[];
+
+  Future<void> rememberSupportTicket(String id) async {
+    if (id.isEmpty) return;
+    final list = supportTicketIds.toList()..remove(id)..insert(0, id);
+    await _prefs.setStringList(_kSupportIds, list.take(30).toList());
+    notifyListeners();
+  }
+
+  Future<void> forgetSupportTicket(String id) async {
+    final list = supportTicketIds.toList()..remove(id);
+    await _prefs.setStringList(_kSupportIds, list);
+    notifyListeners();
+  }
 
   String get langCode => _prefs.getString(_kLang) ?? MfStrings.bnCode;
 

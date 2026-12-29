@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.5.0)
+# Meera Foodi — Flutter customer app (v2.6.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
@@ -68,10 +68,19 @@ history in `mf.orders`, active order pointer in `mf.order.active`, bookings in
 `mf.bookings`, cart keys with variants in the cart map) along with favourites,
 area, saved `MfPlace` and session.
 
-Coming soon in-app (no Worker endpoint yet): online payment / wallet top-up,
-server-side notifications/messages, support tickets and product reviews. Push
-notifications are not built — the order tracking screen polls every 3.6 s while
-open and the Orders tab refreshes from the server when opened.
+Approved merchant stores and their products load from `GET /v1/catalog/products`
+and merge into the bundled catalogue at shell start (`AppState.refreshCatalog`),
+so they appear in search, store and product pages, can be added to the cart and
+ordered cash on delivery; checkout also sends an optional coupon code
+(`MEERA20`, `FREEDEL`, `FLAT50`, validated on the server). Messages is a real
+in-app inbox (`POST /v1/notifications/list`) keyed by a random device key that is
+attached to orders, bookings and support tickets; Help & Support sends real
+tickets (`/v1/support/tickets*`) with replies.
+
+Still shown honestly as “শীঘ্রই আসছে” (coming soon): online payment / wallet
+top-up and product reviews. Background push is not built yet — the tracking
+screen polls every 3.6 s while open and Orders/Messages refresh from the server
+when opened.
 
 ## Develop
 
@@ -79,14 +88,14 @@ open and the Orders tab refreshes from the server when opened.
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 138 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, per-screen layout (360/320 px, bn/en)
+flutter test        # 144 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-uploads `MeeraFoodi-v2.5.0.apk` and publishes the `v2.5.0` GitHub Release).
+uploads `MeeraFoodi-v2.6.0.apk` and publishes the `v2.6.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.

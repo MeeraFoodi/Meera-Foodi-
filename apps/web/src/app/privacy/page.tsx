@@ -16,8 +16,8 @@ export default function PrivacyPage() {
           hEn: "1. Data stored on your device or browser",
           hBn: "১. আপনার ডিভাইস বা ব্রাউজারে থাকা তথ্য",
           items: [
-            { en: "Account details (name, mobile number, email), salted SHA-256 password hash, recovery code, addresses, cart, orders, rides, parcels, custom requests, wallet balance, notifications and partner applications stay in the app's local storage on your phone or in this browser's local storage on the website.", bn: "অ্যাকাউন্টের তথ্য (নাম, মোবাইল নম্বর, ইমেইল), সল্টসহ SHA-256 পাসওয়ার্ড হ্যাশ, রিকভারি কোড, ঠিকানা, কার্ট, অর্ডার, রাইড, পার্সেল, কাস্টম রিকোয়েস্ট, ওয়ালেট ব্যালেন্স, নোটিফিকেশন ও পার্টনার আবেদন আপনার ফোনের অ্যাপ স্টোরেজে বা ওয়েবসাইটের ক্ষেত্রে এই ব্রাউজারের লোকাল স্টোরেজে থাকে।" },
-            { en: "This data is not uploaded to a Meera Foodi server database. Clearing browser data or deleting the app removes it from that device.", bn: "এই তথ্য মীরা ফুডির কোনো সার্ভার ডাটাবেসে আপলোড হয় না। ব্রাউজার ডেটা মুছলে বা অ্যাপ আনইনস্টল করলে ওই ডিভাইস থেকে মুছে যায়।" },
+            { en: "Account details (name, mobile number, email), salted SHA-256 password hash, recovery code, addresses, cart, custom requests and partner applications stay in the app's local storage on your phone or in this browser's local storage on the website.", bn: "অ্যাকাউন্টের তথ্য (নাম, মোবাইল নম্বর, ইমেইল), সল্টসহ SHA-256 পাসওয়ার্ড হ্যাশ, রিকভারি কোড, ঠিকানা, কার্ট, কাস্টম রিকোয়েস্ট ও পার্টনার আবেদন আপনার ফোনের অ্যাপ স্টোরেজে বা ওয়েবসাইটের ক্ষেত্রে এই ব্রাউজারের লোকাল স্টোরেজে থাকে।" },
+            { en: "Orders, rides, parcels, support tickets and in-app notifications are stored in our Cloudflare Worker KV so the shop, rider and support team can process them and you can track them on any device with the order/ticket ID. A random device key stored in your app/browser lets the Worker deliver your order notifications and support replies to your inbox. Clearing browser data or deleting the app removes the local copy and that device key.", bn: "অর্ডার, রাইড, পার্সেল, সাপোর্ট টিকেট ও ইন-অ্যাপ নোটিফিকেশন আমাদের Cloudflare Worker KV-তে থাকে যাতে দোকান, রাইডার ও সাপোর্ট টিম সেগুলো প্রসেস করতে পারে এবং অর্ডার/টিকেট আইডি দিয়ে যেকোনো ডিভাইস থেকে ট্র্যাক করা যায়। অ্যাপ/ব্রাউজারে থাকা একটি র‍্যান্ডম ডিভাইস কী দিয়ে Worker আপনার অর্ডারের নোটিফিকেশন ও সাপোর্টের উত্তর আপনার ইনবক্সে পৌঁছায়। ব্রাউজার ডেটা মুছলে বা অ্যাপ মুছলে লোকাল কপি ও ওই ডিভাইস কী মুছে যায়।" },
           ],
         },
         {
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
           hEn: "4. Payments",
           hBn: "৪. পেমেন্ট",
           items: [
-            { en: "Cash on delivery and Meera Wallet are active. bKash, Nagad and card/bank payments are disabled and marked “coming soon”; no card, mobile-wallet PIN or bank details are collected. Wallet balances and cashback are app credits and cannot be withdrawn as cash.", bn: "ক্যাশ অন ডেলিভারি ও মীরা ওয়ালেট চালু আছে। বিকাশ, নগদ ও কার্ড/ব্যাংক পেমেন্ট বন্ধ আছে ও “শীঘ্রই আসছে” লেখা; কোনো কার্ড নম্বর, মোবাইল-ওয়ালেট পিন বা ব্যাংক তথ্য নেওয়া হয় না। ওয়ালেট ব্যালেন্স ও ক্যাশব্যাক অ্যাপের ক্রেডিট, নগদে তোলা যায় না।" },
+            { en: "Cash on delivery is the only active payment method. Meera Wallet, bKash, Nagad and card/bank payments are disabled and marked “coming soon”; no card, mobile-wallet PIN or bank details are collected.", bn: "এখন শুধু ক্যাশ অন ডেলিভারি চালু। মীরা ওয়ালেট, বিকাশ, নগদ ও কার্ড/ব্যাংক পেমেন্ট বন্ধ আছে ও “শীঘ্রই আসছে” লেখা; কোনো কার্ড নম্বর, মোবাইল-ওয়ালেট পিন বা ব্যাংক তথ্য নেওয়া হয় না।" },
           ],
         },
         {

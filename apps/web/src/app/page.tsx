@@ -149,7 +149,7 @@ const steps = [
   { n: 1, en: "Choose a service", bn: "সেবা বেছে নিন", dEn: "Food, grocery, ride, shops, parcel or a custom request.", dBn: "খাবার, গ্রোসারি, রাইড, শপ, পার্সেল বা কাস্টম অর্ডার।" },
   { n: 2, en: "Order in a few taps", bn: "কয়েক ট্যাপে অর্ডার", dEn: "Add to cart, pick an address, apply a coupon and confirm.", dBn: "কার্টে যোগ করুন, ঠিকানা বাছুন, কুপন দিন — কনফার্ম!" },
   { n: 3, en: "Track every step", bn: "প্রতিটি ধাপ দেখুন", dEn: "Store confirmation, rider pickup and delivery status in real time.", dBn: "দোকানের কনফার্ম, রাইডার পিকআপ আর ডেলিভারি — সব আপডেট।" },
-  { n: 4, en: "Pay your way", bn: "সুবিধামতো পেমেন্ট", dEn: "Cash on delivery or Meera Wallet today; mobile banking is coming.", dBn: "এখন ক্যাশ অন ডেলিভারি বা মীরা ওয়ালেট; মোবাইল ব্যাংকিং শিগগিরই।" },
+  { n: 4, en: "Pay on delivery", bn: "হাতে পেয়ে পেমেন্ট", dEn: "Cash on delivery only right now; online payment is coming soon.", dBn: "এখন শুধু ক্যাশ অন ডেলিভারি; অনলাইন পেমেন্ট শীঘ্রই আসছে।" },
 ];
 
 export default function HomePage() {
@@ -365,7 +365,7 @@ export default function HomePage() {
           </div>
           <div className="card row" style={{ alignItems: "flex-start" }}>
             <span className="list-icon" aria-hidden><Wallet size={20} /></span>
-            <div><b>{t("Pay how you like", "পছন্দমতো পেমেন্ট")}</b><p className="small muted">{t("Cash on delivery or Meera Wallet, with coupons on top.", "ক্যাশ অন ডেলিভারি বা মীরা ওয়ালেট, সাথে কুপন ছাড়।")}</p></div>
+            <div><b>{t("Pay on delivery", "হাতে পেয়ে পেমেন্ট")}</b><p className="small muted">{t("Cash on delivery with coupons on top; online payment is coming soon.", "ক্যাশ অন ডেলিভারি, সাথে কুপন ছাড়; অনলাইন পেমেন্ট শীঘ্রই আসছে।")}</p></div>
           </div>
         </section>
 

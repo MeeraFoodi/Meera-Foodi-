@@ -17,8 +17,8 @@ export default function AccountDeletePage() {
   const eraseThisBrowser = () => {
     const ok = window.confirm(
       t(
-        "Delete your Meera Foodi account and all data saved in this browser? Orders, wallet balance and addresses will be removed and cannot be recovered.",
-        "এই ব্রাউজারে সেভ থাকা আপনার মীরা ফুডি অ্যাকাউন্ট ও সব ডেটা মুছে ফেলবেন? অর্ডার, ওয়ালেট ব্যালেন্স ও ঠিকানা মুছে যাবে এবং আর ফেরানো যাবে না।",
+        "Delete your Meera Foodi account and the data saved in this browser? Addresses, saved orders and this browser's notification key will be removed from this browser and cannot be recovered.",
+        "এই ব্রাউজারে সেভ থাকা আপনার মীরা ফুডি অ্যাকাউন্ট ও ডেটা মুছে ফেলবেন? ঠিকানা, সেভ করা অর্ডার ও এই ব্রাউজারের নোটিফিকেশন কী মুছে যাবে এবং আর ফেরানো যাবে না।",
       ),
     );
     if (!ok) return;
@@ -56,7 +56,7 @@ export default function AccountDeletePage() {
           hEn: "On this website",
           hBn: "এই ওয়েবসাইটে",
           items: [
-            { en: "Your website account, orders, wallet and addresses are kept only in this browser's local storage. Press the button below to delete them permanently from this browser, or clear site data from your browser settings.", bn: "ওয়েবসাইটের অ্যাকাউন্ট, অর্ডার, ওয়ালেট ও ঠিকানা শুধু এই ব্রাউজারের লোকাল স্টোরেজে থাকে। নিচের বোতাম চেপে এই ব্রাউজার থেকে স্থায়ীভাবে মুছে ফেলুন, অথবা ব্রাউজারের সেটিংস থেকে সাইট ডেটা মুছুন।" },
+            { en: "Your website account, saved addresses and local order copies are kept in this browser's local storage. Press the button below to delete them and this browser's notification key from this browser, or clear site data from your browser settings.", bn: "ওয়েবসাইটের অ্যাকাউন্ট, সেভ করা ঠিকানা ও অর্ডারের লোকাল কপি এই ব্রাউজারের লোকাল স্টোরেজে থাকে। নিচের বোতাম চেপে সেগুলো ও এই ব্রাউজারের নোটিফিকেশন কী মুছে ফেলুন, অথবা ব্রাউজারের সেটিংস থেকে সাইট ডেটা মুছুন।" },
             { en: "Deleting the website account does not delete the app account on your phone, and the other way round — each device keeps its own copy.", bn: "ওয়েবসাইটের অ্যাকাউন্ট মুছলে ফোনের অ্যাপের অ্যাকাউন্ট মুছে যায় না, আর উল্টোটাও নয় — প্রতিটি ডিভাইস আলাদা কপি রাখে।" },
           ],
         },
@@ -64,7 +64,7 @@ export default function AccountDeletePage() {
           hEn: "What happens after deletion",
           hBn: "মুছে ফেলার পর কী হয়",
           items: [
-            { en: "Deletion is immediate and cannot be undone. There is no server copy of your orders, wallet or account to restore, and any unsaved wallet balance or cashback is lost.", bn: "মুছে ফেলা সঙ্গে সঙ্গে কার্যকর হয় এবং ফেরানো যায় না। অর্ডার, ওয়ালেট বা অ্যাকাউন্টের কোনো সার্ভার কপি নেই যা ফিরিয়ে দেওয়া যাবে, আর ওয়ালেট ব্যালেন্স বা ক্যাশব্যাক হারিয়ে যাবে।" },
+            { en: "Local deletion is immediate and cannot be undone. Orders, rides, parcels and support tickets already sent to our server stay there so shops, riders and support can honour and track them; their pickup/drop labels include the address you entered. To request removal of server records or support messages, email support@meerafoodi.xyz with the order or ticket IDs.", bn: "লোকাল ডেটা মুছে ফেলা সঙ্গে সঙ্গে কার্যকর হয় এবং ফেরানো যায় না। সার্ভারে পাঠানো অর্ডার, রাইড, পার্সেল ও সাপোর্ট টিকেট সেখানে থেকে যায় যাতে দোকান, রাইডার ও সাপোর্ট সেগুলো সম্পন্ন ও ট্র্যাক করতে পারে; সেগুলোর পিকআপ/ড্রপ লেবেলে আপনার দেওয়া ঠিকানা থাকে। সার্ভারের রেকর্ড বা সাপোর্ট মেসেজ মুছতে চাইলে অর্ডার বা টিকেট আইডিসহ support@meerafoodi.xyz-এ লিখুন।" },
             { en: "Verification codes stored by our auth Worker expire automatically within 5–10 minutes, live-location tracking entries within 1 hour and route cache within 7 days. SMS/email delivery logs held by SMSGate, Resend or Google follow their own policies. Emails you sent to support stay in our support mailbox for as long as needed to handle your request; you can ask us to delete them.", bn: "আমাদের auth Worker-এ থাকা যাচাইকরণ কোড ৫–১০ মিনিটে, লাইভ-লোকেশন ট্র্যাকিং ১ ঘণ্টায় আর রুট ক্যাশ ৭ দিনে নিজে নিজেই মুছে যায়। SMSGate, Resend বা Google-এর ডেলিভারি লগ তাদের নিজস্ব নীতি অনুযায়ী থাকে। সাপোর্টে পাঠানো ইমেইল অনুরোধ নিষ্পত্তির জন্য যতদিন দরকার ততদিন আমাদের মেইলবক্সে থাকে; চাইলে মুছে ফেলার অনুরোধ করতে পারেন।" },
             { en: "To request deletion of support emails or ask a privacy question, write to support@meerafoodi.xyz with the subject “Privacy”.", bn: "সাপোর্ট ইমেইল মুছে ফেলার অনুরোধ বা গোপনীয়তা সংক্রান্ত প্রশ্নে support@meerafoodi.xyz-এ “Privacy” বিষয়সহ লিখুন।" },
           ],

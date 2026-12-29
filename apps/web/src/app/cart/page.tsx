@@ -159,7 +159,7 @@ export default function CartPage() {
                 </Link>
               )}
               <Link href={`/store/?id=${store.id}`} className="btn btn-ghost btn-block mt-2">{t("Add more items", "আরও পণ্য যোগ করুন")}</Link>
-              <p className="tiny muted center mt-2">{t("Cash on delivery or Meera Wallet accepted.", "ক্যাশ অন ডেলিভারি বা মীরা ওয়ালেট গ্রহণযোগ্য।")}</p>
+              <p className="tiny muted center mt-2">{t("Cash on delivery only. Online payment is coming soon.", "এখন শুধু ক্যাশ অন ডেলিভারি। অনলাইন পেমেন্ট শীঘ্রই আসছে।")}</p>
             </div>
           </aside>
         </div>

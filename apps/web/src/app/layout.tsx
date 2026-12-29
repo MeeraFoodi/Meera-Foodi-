@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     template: "%s · Meera Foodi",
   },
   description:
-    "Meera Foodi is Bangladesh's everyday super app — food delivery, grocery, shopping, parcel, rides and custom orders in one place. ঢাকায় দ্রুত ডেলিভারি, ক্যাশ অন ডেলিভারি ও মীরা ওয়ালেট।",
+    "Meera Foodi is Bangladesh's everyday super app — food delivery, grocery, shopping, parcel, rides and custom orders in one place. ঢাকায় দ্রুত ডেলিভারি ও ক্যাশ অন ডেলিভারি।",
   applicationName: "Meera Foodi",
   manifest: "/manifest.webmanifest",
   icons: {

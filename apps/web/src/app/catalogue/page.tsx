@@ -21,7 +21,7 @@ const CAT_EMOJI: Record<string, string> = {
 };
 
 export default function CataloguePage() {
-  const { state } = useApp();
+  const { state, addToCart, syncCatalog, notify } = useApp();
   const locale: Locale = state.locale === "bn" ? "bn" : "en";
   const t = (en: string, bn: string) => pick(locale, en, bn);
 
@@ -61,6 +61,17 @@ export default function CataloguePage() {
   useEffect(() => {
     void load();
   }, [load, reloadKey]);
+
+  useEffect(() => {
+    void syncCatalog();
+  }, [syncCatalog]);
+
+  const addProduct = async (p: PA.PartnerProduct) => {
+    if (p.stock === 0) return;
+    if (!state.products.some((x) => x.id === p.id)) await syncCatalog();
+    addToCart(p.id, 1);
+    notify(t(`${p.name} added to cart`, `${p.nameBn || p.name} কার্টে যোগ হয়েছে`));
+  };
 
   /* categories fall back to the default fee schedule if the first response failed */
   const catList = useMemo(() => (cats.length ? cats : PA.FALLBACK_FEES.merchant.categories), [cats]);
@@ -189,41 +200,54 @@ export default function CataloguePage() {
 
         {products.length ? (
           <div className="cat-grid mt-2" aria-busy={loading}>
-            {products.map((p) => (
-              <article className="card cat-card" key={p.id}>
-                <div className="cat-img">
-                  {p.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.imageUrl} alt={p.name} loading="lazy" />
-                  ) : (
-                    <span aria-hidden>{CAT_EMOJI[p.category] || "🛍️"}</span>
-                  )}
-                </div>
-                <div className="cat-body">
-                  <div className="cat-cat">
-                    {CAT_EMOJI[p.category] || "🛍️"} {catLabel(p.category)}
+            {products.map((p) => {
+              const storeId = p.storeId || p.merchantId;
+              return (
+                <article className="card cat-card" key={p.id}>
+                  <Link href={`/store/?id=${encodeURIComponent(storeId)}`} className="cat-img" aria-label={p.shopName}>
+                    {p.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.imageUrl} alt={p.name} loading="lazy" />
+                    ) : (
+                      <span aria-hidden>{p.emoji || CAT_EMOJI[p.category] || "🛍️"}</span>
+                    )}
+                  </Link>
+                  <div className="cat-body">
+                    <div className="cat-cat">
+                      {CAT_EMOJI[p.category] || "🛍️"} {catLabel(p.category)}
+                    </div>
+                    <Link href={`/store/?id=${encodeURIComponent(storeId)}`} className="cat-name-link">
+                      <h3 className="cat-name">{p.name}</h3>
+                    </Link>
+                    {p.nameBn && p.nameBn !== p.name ? <div className="small muted">{p.nameBn}</div> : null}
+                    <div className="cat-shop">
+                      <Store size={13} aria-hidden /> {p.shopName}
+                    </div>
+                    {p.description ? <p className="cat-desc">{p.description}</p> : null}
+                    <div className="cat-foot">
+                      <span className="cat-price">{PA.partnerMoney(p.price, locale)}</span>
+                      {p.unit ? <span className="hint">/ {p.unit}</span> : null}
+                      {p.stock === 0 ? <span className="badge badge-red">{t("Out of stock", "স্টক নেই")}</span> : null}
+                    </div>
+                    <div className="row-wrap" style={{ marginTop: 10, gap: 8 }}>
+                      <button type="button" className="btn btn-sm btn-primary" disabled={p.stock === 0} onClick={() => void addProduct(p)}>
+                        {t("Add to cart", "কার্টে যোগ করুন")}
+                      </button>
+                      <Link href={`/store/?id=${encodeURIComponent(storeId)}`} className="btn btn-sm">
+                        {t("View shop", "দোকান দেখুন")}
+                      </Link>
+                    </div>
                   </div>
-                  <h3 className="cat-name">{p.name}</h3>
-                  {p.nameBn && p.nameBn !== p.name ? <div className="small muted">{p.nameBn}</div> : null}
-                  <div className="cat-shop">
-                    <Store size={13} aria-hidden /> {p.shopName}
-                  </div>
-                  {p.description ? <p className="cat-desc">{p.description}</p> : null}
-                  <div className="cat-foot">
-                    <span className="cat-price">{PA.partnerMoney(p.price, locale)}</span>
-                    {p.unit ? <span className="hint">/ {p.unit}</span> : null}
-                    {p.stock === 0 ? <span className="badge badge-red">{t("Out of stock", "স্টক নেই")}</span> : null}
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         ) : null}
 
         <p className="hint mt-3" style={{ lineHeight: 1.65 }}>
           {t(
-            "Catalogue listings come live from the Meera Foodi partner API. Online ordering and payment for catalogue products are not connected in this version — contact the shop or order through the app.",
-            "ক্যাটালগের পণ্য Meera Foodi পার্টনার API থেকে সরাসরি আসে। এই সংস্করণে ক্যাটালগের পণ্যের অনলাইন অর্ডার ও পেমেন্ট যুক্ত হয়নি — দোকানের সঙ্গে যোগাযোগ করুন অথবা অ্যাপ থেকে অর্ডার করুন।",
+            "Catalogue listings and orders go live through the Meera Foodi partner API. Add approved products to your cart and pay cash on delivery — online payment is coming soon.",
+            "ক্যাটালগের পণ্য ও অর্ডার Meera Foodi পার্টনার API দিয়ে সরাসরি চলে। অনুমোদিত পণ্য কার্টে যোগ করুন এবং ক্যাশ অন ডেলিভারিতে মূল্য দিন — অনলাইন পেমেন্ট শীঘ্রই আসছে।",
           )}
         </p>
       </div>

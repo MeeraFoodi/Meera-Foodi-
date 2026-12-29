@@ -27,7 +27,21 @@ class _ShellScreenState extends State<ShellScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _autoCheckUpdate());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autoCheckUpdate();
+      _refreshCatalog();
+    });
+  }
+
+  /// Silent catalogue refresh: adds approved merchant storefronts/products
+  /// from the Worker; failures keep the bundled catalogue.
+  Future<void> _refreshCatalog() async {
+    if (!mounted) return;
+    try {
+      await AppScope.read(context).refreshCatalog();
+    } catch (_) {
+      // Offline or server issue: keep the current catalogue.
+    }
   }
 
   /// Silent launch check: if a newer APK is published, open the in-app update

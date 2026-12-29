@@ -124,11 +124,12 @@ class StoreScreen extends StatelessWidget {
                                     spacing: 8,
                                     runSpacing: 8,
                                     children: [
-                                      _GlassPill(
-                                        icon: Icons.star_rounded,
-                                        label:
-                                            '${ratingFor(isBn, store.rating)} (${countFor(isBn, store.reviews)})',
-                                      ),
+                                      if (store.reviews > 0)
+                                        _GlassPill(
+                                          icon: Icons.star_rounded,
+                                          label:
+                                              '${ratingFor(isBn, store.rating)} (${countFor(isBn, store.reviews)})',
+                                        ),
                                       _GlassPill(
                                         icon: Icons.schedule_rounded,
                                         label: '${digitsFor(isBn, store.etaMin)}–${digitsFor(isBn, store.etaMax)} ${isBn ? 'মিনিট' : 'min'}',

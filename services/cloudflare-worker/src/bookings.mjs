@@ -30,6 +30,7 @@
  */
 
 import { orderOffersFor, riderOrderView, isOrderId, orderIsActive } from "./orders.mjs";
+import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -676,6 +677,7 @@ async function createBooking(env, req) {
   const commission = Math.round((quote.fare * commissionPct) / 100);
   const now = Date.now();
   const id = newBookingId(kind);
+  const notifyKey = sanitizeNotifyKey(body.notifyKey);
   const booking = {
     id, kind, service, status: "searching", payment: "cash",
     pickup, drop,
@@ -688,9 +690,17 @@ async function createBooking(env, req) {
     createdAt: now, updatedAt: now, expiresAt: now + SEARCH_TTL_MS,
     history: [{ at: now, action: "created", by: "customer", note: kind + ":" + service }]
   };
+  if (notifyKey) booking.notifyKey = notifyKey;
   await kvPutJson(env, "book:" + id, booking);
   await kvIndexAdd(env, "open:books", id);
   await kvPutJson(env, "bkidx:" + String(now).padStart(14, "0") + "-" + id, { id, kind, service, status: booking.status, fare: quote.fare, createdAt: now }, { expirationTtl: 60 * 86400 });
+  await pushNotification(env, notifyKey, {
+    kind: kind, ref: id,
+    title: (kind === "ride" ? "Ride " : "Parcel ") + id + " requested",
+    titleBn: (kind === "ride" ? "রাইড " : "পার্সেল ") + id + " রিকোয়েস্ট পাঠানো হয়েছে",
+    body: "Fare " + quote.fare + " BDT (cash). Searching for a nearby rider.",
+    bodyBn: "ভাড়া " + quote.fare + " টাকা (ক্যাশ)। কাছাকাছি রাইডার খোঁজা হচ্ছে।"
+  });
   return jres({ ok: true, booking: customerView(booking, null), tracking: { pollMs: 3500, searchTtlSec: Math.round(SEARCH_TTL_MS / 1000) } });
 }
 
@@ -726,6 +736,13 @@ async function customerCancel(env, req, id) {
   await kvPutJson(env, "book:" + booking.id, booking);
   await kvIndexRemove(env, "open:books", booking.id);
   await clearActive(env, booking.riderId, booking.id);
+  await pushNotification(env, booking.notifyKey, {
+    kind: booking.kind, ref: booking.id,
+    title: (booking.kind === "ride" ? "Ride " : "Parcel ") + booking.id + " cancelled",
+    titleBn: (booking.kind === "ride" ? "রাইড " : "পার্সেল ") + booking.id + " বাতিল হয়েছে",
+    body: "Your request was cancelled. No cash was charged.",
+    bodyBn: "আপনার রিকোয়েস্ট বাতিল হয়েছে। কোনো টাকা কাটা হয়নি।"
+  });
   return jres({ ok: true, booking: customerView(booking, null) });
 }
 
@@ -960,6 +977,13 @@ async function riderAccept(env, id, app, origin) {
   await env.KV.put("rider:active:" + app.id, booking.id);
   await kvPutJson(env, "rtrip:" + app.id + ":" + String(booking.createdAt).padStart(14, "0") + "-" + booking.id, booking.id);
   await kvIndexAdd(env, "rtrips:" + app.id, booking.id);
+  await pushNotification(env, booking.notifyKey, {
+    kind: booking.kind, ref: booking.id,
+    title: "Rider accepted " + booking.id,
+    titleBn: "রাইডার নিয়েছেন " + booking.id,
+    body: (booking.rider.name || "Your rider") + " is coming to your pickup point. Share the PIN only after arrival.",
+    bodyBn: (booking.rider.name || "রাইডার") + " আপনার পিকআপ পয়েন্টে আসছেন। পৌঁছানোর আগে PIN শেয়ার করবেন না।"
+  });
   return jres({ ok: true, booking: riderBookingView(booking) });
 }
 
@@ -1034,6 +1058,13 @@ async function riderComplete(env, id, app) {
       });
     }
   }
+  await pushNotification(env, booking.notifyKey, {
+    kind: booking.kind, ref: booking.id,
+    title: (booking.kind === "ride" ? "Ride " : "Parcel ") + booking.id + " completed",
+    titleBn: (booking.kind === "ride" ? "রাইড " : "পার্সেল ") + booking.id + " সম্পন্ন হয়েছে",
+    body: "Completed by " + ((booking.rider && booking.rider.name) || "your rider") + ". Please rate your rider in the app.",
+    bodyBn: "সম্পন্ন করেছেন " + ((booking.rider && booking.rider.name) || "রাইডার") + "। অ্যাপে রাইডারকে রেটিং দিন।"
+  });
   const view = riderBookingView(booking);
   view.earning = earning;
   view.fare = booking.fare;

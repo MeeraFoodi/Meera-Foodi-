@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
+import { SupportTickets } from "@/components/SupportTickets";
 
 const faqs = [
   {
@@ -14,8 +15,8 @@ const faqs = [
   {
     qEn: "Which payment methods work right now?",
     qBn: "এখন কোন পেমেন্ট পদ্ধতি কাজ করে?",
-    aEn: "Cash on delivery and Meera Wallet are active. bKash, Nagad and card/bank (SSLCommerz) are shown as “coming soon” because they need live gateway credentials configured on the server.",
-    aBn: "ক্যাশ অন ডেলিভারি ও মীরা ওয়ালেট চালু আছে। বিকাশ, নগদ ও কার্ড/ব্যাংক (SSLCommerz) “শীঘ্রই” হিসেবে দেখানো হচ্ছে, কারণ এগুলোর জন্য সার্ভারে লাইভ গেটওয়ে ক্রেডেনশিয়াল দরকার।",
+    aEn: "Cash on delivery only right now — on food, grocery, shopping, rides and parcels. Online payments (Meera Wallet, bKash, Nagad, cards) are coming soon and are not switched on yet.",
+    aBn: "এখন শুধু ক্যাশ অন ডেলিভারি চালু — খাবার, গ্রোসারি, কেনাকাটা, রাইড ও পার্সেলে। অনলাইন পেমেন্ট (মীরা ওয়ালেট, বিকাশ, নগদ, কার্ড) শীঘ্রই আসছে, এখনো চালু হয়নি।",
   },
   {
     qEn: "How do I become a merchant or rider?",
@@ -32,8 +33,8 @@ const faqs = [
   {
     qEn: "How do live maps, GPS tracking, SMS and email work?",
     qBn: "লাইভ ম্যাপ, GPS ট্র্যাকিং, SMS ও ইমেইল কীভাবে কাজ করে?",
-    aEn: "Maps use MapLibre with OpenStreetMap tiles, and road routes and times come from our API (OpenRouteService when configured, OSRM as fallback). A rider shares phone GPS from the meerafoodi.xyz/rider portal using the tracking code shown under the customer's map; the customer then sees the rider move live. OTP SMS and email codes are sent from our API when the device is online. Accounts, orders, rides and parcels are still kept on each device/browser for now.",
-    aBn: "ম্যাপে MapLibre ও OpenStreetMap টাইলস ব্যবহার হয়, আর রাস্তার রুট ও সময় আসে আমাদের API থেকে (OpenRouteService কনফিগার থাকলে সেটি, নাহলে OSRM)। রাইডার meerafoodi.xyz/rider পোর্টালে ক্রেতার ম্যাপের নিচের ট্র্যাকিং কোড দিয়ে ফোনের GPS শেয়ার করলে ক্রেতা ম্যাপে রাইডারকে লাইভ চলতে দেখেন। OTP SMS ও ইমেইল কোড ইন্টারনেট থাকলে আমাদের API থেকে পাঠানো হয়। অ্যাকাউন্ট, অর্ডার, রাইড ও পার্সেল এখনো প্রতিটি ডিভাইস/ব্রাউজারে আলাদাভাবে সংরক্ষিত থাকে।",
+    aEn: "Maps use MapLibre with OpenStreetMap tiles, and road routes and times come from our API. Orders, rides and parcels are placed on our server and track the real rider status, OTP and live rider GPS in the browser. Riders share phone GPS from the Meera Foodi Rider app. OTP SMS and email codes are sent from our API. Your session and device inbox live in this browser; in-app notifications and support replies arrive in the Notifications page and support thread.",
+    aBn: "ম্যাপে MapLibre ও OpenStreetMap টাইলস ব্যবহার হয়, আর রাস্তার রুট ও সময় আসে আমাদের API থেকে। অর্ডার, রাইড ও পার্সেল আমাদের সার্ভারে যায় এবং ব্রাউজারেই আসল রাইডার স্ট্যাটাস, OTP ও লাইভ GPS দেখা যায়। রাইডাররা Meera Foodi Rider অ্যাপ থেকে ফোনের GPS শেয়ার করেন। OTP SMS ও ইমেইল কোড আমাদের API পাঠায়। আপনার সেশন ও ডিভাইস ইনবক্স এই ব্রাউজারে থাকে; ইন-অ্যাপ নোটিফিকেশন ও সাপোর্টের উত্তর নোটিফিকেশন পেজে ও সাপোর্ট থ্রেডে দেখা যায়।",
   },
 ];
 
@@ -66,16 +67,18 @@ export default function HelpPage() {
             ))}
           </div>
 
+          <SupportTickets />
+
           <section className="card">
             <h3 style={{ marginBottom: 12 }}>{t("Still need help?", "তবুও সাহায্য দরকার?")}</h3>
             <p className="small muted" style={{ marginBottom: 14 }}>
-              {t("Email or call our support team — we usually reply within one working day.", "সাপোর্ট টিমকে ইমেইল বা কল করুন — সাধারণত এক কর্মদিবসের মধ্যে উত্তর দিই।")}
+              {t("Send a support ticket above for the fastest reply, or email/call our team.", "দ্রুত উত্তরের জন্য উপরে সাপোর্ট টিকেট পাঠান, অথবা টিমকে ইমেইল বা কল করুন।")}
             </p>
             <div className="row-wrap">
-              <a href="mailto:support@meerafoodi.xyz" className="btn btn-primary">✉️ support@meerafoodi.xyz</a>
+              <a href="mailto:support@meerafoodi.xyz" className="btn">✉️ support@meerafoodi.xyz</a>
               <a href="tel:+8801700000000" className="btn">📞 +880 1700-000000</a>
             </div>
-                      </section>
+          </section>
 
           <section className="card">
             <h3 style={{ marginBottom: 10 }}>{t("Partner portals", "পার্টনার পোর্টাল")}</h3>

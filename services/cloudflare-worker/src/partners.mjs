@@ -31,6 +31,8 @@
 
 import { adminBookings, ledgerEntries, kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe, ensurePartnerIndexes } from "./bookings.mjs";
 import { adminOrders } from "./orders.mjs";
+import { merchantCategoryInfo, merchantStoreFromApp } from "./merchant_catalog.mjs";
+import { listSupportTickets, replySupportTicket } from "./engagement.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -562,10 +564,12 @@ function normalizeStoredImage(image) {
 }
 function productView(prod, origin) {
   const mid = productMediaId(prod.image);
+  const cat = merchantCategoryInfo(prod.category);
   return {
-    id: prod.id, merchantId: prod.merchantId, shopName: prod.shopName, name: prod.name, nameBn: prod.nameBn || "",
+    id: prod.id, merchantId: prod.merchantId, storeId: prod.merchantId, shopName: prod.shopName, name: prod.name, nameBn: prod.nameBn || "",
     category: prod.category, price: prod.price, unit: prod.unit || "", stock: prod.stock, description: prod.description || "",
     image: prod.image, imageUrl: mid ? origin + "/v1/media/" + mid : prod.image,
+    deliveryFee: cat.fee, service: cat.service, emoji: cat.emoji,
     status: prod.status, rejectReason: prod.rejectReason || "", createdAt: prod.createdAt, updatedAt: prod.updatedAt
   };
 }
@@ -621,16 +625,49 @@ async function saveProduct(env, req, app, existing) {
   const origin = new URL(req.url).origin;
   return jres({ ok: true, product: productView(rec, origin) });
 }
+function publicStoreView(st, productCount) {
+  return {
+    id: st.id, service: st.service, category: st.category, emoji: st.emoji,
+    name: st.en, nameBn: st.bn, shopName: st.en,
+    area: st.areaEn, areaBn: st.areaBn, lat: st.lat, lng: st.lng,
+    deliveryFee: st.fee, address: st.address, productCount
+  };
+}
+/** Approved merchant storefronts, derived from the same application records
+ * that /v1/orders validates so the catalogue and checkout never disagree. */
+async function publicStores(env, products) {
+  let ids = await kvIndexRead(env, "papps:all");
+  if (ids === null || !(await env.KV.get("papps:allfull"))) {
+    const keys = await kvListSafe(env, "papp:", 500);
+    if (keys !== null) ids = Array.from(new Set([...(ids || []), ...keys.map((k) => k.slice(5))]));
+  }
+  const counts = new Map();
+  for (const p of products) counts.set(p.merchantId, (counts.get(p.merchantId) || 0) + 1);
+  const out = [];
+  for (const id of ids || []) {
+    if (!/^M-[A-F0-9]{6}$/.test(id)) continue;
+    const app = await kvGetJson(env, "papp:" + id);
+    const st = merchantStoreFromApp(app);
+    if (!st) continue;
+    out.push(publicStoreView(st, counts.get(id) || 0));
+  }
+  out.sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name));
+  return out;
+}
 async function publicCatalog(env, url, req) {
   const q = cleanStr(url.searchParams.get("q"), 60).toLowerCase();
   const category = cleanStr(url.searchParams.get("category"), 24).toLowerCase();
   const limit = Math.min(120, Math.max(1, parseInt(url.searchParams.get("limit") || "60", 10) || 60));
   const ids = await productIds(env);
   const origin = new URL(req.url).origin;
-  const out = [];
+  const approved = [];
   for (const id of ids) {
     const p = await kvGetJson(env, "prod:" + id);
-    if (!p || p.status !== "approved") continue;
+    if (p && p.status === "approved") approved.push(p);
+  }
+  const stores = await publicStores(env, approved);
+  const out = [];
+  for (const p of approved) {
     if (category && p.category !== category) continue;
     if (q) {
       const hay = ((p.name || "") + " " + (p.nameBn || "") + " " + (p.shopName || "") + " " + (p.category || "")).toLowerCase();
@@ -640,7 +677,7 @@ async function publicCatalog(env, url, req) {
   }
   out.sort((a, b) => b.updatedAt - a.updatedAt);
   const fees = await getFees(env);
-  return jres({ ok: true, products: out.slice(0, limit), total: out.length, categories: fees.merchant.categories });
+  return jres({ ok: true, products: out.slice(0, limit), stores, total: out.length, categories: fees.merchant.categories });
 }
 
 /* ------------------------------- public API ------------------------------ */
@@ -651,6 +688,14 @@ export async function handlePartnerRoute(req, env, p, method, url) {
   if (method === "POST" && p === "/v1/partner/media") return saveMedia(env, req);
   if (method === "GET" && p.startsWith("/v1/media/")) return serveMedia(env, p);
   if (method === "GET" && p === "/v1/catalog/products") return publicCatalog(env, url, req);
+  if (method === "GET" && p === "/v1/catalog/stores") {
+    const docs = [];
+    for (const id of await productIds(env)) {
+      const prod = await kvGetJson(env, "prod:" + id);
+      if (prod && prod.status === "approved") docs.push(prod);
+    }
+    return jres({ ok: true, stores: await publicStores(env, docs) });
+  }
 
   if (method === "POST" && p === "/v1/partner/apply") {
     const existing = await partnerAuth(env, req);
@@ -788,6 +833,16 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
   /* Live ride & parcel bookings (read-only list + stats for the admin console). */
   if (method === "GET" && p === "/v1/admin/ops/bookings") return adminBookings(env, url);
   if (method === "GET" && p === "/v1/admin/ops/orders") return adminOrders(env, url);
+
+  /* Customer support tickets: list + reply (reply also reaches the in-app inbox). */
+  if (method === "GET" && p === "/v1/admin/ops/support") return listSupportTickets(env, url);
+  const sup = /^\/v1\/admin\/ops\/support\/(ST-[A-F0-9]{10})\/reply$/.exec(p);
+  if (sup && method === "POST") {
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const res = await replySupportTicket(env, req, sup[1], by);
+    if (res.ok) await log("support.replied", { id: sup[1] });
+    return res;
+  }
 
   if (method === "GET" && p === "/v1/admin/ops/fees") return jres({ ok: true, fees: await getFees(env) });
   if (method === "PUT" && p === "/v1/admin/ops/fees") {

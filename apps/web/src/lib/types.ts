@@ -25,6 +25,7 @@ export interface Product {
   stock: number;
   active: boolean;
   popular?: boolean;
+  imageUrl?: string;
 }
 
 export interface Store {
@@ -88,6 +89,13 @@ export interface Order {
   createdAt: string;
   riderId?: string;
   riderName?: string;
+  riderPhone?: string;
+  riderRating?: number;
+  deliveryOtp?: string;
+  etaMin?: number;
+  storeArea?: string;
+  pickupCoords?: { lat: number; lng: number };
+  dropCoords?: { lat: number; lng: number };
   /** Per-booking code used for live rider GPS tracking (Worker /v1/track). */
   trackCode?: string;
 }
@@ -116,6 +124,11 @@ export interface Ride {
   riderName?: string;
   otp: string;
   rating?: number;
+  riderPhone?: string;
+  riderRating?: number;
+  riderVehicle?: string;
+  pickupCoords?: { lat: number; lng: number };
+  dropCoords?: { lat: number; lng: number };
   trackCode?: string;
 }
 
@@ -133,6 +146,12 @@ export interface Parcel {
   createdAt: string;
   riderId?: string;
   riderName?: string;
+  riderPhone?: string;
+  riderRating?: number;
+  rating?: number;
+  otp?: string;
+  pickupCoords?: { lat: number; lng: number };
+  dropCoords?: { lat: number; lng: number };
   trackCode?: string;
 }
 

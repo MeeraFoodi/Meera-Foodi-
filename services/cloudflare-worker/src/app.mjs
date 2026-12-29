@@ -18,6 +18,7 @@ import { handleAdminRoute, adminOrigin } from "./admin.mjs";
 import { handlePartnerRoute } from "./partners.mjs";
 import { handleBookingRoute } from "./bookings.mjs";
 import { handleOrderRoute } from "./orders.mjs";
+import { handleEngagementRoute } from "./engagement.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -903,6 +904,15 @@ async function route(req, env, fetchImpl, url, p, method) {
       return json({ ok: false, error: "server_error" }, 500);
     }
   }
+  /* In-app notifications inbox + customer support tickets. */
+  if (p.startsWith("/v1/notifications/") || p.startsWith("/v1/support/")) {
+    try {
+      const res = await handleEngagementRoute(req, env, p, method, url);
+      if (res) return res;
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
   /* Food / grocery / shop orders + rider delivery endpoints. */
   if (p === "/v1/orders" || p.startsWith("/v1/orders/") || p.startsWith("/v1/rider/orders/")) {
     try {
@@ -922,7 +932,7 @@ async function route(req, env, fetchImpl, url, p, method) {
     }
   }
   /* Partner platform: rider/merchant applications, uploaded media, catalogue, earnings (KV-backed). */
-  if (p.startsWith("/v1/partner/") || p.startsWith("/v1/media/") || p === "/v1/catalog/products") {
+  if (p.startsWith("/v1/partner/") || p.startsWith("/v1/media/") || p === "/v1/catalog/products" || p === "/v1/catalog/stores") {
     try {
       const res = await handlePartnerRoute(req, env, p, method, url);
       if (res) return res;
@@ -948,7 +958,9 @@ async function route(req, env, fetchImpl, url, p, method) {
       routing: { enabled: true, provider: env.ORS_API_KEY ? "openrouteservice" : "osrm", fallback: "osrm" },
       tracking: { enabled: true, minIntervalMs: 4000 },
       map: { tiles: "openstreetmap", engine: "maplibre" },
-      partners: { enabled: true, reviewSlaHours: 24, maxPhotoKb: 450 }
+      partners: { enabled: true, reviewSlaHours: 24, maxPhotoKb: 450 },
+      notifications: { inApp: true, push: false, pushNote: "FCM push needs Firebase credentials; in-app inbox is live." },
+      support: { enabled: true }
     });
   }
 

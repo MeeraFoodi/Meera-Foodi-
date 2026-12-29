@@ -1,21 +1,105 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, RotateCcw } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { formatDate, formatTaka, ORDER_STATUS_LABELS } from "@/lib/format";
 import { EmptyState, OrderStatusBadge, PaymentBadge, RideStatusBadge } from "@/components/ui";
+import {
+  BOOKING_ID_RE,
+  ORDER_ID_RE,
+  cancelLiveOrder,
+  getLiveBooking,
+  getLiveOrder,
+  liveBookingToParcel,
+  liveBookingToRide,
+  liveErrorText,
+} from "@/lib/live";
 
 type TabKey = "orders" | "rides" | "parcels";
 
 export default function OrdersPage() {
-  const { state, cancelOrder, addToCart, notify } = useApp();
+  const { state, cancelOrder, addToCart, notify, saveLiveOrder, saveLiveRide, saveLiveParcel } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [tab, setTab] = useState<TabKey>("orders");
   const [filter, setFilter] = useState<"all" | "active" | "done">("all");
+  const [cancelling, setCancelling] = useState("");
+  const parcelsRef = useRef(state.parcels);
+  parcelsRef.current = state.parcels;
+
+  // Refresh active server-backed records so the list reflects the real Worker status.
+  const activeOrderIds = state.orders.filter((o) => ORDER_ID_RE.test(o.id) && !["delivered", "cancelled"].includes(o.status)).map((o) => o.id).join(",");
+  const activeRideIds = state.rides.filter((r) => BOOKING_ID_RE.test(r.id) && !["paid", "rated", "cancelled"].includes(r.status)).map((r) => r.id).join(",");
+  const activeParcelIds = state.parcels.filter((p) => BOOKING_ID_RE.test(p.id) && !["delivered", "cancelled"].includes(p.status)).map((p) => p.id).join(",");
+
+  useEffect(() => {
+    if (!activeOrderIds) return;
+    let alive = true;
+    const tick = async () => {
+      for (const id of activeOrderIds.split(",")) {
+        const res = await getLiveOrder(id);
+        if (alive && res.ok && res.data) saveLiveOrder(res.data);
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 10000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [activeOrderIds, saveLiveOrder]);
+
+  useEffect(() => {
+    if (!activeRideIds) return;
+    let alive = true;
+    const tick = async () => {
+      for (const id of activeRideIds.split(",")) {
+        const res = await getLiveBooking(id);
+        if (alive && res.ok && res.data) saveLiveRide(liveBookingToRide(res.data));
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 10000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [activeRideIds, saveLiveRide]);
+
+  useEffect(() => {
+    if (!activeParcelIds) return;
+    let alive = true;
+    const tick = async () => {
+      for (const id of activeParcelIds.split(",")) {
+        const res = await getLiveBooking(id);
+        const prev = parcelsRef.current.find((p) => p.id === id);
+        if (alive && res.ok && res.data) {
+          saveLiveParcel(liveBookingToParcel(res.data, prev ? { weightKg: prev.weightKg, parcelType: prev.parcelType, note: prev.note } : undefined));
+        }
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 10000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [activeParcelIds, saveLiveParcel]);
+
+  const cancelAnyOrder = async (orderId: string) => {
+    if (cancelling) return;
+    if (!ORDER_ID_RE.test(orderId)) {
+      const res = cancelOrder(orderId);
+      notify(res.message, res.ok ? "info" : "error");
+      return;
+    }
+    setCancelling(orderId);
+    try {
+      const res = await cancelLiveOrder(orderId);
+      if (res.ok && res.data) {
+        saveLiveOrder(res.data);
+        notify(t("Order cancelled. No cash was charged.", "অর্ডার বাতিল হয়েছে। কোনো টাকা নেওয়া হয়নি।"), "info");
+      } else {
+        notify(liveErrorText(res.error, locale), "error");
+      }
+    } finally {
+      setCancelling("");
+    }
+  };
 
   const orders = state.orders.filter((o) => {
     if (filter === "active") return !["delivered", "cancelled"].includes(o.status);
@@ -128,8 +212,8 @@ export default function OrdersPage() {
                           </button>
                         ) : null}
                         {canCancel ? (
-                          <button type="button" className="btn btn-sm btn-danger" onClick={() => { const res = cancelOrder(order.id); notify(res.message, res.ok ? "info" : "error"); }}>
-                            {t("Cancel order", "অর্ডার বাতিল")}
+                          <button type="button" className="btn btn-sm btn-danger" disabled={cancelling === order.id} onClick={() => { void cancelAnyOrder(order.id); }}>
+                            {cancelling === order.id ? t("Cancelling…", "বাতিল হচ্ছে…") : t("Cancel order", "অর্ডার বাতিল")}
                           </button>
                         ) : null}
                       </div>
@@ -194,6 +278,11 @@ export default function OrdersPage() {
                   </div>
                   <div className="small">📍 {parcel.pickup} → 🏁 {parcel.dropoff}</div>
                   {parcel.riderName ? <div className="small muted">{t("Rider", "রাইডার")}: {parcel.riderName}</div> : null}
+                  <div style={{ marginTop: 6 }}>
+                    <Link href={`/parcel/?id=${parcel.id}`} className="btn btn-primary btn-sm">
+                      {["delivered", "cancelled"].includes(parcel.status) ? t("View details", "বিস্তারিত দেখুন") : t("Track parcel", "পার্সেল ট্র্যাক করুন")} <ArrowRight size={15} />
+                    </Link>
+                  </div>
                 </article>
               ))}
             </div>

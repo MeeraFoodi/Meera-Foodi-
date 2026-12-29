@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { Bell, CheckCheck } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -8,10 +9,19 @@ import { formatDate } from "@/lib/format";
 import { EmptyState } from "@/components/ui";
 
 export default function NotificationsPage() {
-  const { state, markAllRead, notify } = useApp();
+  const { state, markAllRead, notify, syncNotifications } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const unread = state.notifications.filter((n) => !n.read).length;
+
+  // Pull real order / ride / support notifications filed by the Worker for this device.
+  useEffect(() => {
+    let alive = true;
+    const tick = () => { if (alive) void syncNotifications(); };
+    tick();
+    const timer = window.setInterval(tick, 20000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [syncNotifications]);
 
   return (
     <div className="page">

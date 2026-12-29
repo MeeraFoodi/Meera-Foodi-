@@ -357,10 +357,11 @@ void main() {
     }
     expect(find.text('অর্ডার নিশ্চিত করুন'), findsOneWidget);
     final fields = find.byType(TextField);
-    expect(fields, findsNWidgets(3));
+    expect(fields, findsNWidgets(4));
     await tester.enterText(fields.at(0), 'Rahim Uddin');
     await tester.enterText(fields.at(1), '01812345678');
     await tester.enterText(fields.at(2), 'No onion');
+    await tester.enterText(fields.at(3), 'MEERA20');
     await tester.pump();
 
     await tester.ensureVisible(find.text('অর্ডার করুন'));
@@ -378,6 +379,8 @@ void main() {
     expect((orderBody!['customer'] as Map)['phone'], '+8801812345678');
     expect((orderBody!['delivery'] as Map)['label'], 'ধানমন্ডি');
     expect(orderBody!['note'], 'No onion');
+    expect(orderBody!['couponCode'], 'MEERA20');
+    expect((orderBody!['notifyKey'] as String).length, greaterThanOrEqualTo(16));
     expect(state.cartLines, isEmpty);
     expect(state.orderHistory.single.id, 'OD-A1B2C3D4E5');
     expect(find.byType(OrderTrackScreen), findsOneWidget);

@@ -104,7 +104,7 @@ if (!tokenSecret) {
 }
 
 /* 3. Upload worker module + bindings */
-// Multi-module Worker upload: worker.mjs (entry) imports app.mjs, which imports admin.mjs, partners.mjs and bookings.mjs.
+// Multi-module Worker upload: worker.mjs imports app.mjs, which imports admin, partners, bookings, orders and engagement; bookings/orders/partners also import merchant_catalog + engagement.
 const workerSrc = fs.readFileSync(path.join(WORKER_DIR, "src/worker.mjs"), "utf8");
 const appSrc = fs.readFileSync(path.join(WORKER_DIR, "src/app.mjs"), "utf8");
 const adminSrc = fs.readFileSync(path.join(WORKER_DIR, "src/admin.mjs"), "utf8");
@@ -112,6 +112,8 @@ const partnersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/partners.mjs"), "
 const bookingsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/bookings.mjs"), "utf8");
 const ordersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/orders.mjs"), "utf8");
 const orderCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/order_catalog.mjs"), "utf8");
+const merchantCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/merchant_catalog.mjs"), "utf8");
+const engagementSrc = fs.readFileSync(path.join(WORKER_DIR, "src/engagement.mjs"), "utf8");
 
 const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN", "GITHUB_TOKEN"];
 const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME", "APP_RIDER_SCHEME",
@@ -141,6 +143,8 @@ form.append("partners.mjs", new Blob([partnersSrc], { type: "application/javascr
 form.append("bookings.mjs", new Blob([bookingsSrc], { type: "application/javascript+module" }), "bookings.mjs");
 form.append("orders.mjs", new Blob([ordersSrc], { type: "application/javascript+module" }), "orders.mjs");
 form.append("order_catalog.mjs", new Blob([orderCatalogSrc], { type: "application/javascript+module" }), "order_catalog.mjs");
+form.append("merchant_catalog.mjs", new Blob([merchantCatalogSrc], { type: "application/javascript+module" }), "merchant_catalog.mjs");
+form.append("engagement.mjs", new Blob([engagementSrc], { type: "application/javascript+module" }), "engagement.mjs");
 
 let up = await api("PUT", `/accounts/${ACCOUNT}/workers/scripts/${WORKER_NAME}`, form, true);
 if (!up.ok) {

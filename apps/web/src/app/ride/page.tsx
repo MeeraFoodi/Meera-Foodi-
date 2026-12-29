@@ -11,20 +11,20 @@ import { formatDate, formatTaka, RIDE_FLOW, VEHICLE_INFO } from "@/lib/format";
 import { EmptyState, PaymentBadge, RideStatusBadge } from "@/components/ui";
 import { LiveMap, TrackCodeRow } from "@/components/LiveMap";
 import { coordsForPlace, trackCodeOf } from "@/lib/livemap";
-import type { PaymentMethod, Ride, VehicleType } from "@/lib/types";
-
-/** Automatic trip progression timings (ms) used while a ride is active on screen. */
-const AUTO_NEXT: Partial<Record<Ride["status"], { next: Ride["status"]; delay: number }>> = {
-  searching: { next: "accepted", delay: 4500 },
-  accepted: { next: "arriving", delay: 5000 },
-  arriving: { next: "arrived", delay: 5000 },
-  arrived: { next: "started", delay: 5000 },
-  started: { next: "completed", delay: 9000 },
-  completed: { next: "paid", delay: 2500 },
-};
+import {
+  BOOKING_ID_RE,
+  cancelLiveBooking,
+  createLiveBooking,
+  deviceNotifyKey,
+  getLiveBooking,
+  liveBookingToRide,
+  liveErrorText,
+  rateLiveBooking,
+} from "@/lib/live";
+import type { PaymentMethod, Ride, RideStatus, VehicleType } from "@/lib/types";
 
 function RidePageInner() {
-  const { state, requestRide, advanceRide, rateRide, notify } = useApp();
+  const { state, saveLiveRide, notify } = useApp();
   const router = useRouter();
   const rideId = useQueryParam("id");
   const locale = state.locale;
@@ -35,6 +35,9 @@ function RidePageInner() {
   const [vehicle, setVehicle] = useState<VehicleType>("bike");
   const [method, setMethod] = useState<PaymentMethod>("cod");
   const [error, setError] = useState("");
+  const [booking, setBooking] = useState(false);
+  const [resolving, setResolving] = useState(false);
+  const [fetchError, setFetchError] = useState("");
 
   const pickup = dhakaPlaces.find((p) => p.id === pickupId) ?? dhakaPlaces[0];
   const dropoff = dhakaPlaces.find((p) => p.id === dropoffId) ?? dhakaPlaces[1];
@@ -42,17 +45,38 @@ function RidePageInner() {
   const eta = estimateEtaMin(km);
   const fare = (v: VehicleType) => estimateRideFare(v, km);
 
+  // A live ride opened on a new browser/device is fetched from the Worker by its ID.
+  const hasLocal = Boolean(state.rides.some((r) => r.id === rideId));
+  useEffect(() => {
+    if (!rideId || hasLocal || !BOOKING_ID_RE.test(rideId)) return;
+    let alive = true;
+    setResolving(true);
+    setFetchError("");
+    getLiveBooking(rideId)
+      .then((res) => {
+        if (!alive) return;
+        if (res.ok && res.data) saveLiveRide(liveBookingToRide(res.data));
+        else setFetchError(liveErrorText(res.error, locale));
+      })
+      .finally(() => { if (alive) setResolving(false); });
+    return () => { alive = false; };
+  }, [rideId, hasLocal, saveLiveRide, locale]);
+
   // ------- Active ride view -------
   const ride = state.rides.find((r) => r.id === rideId);
   if (rideId) {
     if (!ride) {
       return (
         <div className="page"><div className="container container-narrow"><div className="card">
-          <EmptyState emoji="🏍️" title={t("Ride not found", "রাইড পাওয়া যায়নি")} text={t("Book a new ride to get started.", "নতুন রাইড বুক করুন।")} action={<Link href="/ride/" className="btn btn-blue">{t("Book a ride", "রাইড বুক করুন")}</Link>} />
+          {resolving ? (
+            <p className="muted center">{t("Loading ride…", "রাইড লোড হচ্ছে…")}</p>
+          ) : (
+            <EmptyState emoji="🏍️" title={t("Ride not found", "রাইড পাওয়া যায়নি")} text={fetchError || t("Book a new ride to get started.", "নতুন রাইড বুক করুন।")} action={<Link href="/ride/" className="btn btn-blue">{t("Book a ride", "রাইড বুক করুন")}</Link>} />
+          )}
         </div></div></div>
       );
     }
-    return <ActiveRide ride={ride} onRate={(n) => { rateRide(ride.id, n); notify(t("Thanks for rating your rider!", "রাইডারকে রেটিং দেওয়ার জন্য ধন্যবাদ!")); }} onNew={() => router.push("/ride/")} />;
+    return <ActiveRide ride={ride} onNew={() => router.push("/ride/")} />;
   }
 
   const enabled = state.settings.enabledServices.ride !== false;
@@ -64,8 +88,9 @@ function RidePageInner() {
     );
   }
 
-  const book = (e: React.FormEvent) => {
+  const book = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (booking) return;
     setError("");
     if (pickup.id === dropoff.id) {
       setError(t("Pickup and drop-off must be different places.", "পিকআপ ও গন্তব্য আলাদা হতে হবে।"));
@@ -75,20 +100,38 @@ function RidePageInner() {
       setError(t("Booking is paused for maintenance.", "রক্ষণাবেক্ষণের কারণে বুকিং বন্ধ আছে।"));
       return;
     }
-    const res = requestRide({
-      pickup: { label: placeLabel(pickup, locale), bn: pickup.bn },
-      dropoff: { label: placeLabel(dropoff, locale), bn: dropoff.bn },
-      vehicle,
-      distanceKm: km,
-      durationMin: eta,
-      paymentMethod: method,
-    });
-    if (!res.ok) {
-      setError(res.message);
+    if (method !== "cod") {
+      setError(t("Only cash payment is available right now.", "এখন শুধু ক্যাশ পেমেন্ট চালু আছে।"));
       return;
     }
-    notify(t("Searching for a nearby rider…", "কাছাকাছি রাইডার খোঁজা হচ্ছে…"), "info");
-    router.push(`/ride/?id=${res.id}`);
+    const digits = (state.profile.phone || "").replace(/\D/g, "");
+    if (!/^(?:880)?1[3-9]\d{8}$/.test(digits)) {
+      setError(t("Add your mobile number first — log in from the account page.", "আগে আপনার মোবাইল নম্বর যোগ করুন — অ্যাকাউন্ট পেজ থেকে লগইন করুন।"));
+      return;
+    }
+    setBooking(true);
+    try {
+      const res = await createLiveBooking({
+        kind: "ride",
+        service: vehicle,
+        pickup: { name: placeLabel(pickup, locale), label: `${placeLabel(pickup, locale)}, Dhaka`, lat: pickup.lat, lng: pickup.lng },
+        drop: { name: placeLabel(dropoff, locale), label: `${placeLabel(dropoff, locale)}, Dhaka`, lat: dropoff.lat, lng: dropoff.lng },
+        distanceM: Math.round(km * 1000),
+        durationS: Math.round(eta * 60),
+        customer: { name: (state.profile.name.trim() || "Meera Customer").slice(0, 60), phone: state.profile.phone },
+        notifyKey: deviceNotifyKey(),
+      });
+      if (!res.ok || !res.data) {
+        setError(liveErrorText(res.error, locale));
+        return;
+      }
+      const local = liveBookingToRide(res.data);
+      saveLiveRide(local);
+      notify(t("Searching for a nearby rider…", "কাছাকাছি রাইডার খোঁজা হচ্ছে…"), "info");
+      router.push(`/ride/?id=${local.id}`);
+    } finally {
+      setBooking(false);
+    }
   };
 
   return (
@@ -169,16 +212,17 @@ function RidePageInner() {
 
               <div className="label mt-2" style={{ marginBottom: 8 }}>{t("Payment", "পেমেন্ট")}</div>
               <div className="row-wrap" style={{ marginBottom: 12 }}>
-                {(["cod", "wallet"] as PaymentMethod[]).map((m) => (
-                  <button key={m} type="button" className={`chip ${method === m ? "active" : ""}`} onClick={() => setMethod(m)} aria-pressed={method === m}>
-                    {m === "cod" ? `💵 ${t("Cash", "ক্যাশ")}` : `👛 ${t("Wallet", "ওয়ালেট")} · ${formatTaka(state.walletBalance)}`}
-                  </button>
-                ))}
+                <button type="button" className="chip active" onClick={() => setMethod("cod")} aria-pressed>
+                  💵 {t("Cash", "ক্যাশ")}
+                </button>
+                <button type="button" className="chip" disabled aria-pressed={false}>
+                  👛 {t("Online payment — soon", "অনলাইন পেমেন্ট — শীঘ্রই")}
+                </button>
               </div>
-              {method === "bkash" ? null : null}
+              <p className="hint" style={{ marginBottom: 8 }}>{t("Fare is calculated and confirmed by the server. Pay cash to your rider.", "ভাড়া সার্ভার হিসাব করে নিশ্চিত করে। রাইডারকে ক্যাশে টাকা দিন।")}</p>
               {error ? <p className="error-text" role="alert">{error}</p> : null}
-              <button type="submit" className="btn btn-blue btn-block btn-lg mt-2">
-                {t("Book", "বুক করুন")} {pick(locale, VEHICLE_INFO[vehicle].en, VEHICLE_INFO[vehicle].bn)} · {formatTaka(fare(vehicle))} <ArrowRight size={18} />
+              <button type="submit" className="btn btn-blue btn-block btn-lg mt-2" disabled={booking}>
+                {booking ? t("Searching…", "খোঁজা হচ্ছে…") : <>{t("Book", "বুক করুন")} {pick(locale, VEHICLE_INFO[vehicle].en, VEHICLE_INFO[vehicle].bn)} · {formatTaka(fare(vehicle))} <ArrowRight size={18} /></>}
               </button>
               <p className="tiny muted row mt-2" style={{ gap: 5, justifyContent: "center" }}><ShieldCheck size={13} /> {t("OTP verified at trip start", "ট্রিপ শুরুর আগে OTP যাচাই")}</p>
             </div>
@@ -191,34 +235,74 @@ function RidePageInner() {
 
 function ActiveRide({
   ride,
-  onRate,
   onNew,
 }: {
   ride: Ride;
-  onRate: (n: number) => void;
   onNew: () => void;
 }) {
-  const { state, advanceRide, notify } = useApp();
+  const { state, saveLiveRide, advanceRide, rateRide, notify } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
-  const steps = RIDE_FLOW;
+  const steps: RideStatus[] = RIDE_FLOW.filter((st) => st !== "arriving");
+  const liveId = BOOKING_ID_RE.test(ride.id);
+  const terminal = ["paid", "rated", "cancelled"].includes(ride.status);
+  const [cancelBusy, setCancelBusy] = useState(false);
 
-  // Move the trip forward automatically while the tracking screen is open.
+  // Live updates come from the Worker (customer poll 3.5 s); nothing advances on its own.
   useEffect(() => {
-    const step = AUTO_NEXT[ride.status];
-    if (!step) return;
-    const timer = setTimeout(() => {
-      advanceRide(ride.id, step.next);
-    }, step.delay);
-    return () => clearTimeout(timer);
-  }, [ride.id, ride.status, advanceRide]);
+    if (!liveId || terminal) return;
+    let alive = true;
+    const tick = async () => {
+      const res = await getLiveBooking(ride.id);
+      if (alive && res.ok && res.data) saveLiveRide(liveBookingToRide(res.data));
+    };
+    tick();
+    const timer = setInterval(tick, 3500);
+    return () => { alive = false; clearInterval(timer); };
+  }, [liveId, terminal, ride.id, saveLiveRide]);
+
+  const rate = async (n: number) => {
+    if (liveId) {
+      const res = await rateLiveBooking(ride.id, n);
+      if (res.ok && res.data) {
+        saveLiveRide(liveBookingToRide(res.data));
+        notify(t("Thanks for rating your rider!", "রাইডারকে রেটিং দেওয়ার জন্য ধন্যবাদ!"));
+      } else {
+        notify(liveErrorText(res.error, locale), "error");
+      }
+    } else {
+      rateRide(ride.id, n);
+      notify(t("Thanks for rating your rider!", "রাইডারকে রেটিং দেওয়ার জন্য ধন্যবাদ!"));
+    }
+  };
+
+  const cancel = async () => {
+    if (cancelBusy) return;
+    setCancelBusy(true);
+    try {
+      if (liveId) {
+        const res = await cancelLiveBooking(ride.id);
+        if (res.ok && res.data) {
+          saveLiveRide(liveBookingToRide(res.data));
+          notify(t("Ride cancelled", "রাইড বাতিল হয়েছে"), "info");
+        } else {
+          notify(liveErrorText(res.error, locale), "error");
+        }
+      } else {
+        const res = advanceRide(ride.id, "cancelled");
+        notify(res.message, "info");
+      }
+    } finally {
+      setCancelBusy(false);
+    }
+  };
 
   const currentIdx = steps.indexOf(ride.status);
 
-  /* Live map inputs: pickup/drop-off area centroids, rider approaching the pickup before the trip starts. */
+  /* Live map inputs: exact Worker pickup/drop coordinates, falling back to area centroids. */
   const DHAKA = { lat: 23.7461, lng: 90.3742 };
-  const fromLL = coordsForPlace(ride.pickup) ?? DHAKA;
-  const toLL = coordsForPlace(ride.dropoff) ?? DHAKA;
+  const fromLL = ride.pickupCoords ?? coordsForPlace(ride.pickup) ?? DHAKA;
+  const toLL = ride.dropCoords ?? coordsForPlace(ride.dropoff) ?? DHAKA;
   const live = ["accepted", "arriving", "arrived", "started"].includes(ride.status);
   const done = ["completed", "paid", "rated"].includes(ride.status);
   const mapT: number | null = ["searching", "requested", "cancelled"].includes(ride.status)
@@ -270,8 +354,13 @@ function ActiveRide({
               <div className="driver-card">
                 <div className="avatar" aria-hidden>{(ride.riderName ?? "R").slice(0, 1)}</div>
                 <div className="grow">
-                  <b>{ride.riderName ?? "Karim Sheikh"}</b>
-                  <div className="small muted">{VEHICLE_INFO[ride.vehicle].emoji} {pick(locale, VEHICLE_INFO[ride.vehicle].en, VEHICLE_INFO[ride.vehicle].bn)} · ⭐ 4.8 · {t("Verified partner", "যাচাইকৃত পার্টনার")}</div>
+                  <b>{ride.riderName ?? t("Rider", "রাইডার")}</b>
+                  <div className="small muted">
+                    {VEHICLE_INFO[ride.vehicle].emoji} {pick(locale, VEHICLE_INFO[ride.vehicle].en, VEHICLE_INFO[ride.vehicle].bn)}
+                    {ride.riderVehicle ? ` · ${ride.riderVehicle}` : ""}
+                    {typeof ride.riderRating === "number" && ride.riderRating > 0 ? ` · ⭐ ${ride.riderRating.toFixed(1)}` : ""}
+                    {ride.riderPhone ? ` · 📞 ${ride.riderPhone}` : ""}
+                  </div>
                 </div>
                 <span className="badge badge-amber">{t("Verified", "যাচাইকৃত")}</span>
               </div>
@@ -301,7 +390,7 @@ function ActiveRide({
                   <div className="label">{t("Rate your rider", "রাইডারকে রেটিং দিন")}</div>
                   <div className="rating-stars" role="group" aria-label="Rate your rider">
                     {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} type="button" aria-label={`${n} star${n > 1 ? "s" : ""}`} onClick={() => onRate(n)}><Star size={28} fill="currentColor" stroke="none" /></button>
+                      <button key={n} type="button" aria-label={`${n} star${n > 1 ? "s" : ""}`} onClick={() => { void rate(n); }}><Star size={28} fill="currentColor" stroke="none" /></button>
                     ))}
                   </div>
                   <p className="hint">{t("Tap a star to submit your rating.", "রেটিং দিতে একটি তারায় ট্যাপ করুন।")}</p>
@@ -371,8 +460,8 @@ function ActiveRide({
 
           {["searching", "accepted", "arriving", "arrived"].includes(ride.status) ? (
             <div className="center">
-              <button type="button" className="text-btn small" style={{ color: "var(--muted)" }} onClick={() => { const res = advanceRide(ride.id, "cancelled"); notify(res.message, "info"); }}>
-                {t("Cancel this ride", "এই রাইড বাতিল করুন")}
+              <button type="button" className="text-btn small" style={{ color: "var(--muted)" }} disabled={cancelBusy} onClick={() => { void cancel(); }}>
+                {cancelBusy ? t("Cancelling…", "বাতিল হচ্ছে…") : t("Cancel this ride", "এই রাইড বাতিল করুন")}
               </button>
             </div>
           ) : null}

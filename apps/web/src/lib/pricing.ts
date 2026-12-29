@@ -53,8 +53,9 @@ export function estimateRideFare(vehicle: VehicleType, km: number) {
   return Math.max(info.base, Math.round((info.base + km * info.perKm) / 5) * 5);
 }
 
-export function estimateParcelFee(km: number, weightKg: number) {
-  const base = 50;
-  const weightExtra = Math.max(0, Math.ceil(weightKg) - 1) * 20;
-  return Math.round((base + km * 14 + weightExtra) / 5) * 5;
+/** Server parcel bases (must match services/cloudflare-worker/src/bookings.mjs). */
+export const PARCEL_BASE_FEES: Record<string, number> = { document: 70, food: 90, gift: 100, other: 85 };
+export function estimateParcelFee(km: number, parcelType = "document") {
+  const base = PARCEL_BASE_FEES[parcelType] ?? PARCEL_BASE_FEES.other;
+  return Math.round((base + km * 14) / 5) * 5;
 }

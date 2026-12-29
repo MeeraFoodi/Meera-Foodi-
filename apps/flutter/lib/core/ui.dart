@@ -82,6 +82,8 @@ Map<String, dynamic> mfProductItem(
     if (oldPrice != null) 'old_price': oldPrice,
     'emoji': p.emoji,
     if (image != null) 'image': image,
+    if (p.imageUrl.isNotEmpty) 'image_url': p.imageUrl,
+    if (p.outOfStock) 'out_of_stock': true,
     if (p.tag == 'best') 'badge': '@@badgeBest',
     if (p.tag == 'new') 'badge': '@@badgeNew',
     'action': {'type': 'product', 'ref': p.id},

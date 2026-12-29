@@ -1117,6 +1117,14 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
           const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1)),
           _billRow(context, state.t('cartSubtotal'), moneyFor(isBn, o.subtotal), isBn),
           _billRow(context, state.t('cartDelivery'), o.deliveryFee == 0 ? state.t('freeDelivery') : moneyFor(isBn, o.deliveryFee), isBn),
+          if (o.discount > 0)
+            _billRow(
+              context,
+              o.couponCode.isNotEmpty ? state.t('discountWithCode').replaceAll('{code}', o.couponCode) : state.t('discountLabel'),
+              '−${moneyFor(isBn, o.discount)}',
+              isBn,
+              color: MfColors.grocery,
+            ),
           const SizedBox(height: 2),
           _billRow(context, state.t('cartTotal'), moneyFor(isBn, o.total), isBn, strong: true, color: accent),
           const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1)),

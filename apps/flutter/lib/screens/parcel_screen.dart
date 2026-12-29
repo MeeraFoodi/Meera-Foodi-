@@ -243,6 +243,7 @@ class _ParcelScreenState extends State<ParcelScreen> {
         customerName: contact.name,
         customerPhone: contact.phone,
         note: note,
+        notifyKey: state.notifyKey,
       );
       if (!mounted) return;
       await state.saveBooking(booking);

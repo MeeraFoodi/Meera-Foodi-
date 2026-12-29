@@ -7,17 +7,19 @@ import { ArrowLeft, LockKeyhole, MapPin, ShieldCheck } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { formatTaka } from "@/lib/format";
+import { coordsForArea } from "@/lib/livemap";
+import { createLiveOrder, deviceNotifyKey, liveErrorText, liveOrderToLocal } from "@/lib/live";
 import type { PaymentMethod } from "@/lib/types";
 
 const methods: { key: PaymentMethod; emoji: string; en: string; bn: string; descEn: string; descBn: string; available: boolean }[] = [
   { key: "cod", emoji: "💵", en: "Cash on delivery", bn: "ক্যাশ অন ডেলিভারি", descEn: "Pay the rider when your order arrives.", descBn: "অর্ডার হাতে পেয়ে রাইডারকে টাকা দিন।", available: true },
-  { key: "wallet", emoji: "👛", en: "Meera Wallet", bn: "মীরা ওয়ালেট", descEn: "Instant payment from your wallet balance.", descBn: "ওয়ালেট ব্যালেন্স থেকে সঙ্গে সঙ্গে পেমেন্ট।", available: true },
+  { key: "wallet", emoji: "👛", en: "Meera Wallet", bn: "মীরা ওয়ালেট", descEn: "Coming soon — cash on delivery only for now.", descBn: "শীঘ্রই আসছে — এখন শুধু ক্যাশ অন ডেলিভারি।", available: false },
   { key: "bkash", emoji: "📱", en: "bKash", bn: "বিকাশ", descEn: "Coming soon — needs live payment gateway keys.", descBn: "শীঘ্রই আসছে — লাইভ পেমেন্ট গেটওয়ে কী দরকার।", available: false },
   { key: "nagad", emoji: "📲", en: "Nagad", bn: "নগদ", descEn: "Coming soon — needs merchant credentials.", descBn: "শীঘ্রই আসছে — মার্চেন্ট ক্রেডেনশিয়াল দরকার।", available: false },
 ];
 
 export default function CheckoutPage() {
-  const { state, hydrated, authed, totalsFor, placeOrder, notify, saveAddress } = useApp();
+  const { state, hydrated, authed, totalsFor, saveLiveOrder, clearCart, notify, saveAddress } = useApp();
   const router = useRouter();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
@@ -73,18 +75,25 @@ export default function CheckoutPage() {
     );
   }
 
-  const onPlace = (e: React.FormEvent) => {
+  const onPlace = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (placing) return;
     setError("");
     if (state.settings.maintenanceMode) {
       setError(t("Ordering is paused for maintenance. Please try again shortly.", "রক্ষণাবেক্ষণের কারণে অর্ডার সাময়িক বন্ধ। একটু পরে আবার চেষ্টা করুন।"));
       return;
     }
+    if (method !== "cod") {
+      setError(t("Only cash on delivery is available right now.", "এখন শুধু ক্যাশ অন ডেলিভারি চালু আছে।"));
+      return;
+    }
     const chosen = state.addresses.find((a) => a.id === addressChoice);
     let address = "";
     let finalPhone = phone;
+    let chosenArea = "";
     if (chosen) {
       address = `${chosen.line}, ${chosen.area}`;
+      chosenArea = chosen.area;
       finalPhone = chosen.phone || phone;
     } else {
       if (newAddr.line.trim().length < 8) {
@@ -95,32 +104,47 @@ export default function CheckoutPage() {
         setError(t("Enter a valid 11-digit mobile number.", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন।"));
         return;
       }
-      address = `${newAddr.line}, ${newAddr.area}`;
+      chosenArea = newAddr.area.trim();
+      address = `${newAddr.line.trim()}, ${chosenArea || "Dhaka"}`;
       finalPhone = newAddr.phone;
     }
-    if (finalPhone.replace(/\D/g, "").length < 11) {
-      setError(t("Enter a valid 11-digit mobile number.", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন।"));
+    const digits = finalPhone.replace(/\D/g, "");
+    if (!/^(?:880)?1[3-9]\d{8}$/.test(digits)) {
+      setError(t("Enter a valid 11-digit mobile number (e.g. 017XXXXXXXX).", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন ০১৭XXXXXXXX)।"));
       return;
     }
-    if (method === "wallet" && state.walletBalance < totals.total) {
-      setError(t("Not enough wallet balance. Top up or choose cash on delivery.", "ওয়ালেটে যথেষ্ট টাকা নেই। টপ-আপ করুন বা ক্যাশ অন ডেলিভারি বাছুন।"));
+    if (!storeId || !state.cart.length) {
+      setError(t("Your cart is empty.", "আপনার কার্ট খালি।"));
       return;
     }
     setPlacing(true);
-    // Short delay so the placing state is visible; data is stored on this device.
-    window.setTimeout(() => {
-      if (chosen === undefined && saveNew && newAddr.line.trim().length >= 8) {
-        saveAddress({ label: newAddr.label || "Home", labelBn: newAddr.label || "বাসা", line: newAddr.line.trim(), area: newAddr.area.trim() || "Dhaka", phone: newAddr.phone, isDefault: state.addresses.length === 0 });
-      }
-      const res = placeOrder({ address, phone: finalPhone, note: note.trim() || undefined, paymentMethod: method, couponCode: state.coupon || undefined });
-      setPlacing(false);
-      if (!res.ok) {
-        setError(res.message);
+    try {
+      const DHAKA = { lat: 23.7461, lng: 90.3742 };
+      const ll = coordsForArea(address) ?? coordsForArea(chosenArea) ?? DHAKA;
+      const res = await createLiveOrder({
+        storeId,
+        items: state.cart.map((line) => ({ productId: line.productId, qty: line.qty, variant: 0 })),
+        delivery: { name: (state.profile.name.trim() || "Customer").slice(0, 60), label: address.slice(0, 180), lat: ll.lat, lng: ll.lng },
+        customer: { name: (state.profile.name.trim() || "Meera Customer").slice(0, 60), phone: finalPhone },
+        note: note.trim() || undefined,
+        couponCode: state.coupon || undefined,
+        notifyKey: deviceNotifyKey(),
+      });
+      if (!res.ok || !res.data) {
+        setError(liveErrorText(res.error, locale));
         return;
       }
+      if (!chosen && saveNew && newAddr.line.trim().length >= 8) {
+        saveAddress({ label: newAddr.label || "Home", labelBn: newAddr.label || "বাসা", line: newAddr.line.trim(), area: newAddr.area.trim() || "Dhaka", phone: newAddr.phone, isDefault: state.addresses.length === 0 });
+      }
+      const local = liveOrderToLocal(res.data);
+      saveLiveOrder(local);
+      clearCart();
       notify(t("Order placed successfully!", "অর্ডার সফলভাবে দেওয়া হয়েছে!"));
-      router.push(`/orders/track/?id=${res.id}`);
-    }, 350);
+      router.push(`/orders/track/?id=${local.id}`);
+    } finally {
+      setPlacing(false);
+    }
   };
 
   return (
@@ -199,26 +223,19 @@ export default function CheckoutPage() {
               <h3 className="row" style={{ gap: 8, marginBottom: 14 }}><ShieldCheck size={18} /> {t("Payment method", "পেমেন্ট পদ্ধতি")}</h3>
               <div className="choice-grid">
                 {methods.map((m) => {
-                  const disabled = !m.available || (m.key === "wallet" && state.walletBalance < totals.total);
+                  const disabled = !m.available;
                   return (
                     <button key={m.key} type="button" disabled={disabled} className={`choice ${method === m.key ? "active" : ""}`} onClick={() => setMethod(m.key)} aria-pressed={method === m.key}>
                       <span className="em" aria-hidden>{m.emoji}</span>
                       <span className="grow">
                         <b>{pick(locale, m.en, m.bn)} {!m.available ? <span className="badge badge-gray" style={{ marginLeft: 5 }}>{t("Soon", "শীঘ্রই")}</span> : null}</b>
-                        <span>
-                          {m.key === "wallet"
-                            ? t(`Balance ${formatTaka(state.walletBalance)}`, `ব্যালেন্স ${formatTaka(state.walletBalance)}`)
-                            : pick(locale, m.descEn, m.descBn)}
-                        </span>
+                        <span>{pick(locale, m.descEn, m.descBn)}</span>
                       </span>
                     </button>
                   );
                 })}
               </div>
-              {state.walletBalance < totals.total ? (
-                <p className="hint mt-2">{t("Wallet balance is less than the total. Top up from the ", "ওয়ালেট ব্যালেন্স মোটের চেয়ে কম। ")}<Link href="/wallet/" className="link">{t("wallet page", "ওয়ালেট পেজ")}</Link>{t(" to pay from wallet.", " থেকে টপ-আপ করুন।")}</p>
-              ) : null}
-              <p className="hint mt-2">{t("Mobile banking and cards will appear here once gateway credentials are connected.", "গেটওয়ে চালু হলে বিকাশ, নগদ ও কার্ড এখানে দেখাবে।")}</p>
+              <p className="hint mt-2">{t("Cash on delivery only for now. Wallet, mobile banking and cards will appear here once they are switched on.", "এখন শুধু ক্যাশ অন ডেলিভারি। ওয়ালেট, মোবাইল ব্যাংকিং ও কার্ড চালু হলে এখানে দেখাবে।")}</p>
             </section>
 
             {/* Note */}
@@ -257,7 +274,7 @@ export default function CheckoutPage() {
                 {placing ? t("Placing order…", "অর্ডার হচ্ছে…") : `${t("Place order", "অর্ডার করুন")} · ${formatTaka(totals.total)}`}
               </button>
               <p className="tiny muted center mt-2 row" style={{ justifyContent: "center", gap: 5 }}>
-                <LockKeyhole size={12} /> {t("bKash, Nagad and cards are coming soon. Pay with cash or Meera Wallet today.", "বিকাশ, নগদ ও কার্ড শীঘ্রই আসছে। আজ ক্যাশ বা মীরা ওয়ালেটে পেমেন্ট করুন।")}
+                <LockKeyhole size={12} /> {t("Cash on delivery only. Online payments are coming soon.", "এখন শুধু ক্যাশ অন ডেলিভারি। অনলাইন পেমেন্ট শীঘ্রই আসছে।")}
               </p>
             </div>
           </aside>

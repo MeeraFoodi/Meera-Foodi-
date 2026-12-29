@@ -71,9 +71,9 @@ export const VEHICLE_INFO: Record<
   VehicleType,
   { bn: string; en: string; emoji: string; base: number; perKm: number; seats: string }
 > = {
-  bike: { bn: "বাইক", en: "Bike", emoji: "🏍️", base: 40, perKm: 12, seats: "1" },
-  cng: { bn: "সিএনজি", en: "CNG", emoji: "🛺", base: 60, perKm: 18, seats: "2" },
-  car: { bn: "কার", en: "Car", emoji: "🚗", base: 100, perKm: 30, seats: "4" },
+  bike: { bn: "বাইক", en: "Bike", emoji: "🏍️", base: 40, perKm: 14, seats: "1" },
+  cng: { bn: "সিএনজি", en: "CNG", emoji: "🛺", base: 70, perKm: 22, seats: "2" },
+  car: { bn: "কার", en: "Car", emoji: "🚗", base: 120, perKm: 32, seats: "4" },
 };
 
 export const PAYMENT_LABELS: Record<string, { bn: string; en: string; emoji: string }> = {

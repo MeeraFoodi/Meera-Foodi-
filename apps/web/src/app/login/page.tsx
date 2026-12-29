@@ -240,7 +240,7 @@ function LoginPageInner() {
               <ul className="stack-sm small muted">
                 <li>✓ {t("Track every order and ride", "প্রতিটি অর্ডার ও রাইড ট্র্যাক করুন")}</li>
                 <li>✓ {t("Save addresses for faster checkout", "দ্রুত চেকআউটের জন্য ঠিকানা সেভ করুন")}</li>
-                <li>✓ {t("Use Meera Wallet balance", "মীরা ওয়ালেট ব্যালেন্স ব্যবহার করুন")}</li>
+                <li>✓ {t("Get order, ride and parcel updates", "অর্ডার, রাইড ও পার্সেলের আপডেট পান")}</li>
                 <li>✓ {t("Apply merchant or rider after login", "লগইন করে মার্চেন্ট বা রাইডার আবেদন করুন")}</li>
               </ul>
             </div>

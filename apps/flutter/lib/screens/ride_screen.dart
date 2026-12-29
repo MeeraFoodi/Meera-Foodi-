@@ -117,6 +117,7 @@ class _RideScreenState extends State<RideScreen> {
         customerName: contact.name,
         customerPhone: contact.phone,
         note: contact.note,
+        notifyKey: state.notifyKey,
       );
       if (!mounted) return;
       await state.saveBooking(booking);

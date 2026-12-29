@@ -72,6 +72,12 @@ String mfOrderErrorText(AppState state, Object error) {
         return state.t('bookingNameRequired');
       case 'invalid_phone':
         return state.t('invalidPhone');
+      case 'invalid_coupon':
+        return state.t('couponInvalid');
+      case 'coupon_min_order':
+        return state.t('couponMinOrder');
+      case 'out_of_stock':
+        return state.t('orderStockConflict');
       case 'rate_limited':
       case 'too_many_attempts':
         return state.t('rateLimited');
@@ -143,6 +149,7 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
   final TextEditingController _name = TextEditingController();
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _note = TextEditingController();
+  final TextEditingController _coupon = TextEditingController();
   MfPlace? _drop;
   String? _error;
   bool _prefilled = false;
@@ -168,6 +175,7 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
     _name.dispose();
     _phone.dispose();
     _note.dispose();
+    _coupon.dispose();
     super.dispose();
   }
 
@@ -212,6 +220,7 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
     final name = _name.text.trim();
     final phoneRaw = _phone.text.trim();
     final note = _note.text.trim();
+    final coupon = _coupon.text.trim();
     if (name.length < 2) {
       setState(() => _error = state.t('bookingNameRequired'));
       return;
@@ -246,6 +255,8 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
         customerName: name,
         customerPhone: phone,
         note: note,
+        couponCode: coupon,
+        notifyKey: state.notifyKey,
       );
       if (!mounted) return;
       await state.saveOrder(order);
@@ -452,6 +463,20 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
                 prefixIcon: Icons.sticky_note_2_rounded,
                 maxLines: 1,
                 maxLength: 240,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+              ),
+              const SizedBox(height: 10),
+              MfTextField(
+                controller: _coupon,
+                label: state.t('couponCode'),
+                hint: state.t('couponHint'),
+                prefixIcon: Icons.local_offer_outlined,
+                maxLines: 1,
+                maxLength: 24,
+                textCapitalization: TextCapitalization.characters,
                 textInputAction: TextInputAction.done,
                 onChanged: (_) {
                   if (_error != null) setState(() => _error = null);

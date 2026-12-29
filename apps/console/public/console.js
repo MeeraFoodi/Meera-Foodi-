@@ -676,6 +676,7 @@
     list: null, listErr: "", listLimited: false, type: "", status: "",
     detail: null, detailErr: "", detailId: "",
     products: null, prodErr: "", prodStatus: "pending",
+    tickets: null, ticketsErr: "", ticketStatus: "", ticketBusy: "",
     fees: null, feesErr: "", notice: "", error: ""
   };
   function resetOps() {
@@ -683,6 +684,7 @@
     OPS.list = null; OPS.listErr = ""; OPS.listLimited = false; OPS.type = ""; OPS.status = "";
     OPS.detail = null; OPS.detailErr = ""; OPS.detailId = "";
     OPS.products = null; OPS.prodErr = ""; OPS.prodStatus = "pending";
+    OPS.tickets = null; OPS.ticketsErr = ""; OPS.ticketStatus = ""; OPS.ticketBusy = "";
     OPS.fees = null; OPS.feesErr = ""; OPS.notice = ""; OPS.error = "";
   }
   async function opsApi(path, opts) {
@@ -772,6 +774,14 @@
     if (r.ok) { OPS.products = r.products || []; OPS.prodErr = ""; } else OPS.prodErr = r.error || "server_error";
     render();
   }
+  async function loadOpsTickets() {
+    if (OPS.loading) return;
+    OPS.loading = "tickets"; OPS.ticketsErr = "";
+    var r = await opsApi("/v1/admin/ops/support?status=" + encodeURIComponent(OPS.ticketStatus));
+    OPS.loading = "";
+    if (r.ok) { OPS.tickets = r.tickets || []; OPS.ticketsErr = ""; } else OPS.ticketsErr = r.error || "server_error";
+    render();
+  }
   async function loadOpsFees() {
     if (OPS.loading) return;
     OPS.loading = "fees"; OPS.feesErr = "";
@@ -789,6 +799,7 @@
       return;
     }
     if (OPS.tab === "products" && !OPS.products && !OPS.prodErr) { loadOpsProducts(); return; }
+    if (OPS.tab === "support" && !OPS.tickets && !OPS.ticketsErr) { loadOpsTickets(); return; }
     if (OPS.tab === "fees" && !OPS.fees && !OPS.feesErr) { loadOpsFees(); return; }
   }
   function setOpsTab(tab) {
@@ -802,6 +813,7 @@
       OPS.list = null; OPS.listErr = ""; OPS.listLimited = false;
       if (OPS.detailId) { OPS.detail = null; OPS.detailErr = ""; }
     } else if (OPS.tab === "products") { OPS.products = null; OPS.prodErr = ""; }
+    else if (OPS.tab === "support") { OPS.tickets = null; OPS.ticketsErr = ""; }
     else if (OPS.tab === "fees") { OPS.fees = null; OPS.feesErr = ""; }
     render();
   }
@@ -824,6 +836,7 @@
       box.appendChild(h("div", { class: "row mt-3" },
         h("button", { type: "button", class: "btn btn-primary btn-sm", onclick: function () { setOpsTab("partners"); } }, L("আবেদন দেখুন", "View applications")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("products"); } }, L("পণ্য মডারেশন", "Product moderation")),
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("support"); } }, L("সাপোর্ট টিকেট", "Support tickets")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("fees"); } }, L("চার্জ ও কমিশন", "Fees & commission"))
       ));
     }
@@ -1097,6 +1110,82 @@
     return box;
   }
 
+  function supportHistory(t) {
+    var hist = h("div", { class: "ops-hist" });
+    (t.history || []).forEach(function (m) {
+      var who = m.by === "customer" ? L("গ্রাহক", "Customer") : L("সাপোর্ট", "Support");
+      hist.appendChild(h("div", { class: "ops-hist-row" },
+        h("b", { text: who + " · " }), h("span", { text: fmtDate(m.at) + " · " }),
+        h("span", { text: m.message || "" }),
+        m.status ? h("span", { class: "pill" + (m.status === "resolved" ? "" : " pill-warn"), text: m.status === "resolved" ? L("সমাধান", "Resolved") : L("খোলা", "Open") }) : null));
+    });
+    return hist;
+  }
+  function opsSupportPanel() {
+    var box = h("div", { class: "ops-panel" });
+    var bar = h("div", { class: "ops-filters" },
+      h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }),
+        h("select", { class: "input", "aria-label": "Ticket status", onchange: function (e) { OPS.ticketStatus = e.target.value; OPS.tickets = null; OPS.ticketsErr = ""; render(); } },
+          h("option", { value: "", text: L("সব", "All") }),
+          h("option", { value: "open", text: L("খোলা", "Open") }),
+          h("option", { value: "resolved", text: L("সমাধান হয়েছে", "Resolved") })
+        )
+      ),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.tickets = null; OPS.ticketsErr = ""; render(); } }, L("রিফ্রেশ", "Refresh"))
+    );
+    var sel = bar.querySelector("select");
+    if (sel) sel.value = OPS.ticketStatus;
+    box.appendChild(bar);
+    addAlert(box, "error", OPS.ticketsErr ? errText(OPS.ticketsErr) : "");
+    if (OPS.loading === "tickets" || OPS.tickets === null) { if (!OPS.ticketsErr) box.appendChild(spinner(L("সাপোর্ট টিকেট আনা হচ্ছে…", "Loading support tickets…"))); return box; }
+    if (!OPS.tickets.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো সাপোর্ট টিকেট নেই। গ্রাহকরা অ্যাপ বা ওয়েবসাইটের Help & Support থেকে টিকেট পাঠালে এখানে দেখা যাবে।", "No support tickets in this filter. Tickets sent from Help & Support in the app or website appear here.") })); return box; }
+    var list = h("div", { class: "ops-list" });
+    OPS.tickets.forEach(function (t) {
+      var item = h("div", { class: "ops-item ops-ticket" });
+      item.appendChild(h("div", { class: "ops-item-main" },
+        h("div", { class: "ops-item-title" },
+          h("b", { text: t.subject || "—" }), h("span", { class: "ops-id", text: " " + t.id }),
+          h("span", { class: "pill" + (t.status === "resolved" ? "" : " pill-warn"), style: "margin-left:8px", text: t.status === "resolved" ? L("সমাধান হয়েছে", "Resolved") : L("খোলা", "Open") })
+        ),
+        h("div", { class: "ops-item-sub", text: [t.name || "", t.phone || "", t.orderId ? "Ref " + t.orderId : "", fmtDate(t.updatedAt)].filter(Boolean).join(" · ") })
+      ));
+      item.appendChild(supportHistory(t));
+      var form = h("div", { class: "ops-led-form" },
+        h("select", { id: "ops-sup-status-" + t.id, class: "input", "aria-label": "Set ticket status" },
+          h("option", { value: "open", text: L("খোলা রাখুন", "Keep open") }),
+          h("option", { value: "resolved", text: L("সমাধান হিসেবে চিহ্নিত করুন", "Mark resolved") })
+        ),
+        h("input", { id: "ops-sup-msg-" + t.id, class: "input", type: "text", maxlength: "1000", placeholder: L("গ্রাহককে উত্তর লিখুন…", "Write a reply to the customer…") }),
+        h("button", { type: "button", class: "btn btn-sm btn-primary", disabled: !!OPS.ticketBusy || !!OPS.loading, onclick: function () { replyTicket(t.id); } }, OPS.ticketBusy === t.id ? L("পাঠানো হচ্ছে…", "Sending…") : L("উত্তর পাঠান", "Send reply"))
+      );
+      var statusSel = form.querySelector("select");
+      if (statusSel) statusSel.value = t.status === "resolved" ? "resolved" : "open";
+      item.appendChild(form);
+      list.appendChild(item);
+    });
+    box.appendChild(list);
+    return box;
+  }
+  async function replyTicket(id) {
+    if (OPS.ticketBusy || OPS.loading) return;
+    var msgEl = $("ops-sup-msg-" + id), stEl = $("ops-sup-status-" + id);
+    var message = msgEl ? String(msgEl.value || "").trim() : "";
+    var status = stEl ? stEl.value : "open";
+    if (message.length < 2 && status !== "resolved") {
+      OPS.error = L("গ্রাহককে একটি উত্তর লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a reply to the customer (at least 2 characters).");
+      OPS.notice = ""; render(); return;
+    }
+    OPS.ticketBusy = id; OPS.error = ""; OPS.notice = "";
+    var r = await opsApi("/v1/admin/ops/support/" + encodeURIComponent(id) + "/reply", { method: "POST", body: { message: message, status: status } });
+    OPS.ticketBusy = "";
+    if (r.ok) {
+      opsNotice("ok", L("উত্তর পাঠানো হয়েছে ও গ্রাহকের ইনবক্সে নোটিফিকেশন গেছে।", "Reply sent and a notification was added to the customer's inbox."));
+      OPS.tickets = null;
+      render(); loadOpsTickets(); return;
+    }
+    OPS.error = r.error === "invalid_message" ? L("উত্তরটি একটু বিস্তারিত লিখুন।", "Please write a little more detail.") : errText(r.error);
+    render();
+  }
   function td(label, inputEl) { return h("label", { class: "field" }, h("span", { text: label }), inputEl); }
   function feeInput(path, value, isNum) {
     return h("input", { class: "input", type: isNum ? "number" : "text", "data-fee": path, value: String(value === undefined || value === null ? "" : value), min: isNum ? "0" : null, step: isNum ? "0.01" : null, maxlength: isNum ? null : "400" });
@@ -1179,13 +1268,14 @@
     else if (OPS.notice) addAlert(sec, "ok", OPS.notice);
     addAlert(sec, "error", OPS.error);
     var tabs = h("div", { class: "tabs ops-tabs", role: "tablist" });
-    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
+    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
       tabs.appendChild(h("button", { type: "button", class: "tab" + (OPS.tab === t[0] ? " on" : ""), role: "tab", "aria-selected": OPS.tab === t[0] ? "true" : "false", onclick: function () { setOpsTab(t[0]); } }, t[1]));
     });
     sec.appendChild(tabs);
     if (OPS.tab === "overview") sec.appendChild(opsOverviewPanel());
     else if (OPS.tab === "partners") sec.appendChild(opsPartnersPanel());
     else if (OPS.tab === "products") sec.appendChild(opsProductsPanel());
+    else if (OPS.tab === "support") sec.appendChild(opsSupportPanel());
     else sec.appendChild(opsFeesPanel());
     return sec;
   }
@@ -1269,7 +1359,7 @@
     var notes = h("section", { class: "card" });
     notes.appendChild(h("div", { class: "eyebrow", text: L("এখনকার অবস্থা", "Current status") }));
     notes.appendChild(h("h2", { text: L("কী সার্ভারে আছে, কী এখনো ডিভাইসে", "What is on the server and what is still on-device") }));
-    notes.appendChild(h("p", { class: "lead", text: L("রাইডার/দোকানদার আবেদন (ছবি ও ডকুমেন্টসহ), পণ্যের ক্যাটালগ ও মডারেশন, কমিশন/চার্জ এবং পার্টনারদের আয়-পেআউট লেজার এখন Cloudflare KV-তে সার্ভারে থাকে এবং উপরের অপারেশন সেকশন থেকে নিয়ন্ত্রণ করা যায়। গ্রাহকদের অর্ডার, রাইড, পার্সেল ও ওয়ালেট এখনো প্রতিটি ডিভাইস/ব্রাউজারের লোকাল স্টোরেজে থাকে — সেগুলোর জন্য কেন্দ্রীয় ডাটাবেস এখনো তৈরি হয়নি, তাই এখান থেকে দেখা যাচ্ছে না।", "Rider/merchant applications (with photos and documents), the product catalogue and moderation, commission/fees and partner earnings-payout ledgers now live server-side in Cloudflare KV and are controlled from the operations section above. Customer orders, rides, parcels and wallets still live in each device/browser's local storage — no central database exists for them yet, so they are not shown here.") }));
+    notes.appendChild(h("p", { class: "lead", text: L("রাইডার/দোকানদার আবেদন (ছবি ও ডকুমেন্টসহ), পণ্যের ক্যাটালগ ও মডারেশন, কমিশন/চার্জ, পার্টনারদের আয়-পেআউট লেজার এবং গ্রাহকদের সাপোর্ট টিকেট এখন Cloudflare KV-তে সার্ভারে থাকে ও উপরের অপারেশন সেকশন থেকে নিয়ন্ত্রণ করা যায়। গ্রাহক অর্ডার, রাইড ও পার্সেলও সার্ভারে (KV) থাকে এবং অ্যাপ/রাইডার/ওয়েবসাইট সেগুলো প্রসেস করে; এই কনসোলে আলাদা অর্ডার/বুকিং তালিকা এখনো যোগ করা হয়নি। অনলাইন পেমেন্ট ও ওয়ালেট চালু নেই — শুধু ক্যাশ।", "Rider/merchant applications (with photos and documents), the product catalogue and moderation, commission/fees, partner earnings-payout ledgers and customer support tickets now live server-side in Cloudflare KV and are controlled from the operations section above. Customer orders, rides and parcels are also server-side (KV) and processed by the apps, Rider app and website; a separate orders/bookings list is not built in this console yet. Online payment and wallet are not enabled — cash only.") }));
     notes.appendChild(h("p", { class: "hint", text: L("সীমাবদ্ধতা: KV ফ্রি টিয়ারে দিনে প্রায় ১,০০০ লেখা যায় — পাইলটের জন্য যথেষ্ট, বেশি অর্ডার এলে ডাটাবেসে (D1) সরানো দরকার। সেলফি ফেস ম্যাচিং স্বয়ংক্রিয় নয় — ম্যানুয়াল রিভিউ।", "Limits: the KV free tier allows about 1,000 writes/day — fine for the pilot, but high order volume needs a real database (D1). Selfie face matching is not automatic — it is reviewed manually.") }));
     wrap.appendChild(notes);
 
@@ -1281,7 +1371,8 @@
       "admin.login": ["লগইন", "Login"],
       "admin.login.failed": ["ব্যর্থ লগইন", "Failed login"],
       "admin.logout": ["লগআউট", "Logout"],
-      "ops.note": ["অপারেশন নোট", "Operations note"]
+      "ops.note": ["অপারেশন নোট", "Operations note"],
+      "support.replied": ["সাপোর্ট টিকেটের উত্তর", "Support ticket reply"]
     };
     var m = M[a];
     return m ? (S.lang === "en" ? m[1] : m[0]) : String(a || "");

@@ -13,6 +13,7 @@ import {
 import { createInitialState } from "./seed";
 import { makeId } from "./format";
 import { makeTrackCode } from "./livemap";
+import { deviceNotifyKey, fetchPublicCatalog, listLiveNotifications } from "./live";
 import type {
   Address,
   AppNotification,
@@ -60,6 +61,8 @@ interface PlaceInput {
 interface AppContextValue {
   state: AppState;
   hydrated: boolean;
+  /** True once the first public merchant catalogue sync attempt finished (success or failure). */
+  catalogReady: boolean;
   authed: boolean;
   toast: Toast | null;
   notify: (message: string, tone?: Toast["tone"]) => void;
@@ -81,6 +84,14 @@ interface AppContextValue {
   placeOrder: (details: CheckoutDetails) => Result;
   advanceOrder: (orderId: string, status: OrderStatus, opts?: { riderName?: string; note?: string }) => Result;
   cancelOrder: (orderId: string) => Result;
+  /** Upsert a server-backed order/ride/parcel view (Worker is the source of truth). */
+  saveLiveOrder: (order: Order) => void;
+  saveLiveRide: (ride: Ride) => void;
+  saveLiveParcel: (parcel: Parcel) => void;
+  /** Pull device notifications filed by the Worker into the local inbox. */
+  syncNotifications: () => Promise<void>;
+  /** Merge approved merchant storefronts/products from the Worker into the catalogue. */
+  syncCatalog: () => Promise<void>;
   // rides
   requestRide: (input: {
     pickup: PlaceInput;
@@ -194,6 +205,7 @@ function nextSerialId(prefix: string, base: number, ids: string[]): string {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(() => createInitialState());
   const [hydrated, setHydrated] = useState(false);
+  const [catalogReady, setCatalogReady] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -444,6 +456,141 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [state.cart, state.products, state.stores, state.orders, state.walletBalance, totalsFor],
   );
+
+  const saveLiveOrder = useCallback(
+    (order: Order) => {
+      setState((s) => ({
+        ...s,
+        orders: [order, ...s.orders.filter((o) => o.id !== order.id)].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)),
+      }));
+    },
+    [],
+  );
+
+  const saveLiveRide = useCallback(
+    (ride: Ride) => {
+      setState((s) => ({
+        ...s,
+        rides: [ride, ...s.rides.filter((r) => r.id !== ride.id)].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)),
+      }));
+    },
+    [],
+  );
+
+  const saveLiveParcel = useCallback(
+    (parcel: Parcel) => {
+      setState((s) => ({
+        ...s,
+        parcels: [parcel, ...s.parcels.filter((p) => p.id !== parcel.id)].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0)),
+      }));
+    },
+    [],
+  );
+
+  const syncNotifications = useCallback(async () => {
+    const key = deviceNotifyKey();
+    const res = await listLiveNotifications(key);
+    if (!res.ok || !res.data) return;
+    const remote: AppNotification[] = res.data.notifications.map((n) => ({
+      id: "live-" + n.id,
+      title: n.title,
+      titleBn: n.titleBn || n.title,
+      body: n.body,
+      bodyBn: n.bodyBn || n.body,
+      at: new Date(n.at || Date.now()).toISOString(),
+      read: false,
+    }));
+    if (!remote.length) return;
+    setState((s) => {
+      const existing = new Map(s.notifications.map((n) => [n.id, n]));
+      for (const n of remote) {
+        const old = existing.get(n.id);
+        existing.set(n.id, old ? { ...n, read: old.read } : n);
+      }
+      const merged = Array.from(existing.values()).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, 60);
+      return { ...s, notifications: merged };
+    });
+  }, []);
+
+  const syncCatalog = useCallback(async () => {
+    const res = await fetchPublicCatalog();
+    if (!res.ok || !res.data) {
+      setCatalogReady(true);
+      return;
+    }
+    const CATS: Record<string, [string, string]> = {
+      food: ["Food", "খাবার"],
+      grocery: ["Grocery", "মুদি বাজার"],
+      toy: ["Toy", "খেলনা"],
+      gadget: ["Gadget", "গ্যাজেট"],
+      fashion: ["Fashion", "ফ্যাশন"],
+      pharmacy: ["Pharmacy", "ফার্মেসি"],
+      home: ["Home", "হোম"],
+      other: ["Shopping", "কেনাকাটা"],
+    };
+    const GRADS: Record<string, string> = {
+      food: "linear-gradient(135deg,#C8440B,#F4A300)",
+      grocery: "linear-gradient(135deg,#15803D,#22C55E)",
+      shop: "linear-gradient(135deg,#6D28D9,#A78BFA)",
+      pharmacy: "linear-gradient(135deg,#15803D,#34D399)",
+    };
+    const liveStores: Store[] = res.data.stores.flatMap((st) => {
+      const svc = ["food", "grocery", "shop", "pharmacy"].includes(st.service) ? st.service : "shop";
+      const cat = CATS[st.category] ?? CATS.other;
+      return [{
+        id: st.id,
+        name: st.name || st.nameBn || "Meera Partner Shop",
+        nameBn: st.nameBn || st.name || "মীরা পার্টনার শপ",
+        service: svc as Store["service"],
+        rating: 0,
+        reviews: 0,
+        deliveryMinutes: [25, 40] as [number, number],
+        deliveryFee: Number(st.deliveryFee) || 0,
+        emoji: st.emoji || "🏪",
+        gradient: GRADS[svc] ?? GRADS.shop,
+        tags: [cat[0]],
+        tagsBn: [cat[1]],
+        area: st.area || "Dhaka",
+        areaBn: st.areaBn || "ঢাকা",
+        open: true,
+        ownerApplicationId: st.id,
+      }];
+    });
+    const liveProducts: Product[] = res.data.products.flatMap((p) => {
+      const storeId = p.storeId || p.merchantId || "";
+      if (!storeId) return [];
+      const cat = CATS[p.category] ?? CATS.other;
+      return [{
+        id: p.id,
+        storeId,
+        name: p.name || p.nameBn || "Product",
+        nameBn: p.nameBn || p.name || "পণ্য",
+        description: p.description || "",
+        descriptionBn: "",
+        price: Number(p.price) || 0,
+        emoji: p.emoji || "🛍️",
+        unit: p.unit || "",
+        unitBn: p.unit || "",
+        category: cat[1],
+        stock: p.stock === null || p.stock === undefined ? 99 : Math.max(0, Number(p.stock) || 0),
+        active: (p.status ?? "approved") === "approved",
+        imageUrl: p.imageUrl || undefined,
+      }];
+    });
+    setState((s) => {
+      const stores = [...s.stores.filter((st) => !st.id.startsWith("M-")), ...liveStores];
+      const products = [...s.products.filter((p) => !p.id.startsWith("P-")), ...liveProducts];
+      const ids = new Set(products.map((p) => p.id));
+      const cart = s.cart.filter((line) => ids.has(line.productId));
+      return { ...s, stores, products, cart, coupon: cart.length ? s.coupon : "" };
+    });
+    setCatalogReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    void syncCatalog();
+  }, [hydrated, syncCatalog]);
 
   const requestRide = useCallback(
     (input: {
@@ -901,6 +1048,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       state,
       hydrated,
+      catalogReady,
       authed,
       toast,
       notify,
@@ -918,6 +1066,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       placeOrder,
       advanceOrder,
       cancelOrder,
+      saveLiveOrder,
+      saveLiveRide,
+      saveLiveParcel,
+      syncNotifications,
+      syncCatalog,
       requestRide,
       advanceRide,
       rateRide,
@@ -943,9 +1096,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resetDemoData,
     }),
     [
-      state, hydrated, authed, toast, notify, dismissToast, login, logout, setLocale, setTheme,
+      state, hydrated, catalogReady, authed, toast, notify, dismissToast, login, logout, setLocale, setTheme,
       addToCart, setCartQty, clearCart, applyCoupon, removeCoupon, totalsFor, placeOrder,
-      advanceOrder, cancelOrder, requestRide, advanceRide, rateRide, createParcel, advanceParcel,
+      advanceOrder, cancelOrder, saveLiveOrder, saveLiveRide, saveLiveParcel, syncNotifications, syncCatalog, requestRide, advanceRide, rateRide, createParcel, advanceParcel,
       createCustomRequest, updateCustomRequest, topUpWallet, updateProfile, saveAddress, removeAddress,
       markAllRead, pushNotification, submitMerchantApplication, reviewMerchantApplication,
       submitRiderApplication, reviewRiderApplication, merchantUpsertProduct, merchantDeleteProduct,

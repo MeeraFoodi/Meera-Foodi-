@@ -50,6 +50,8 @@ class _ProductScreenState extends State<ProductScreen> {
 
   Future<void> _add(BuildContext context) async {
     final state = AppScope.read(context);
+    final product = state.catalog.product(widget.productId);
+    if (product == null || product.outOfStock) return;
     await state.addToCart(widget.productId, variant: _variantIndexFor(state));
     if (!context.mounted) return;
     showMfToast(context, state.t('itemAdded'), tone: MfToastTone.success);
@@ -108,7 +110,14 @@ class _ProductScreenState extends State<ProductScreen> {
                                     semanticLabel: product.label(isBn),
                                     errorBuilder: (_, __, ___) => _BigEmoji(emoji: product.emoji),
                                   )
-                                : _BigEmoji(emoji: product.emoji),
+                                : product.imageUrl.isNotEmpty
+                                    ? Image.network(
+                                        product.imageUrl,
+                                        fit: BoxFit.cover,
+                                        semanticLabel: product.label(isBn),
+                                        errorBuilder: (_, __, ___) => _BigEmoji(emoji: product.emoji),
+                                      )
+                                    : _BigEmoji(emoji: product.emoji),
                           ),
                         ),
                         Positioned(
@@ -181,6 +190,8 @@ class _ProductScreenState extends State<ProductScreen> {
                               MfPill(label: state.t('badgeNew'), tone: MfTone.green, icon: Icons.auto_awesome_rounded),
                             if (_serviceLabel(state, store) != null)
                               MfPill(label: _serviceLabel(state, store)!, tone: _serviceTone(store)),
+                            if (product.outOfStock)
+                              MfPill(label: state.t('stockOut'), tone: MfTone.red),
                             MfPill(label: state.catalog.catLabel(product.cat, isBn), tone: MfTone.neutral),
                           ],
                         ),
@@ -263,7 +274,14 @@ class _ProductScreenState extends State<ProductScreen> {
               top: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: qty == 0
+                child: product.outOfStock
+                    ? MfButton(
+                        label: state.t('stockOut'),
+                        icon: Icons.remove_shopping_cart_rounded,
+                        color: MfColors.muted,
+                        onPressed: null,
+                      )
+                    : qty == 0
                     ? MfButton(
                         label: state.t('addToCart'),
                         icon: Icons.add_shopping_cart_rounded,

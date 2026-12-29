@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useMemo } from "react";
+import { Suspense, useEffect, useMemo } from "react";
 import { ArrowLeft, Bike, Clock, MapPin, Percent, ShieldCheck, ShoppingBag } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { useQueryParam, pick } from "@/lib/hooks";
@@ -11,12 +11,15 @@ import { storeImage } from "@/lib/media";
 import { EmptyState, Rating } from "@/components/ui";
 
 function StorePageInner() {
-  const { state, totalsFor, setCartQty, clearCart, notify } = useApp();
+  const { state, hydrated, catalogReady, syncCatalog, totalsFor, setCartQty, clearCart, notify } = useApp();
   const id = useQueryParam("id");
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
 
   const store = state.stores.find((s) => s.id === id);
+  useEffect(() => {
+    if (hydrated && id && !store && !catalogReady) void syncCatalog();
+  }, [hydrated, id, store, catalogReady, syncCatalog]);
   const products = useMemo(
     () => state.products.filter((p) => p.storeId === id && p.active),
     [state.products, id],
@@ -32,6 +35,16 @@ function StorePageInner() {
       <div className="page">
         <div className="container">
           <div className="card"><EmptyState emoji="🔎" title={t("Choose a shop first", "আগে একটি দোকান বেছে নিন")} action={<Link href="/stores/" className="btn btn-primary">{t("Browse shops", "দোকান দেখুন")}</Link>} /></div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!store && !catalogReady) {
+    return (
+      <div className="page">
+        <div className="container">
+          <div className="card"><p className="muted">{t("Loading shop…", "দোকান লোড হচ্ছে…")}</p></div>
         </div>
       </div>
     );
@@ -67,7 +80,7 @@ function StorePageInner() {
 
         {/* store hero */}
         <section className="store-hero store-hero-photo" style={{ background: store.gradient }}>
-          <img className="store-hero-img" src={storeImage(store.id)} alt="" />
+          {!store.id.startsWith("M-") ? <img className="store-hero-img" src={storeImage(store.id)} alt="" /> : null}
           <span className="store-hero-shade" aria-hidden />
           <span className="big-em em-chip" aria-hidden>{store.emoji}</span>
           <div className="grow" style={{ minWidth: 240 }}>
@@ -77,8 +90,7 @@ function StorePageInner() {
             </div>
             <h1>{pick(locale, store.name, store.nameBn)}</h1>
             <div className="store-meta" style={{ marginTop: 8 }}>
-              <Rating value={store.rating} count={store.reviews} locale={locale} />
-              <span>·</span>
+              {store.reviews > 0 ? <><Rating value={store.rating} count={store.reviews} locale={locale} /><span>·</span></> : null}
               <span className="row" style={{ gap: 4 }}><Clock size={14} /> {store.deliveryMinutes[0]}–{store.deliveryMinutes[1]} {t("min", "মিনিট")}</span>
               <span>·</span>
               <span className="row" style={{ gap: 4 }}><MapPin size={14} /> {pick(locale, store.area, store.areaBn)}</span>
@@ -173,7 +185,7 @@ function StorePageInner() {
               )}
               <div className="alert mt-2 small" style={{ padding: "10px 12px" }}>
                 <ShieldCheck size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                <span>{t("Fees are calculated by the app. Pay cash on delivery or from Meera Wallet.", "ফি অ্যাপ থেকেই হিসাব হয়। ক্যাশ অন ডেলিভারি বা মীরা ওয়ালেটে দিন।")}</span>
+                <span>{t("Fees and totals are confirmed by the server at checkout. Cash on delivery only — online payment is coming soon.", "চেকআউটে ফি ও মোট টাকা সার্ভার নিশ্চিত করে। এখন শুধু ক্যাশ অন ডেলিভারি — অনলাইন পেমেন্ট শীঘ্রই আসছে।")}</span>
               </div>
             </div>
           </aside>

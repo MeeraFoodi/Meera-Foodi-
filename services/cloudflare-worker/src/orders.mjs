@@ -26,6 +26,8 @@
  */
 
 import { ORDER_STORES, ORDER_PRODUCTS } from "./order_catalog.mjs";
+import { merchantStoreFromApp, merchantCategoryInfo } from "./merchant_catalog.mjs";
+import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
 import {
   SEARCH_TTL_MS, DISPATCH_RADIUS_M, DISPATCH_FALLBACK_MS,
   jres, kvGetJson, kvPutJson, kvList, randomHex, randomOtp, safeEqual, clientIp, cleanStr,
@@ -85,6 +87,8 @@ export function customerOrderView(order, riderLocation) {
     itemCount: order.itemCount,
     subtotal: order.subtotal,
     deliveryFee: order.deliveryFee,
+    discount: order.discount || 0,
+    couponCode: order.couponCode || "",
     total: order.total,
     distanceM: order.distanceM,
     durationS: order.durationS,
@@ -181,7 +185,57 @@ async function orderRiderLocationFor(env, order) {
 }
 
 /* --------------------------- order creation ------------------------------ */
-function buildOrderItems(rawItems, store) {
+const COUPON_CODES = ["MEERA20", "FREEDEL", "FLAT50"];
+
+/** Coupons are validated and applied on the server; the client value is never trusted. */
+export function orderCouponDiscount(rawCode, subtotal, deliveryFee) {
+  const code = String(rawCode || "").trim().toUpperCase();
+  if (!code) return { code: "", discount: 0 };
+  if (code === "MEERA20") {
+    if (subtotal < 300) return { error: "coupon_min_order" };
+    return { code, discount: Math.min(120, Math.round(subtotal * 0.2)) };
+  }
+  if (code === "FREEDEL") {
+    if (subtotal < 499) return { error: "coupon_min_order" };
+    return { code, discount: deliveryFee };
+  }
+  if (code === "FLAT50") {
+    if (subtotal < 400) return { error: "coupon_min_order" };
+    return { code, discount: 50 };
+  }
+  return { error: "invalid_coupon" };
+}
+
+async function resolveStore(env, storeId) {
+  if (ORDER_STORES[storeId]) return ORDER_STORES[storeId];
+  if (!/^M-[A-F0-9]{6}$/.test(storeId)) return null;
+  const app = await kvGetJson(env, "papp:" + storeId);
+  return merchantStoreFromApp(app);
+}
+
+function partnerProductForOrder(raw, storeId, origin) {
+  if (!raw || raw.status !== "approved" || raw.merchantId !== storeId) return null;
+  const price = Number(raw.price);
+  if (!Number.isInteger(price) || price < 1) return null;
+  const image = String(raw.image || "");
+  let imageUrl = "";
+  const media = /^media:([a-f0-9]{24})$/.exec(image) || /^([a-f0-9]{24})$/.exec(image);
+  if (media) imageUrl = origin + "/v1/media/" + media[1];
+  else if (/^https:\/\//.test(image)) imageUrl = image;
+  return {
+    id: raw.id,
+    storeId,
+    en: raw.name,
+    bn: raw.nameBn || raw.name,
+    emoji: merchantCategoryInfo(raw.category).emoji,
+    price,
+    variants: [],
+    stock: raw.stock === null || raw.stock === undefined ? null : Number(raw.stock),
+    imageUrl
+  };
+}
+
+async function buildOrderItems(rawItems, store, resolveProduct) {
   if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 25) {
     return { error: "invalid_items" };
   }
@@ -189,7 +243,7 @@ function buildOrderItems(rawItems, store) {
   for (const raw of rawItems) {
     if (!raw || typeof raw !== "object") return { error: "invalid_items" };
     const productId = cleanStr(raw.productId, 40);
-    const product = ORDER_PRODUCTS[productId];
+    const product = await resolveProduct(productId);
     if (!product || product.storeId !== store.id) return { error: "invalid_item" };
     const qty = Number(raw.qty);
     if (!Number.isInteger(qty) || qty < 1 || qty > 20) return { error: "invalid_qty" };
@@ -204,6 +258,9 @@ function buildOrderItems(rawItems, store) {
     const prev = merged.get(key);
     const nextQty = (prev ? prev.qty : 0) + qty;
     if (nextQty > 20) return { error: "invalid_qty" };
+    if (product.stock !== null && product.stock !== undefined) {
+      if (!Number.isFinite(product.stock) || product.stock < nextQty) return { error: "out_of_stock" };
+    }
     merged.set(key, { productId, product, variantIndex, qty: nextQty });
   }
   const items = [];
@@ -214,7 +271,7 @@ function buildOrderItems(rawItems, store) {
     const lineTotal = unitPrice * qty;
     subtotal += lineTotal;
     itemCount += qty;
-    items.push({
+    const line = {
       productId: product.id,
       variantIndex,
       nameEn: product.en,
@@ -225,7 +282,9 @@ function buildOrderItems(rawItems, store) {
       unitPrice,
       qty,
       lineTotal
-    });
+    };
+    if (product.imageUrl) line.imageUrl = product.imageUrl;
+    items.push(line);
   }
   if (subtotal < 1 || subtotal > 200000) return { error: "order_too_large" };
   return { items, subtotal, itemCount };
@@ -241,10 +300,18 @@ async function createOrder(env, req) {
   if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
   const body = parsed.data;
   const storeId = cleanStr(body.storeId, 40);
-  const store = ORDER_STORES[storeId];
+  const store = await resolveStore(env, storeId);
   if (!store) return jres({ ok: false, error: "invalid_store", field: "storeId" }, 400);
 
-  const built = buildOrderItems(body.items, store);
+  const origin = new URL(req.url).origin;
+  const isPartnerStore = !ORDER_STORES[store.id];
+  const resolveProduct = async (productId) => {
+    if (!productId) return null;
+    if (!isPartnerStore) return ORDER_PRODUCTS[productId] || null;
+    const raw = await kvGetJson(env, "prod:" + productId);
+    return partnerProductForOrder(raw, store.id, origin);
+  };
+  const built = await buildOrderItems(body.items, store, resolveProduct);
   if (built.error) return jres({ ok: false, error: built.error, field: "items" }, 400);
 
   const drop = normPoint(body.delivery || body.drop, "delivery");
@@ -256,25 +323,33 @@ async function createOrder(env, req) {
   if (!phone) return jres({ ok: false, error: "invalid_phone", field: "phone" }, 400);
   const note = cleanStr(body.note, 240);
 
+  const couponCode = cleanStr(body.couponCode, 24).toUpperCase();
+  if (couponCode && !COUPON_CODES.includes(couponCode)) {
+    return jres({ ok: false, error: "invalid_coupon", field: "couponCode" }, 400);
+  }
   const fees = await riderFees(env);
   const commissionPct = fees.deliveryCommissionPct;
-  const deliveryFee = store.fee;
+  const deliveryFee = isPartnerStore ? merchantCategoryInfo(store.category).fee : store.fee;
   const commission = Math.round((deliveryFee * commissionPct) / 100);
   const riderEarning = deliveryFee - commission;
-  const total = built.subtotal + deliveryFee;
+  const coupon = orderCouponDiscount(couponCode, built.subtotal, deliveryFee);
+  if (coupon.error) return jres({ ok: false, error: coupon.error, field: "couponCode" }, 400);
+  const discount = coupon.discount;
+  const total = built.subtotal + deliveryFee - discount;
   const pickup = { name: store.en, label: `${store.en}, ${store.areaEn}`, lat: store.lat, lng: store.lng };
   const distanceM = Math.max(1, Math.round(haversineM(pickup, drop)));
   const durationS = estimatePickupEtaS(distanceM, "parcel", "food");
   const km = Math.round((distanceM / 1000) * 10) / 10;
   const now = Date.now();
   const id = "OD-" + randomHex(5).toUpperCase();
+  const notifyKey = sanitizeNotifyKey(body.notifyKey);
   const order = {
     id, kind: "order", status: "searching", payment: "cash",
     storeId: store.id,
     store: publicStore(store),
     pickup, drop,
     items: built.items, itemCount: built.itemCount,
-    subtotal: built.subtotal, deliveryFee, total,
+    subtotal: built.subtotal, deliveryFee, discount, couponCode: coupon.code, total,
     distanceM, durationS, km,
     commissionPct, commission, riderEarning,
     deliveryOtp: randomOtp(),
@@ -283,11 +358,19 @@ async function createOrder(env, req) {
     createdAt: now, updatedAt: now, expiresAt: now + SEARCH_TTL_MS,
     history: [{ at: now, action: "created", by: "customer", note: "order:" + store.id }]
   };
+  if (notifyKey) order.notifyKey = notifyKey;
   await kvPutJson(env, "order:" + id, order);
   await kvIndexAdd(env, "open:orders", id);
   await kvPutJson(env, "oidx:" + String(now).padStart(14, "0") + "-" + id, {
     id, storeId: store.id, service: store.service, status: order.status, total, createdAt: now
   }, { expirationTtl: 60 * 86400 });
+  await pushNotification(env, notifyKey, {
+    kind: "order", ref: id,
+    title: "Order " + id + " placed",
+    titleBn: "অর্ডার " + id + " নিশ্চিত হয়েছে",
+    body: store.en + " — cash on delivery " + total + " BDT. Searching for a rider.",
+    bodyBn: store.bn + " — ক্যাশ অন ডেলিভারি " + total + " টাকা। রাইডার খোঁজা হচ্ছে।"
+  });
   return jres({
     ok: true,
     order: customerOrderView(order, null),
@@ -353,6 +436,13 @@ async function customerCancelOrder(env, req, id) {
   await kvIndexRemove(env, "open:orders", order.id);
   await clearActive(env, order.riderId, order.id);
   try { await env.KV.delete("trk:" + order.id); } catch (e) {}
+  await pushNotification(env, order.notifyKey, {
+    kind: "order", ref: order.id,
+    title: "Order " + order.id + " cancelled",
+    titleBn: "অর্ডার " + order.id + " বাতিল হয়েছে",
+    body: "Your order was cancelled. No cash was charged.",
+    bodyBn: "আপনার অর্ডারটি বাতিল হয়েছে। কোনো টাকা কাটা হয়নি।"
+  });
   return jres({ ok: true, order: customerOrderView(order, null) });
 }
 
@@ -468,6 +558,13 @@ async function riderAcceptOrder(env, id, app, origin) {
   await env.KV.put("rider:active:" + app.id, order.id);
   await kvPutJson(env, "rtrip:" + app.id + ":" + String(order.createdAt).padStart(14, "0") + "-" + order.id, order.id);
   await kvIndexAdd(env, "rtrips:" + app.id, order.id);
+  await pushNotification(env, order.notifyKey, {
+    kind: "order", ref: order.id,
+    title: "Rider accepted " + order.id,
+    titleBn: "রাইডার নিয়েছেন " + order.id,
+    body: (order.rider.name || "Your rider") + " is heading to " + order.store.en + ".",
+    bodyBn: (order.rider.name || "রাইডার") + " দোকানে যাচ্ছেন — " + order.store.bn + "।"
+  });
   return jres({ ok: true, booking: riderOrderView(order) });
 }
 
@@ -543,6 +640,13 @@ async function riderDeliverOrder(env, req, id, app) {
       });
     }
   }
+  await pushNotification(env, order.notifyKey, {
+    kind: "order", ref: order.id,
+    title: "Order " + order.id + " delivered",
+    titleBn: "অর্ডার " + order.id + " ডেলিভারি হয়েছে",
+    body: "Delivered by " + ((order.rider && order.rider.name) || "your rider") + ". Thank you for ordering with Meera Foodi!",
+    bodyBn: "ডেলিভারি সম্পন্ন করেছেন " + ((order.rider && order.rider.name) || "রাইডার") + "। মীরা ফুডির সাথে থাকার জন্য ধন্যবাদ!"
+  });
   const view = riderOrderView(order);
   view.earning = earning;
   return jres({ ok: true, booking: view });

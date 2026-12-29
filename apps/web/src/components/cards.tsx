@@ -66,7 +66,9 @@ export function ProductCard({ product, store, disabled }: { product: Product; st
   return (
     <article className="product-card">
       <div className="product-thumb product-thumb-photo" style={{ background: store.gradient }}>
-        <img className="cover-img" src={productImage(product.id, product.storeId)} alt="" loading="lazy" />
+        {product.imageUrl || !product.id.startsWith("P-") ? (
+          <img className="cover-img" src={product.imageUrl || productImage(product.id, product.storeId)} alt="" loading="lazy" />
+        ) : null}
         <span className="thumb-chip" aria-hidden>{product.emoji}</span>
         {product.unit ? <span className="unit">{pick(locale, product.unit, product.unitBn ?? product.unit)}</span> : null}
         {product.popular ? <span className="hot">{pick(locale, "Popular", "জনপ্রিয়")}</span> : null}

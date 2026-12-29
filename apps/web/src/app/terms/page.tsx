@@ -38,11 +38,11 @@ export default function TermsPage() {
           ],
         },
         {
-          hEn: "4. Wallet and payments",
-          hBn: "৪. ওয়ালেট ও পেমেন্ট",
+          hEn: "4. Payments",
+          hBn: "৪. পেমেন্ট",
           items: [
-            { en: "Cash on delivery and Meera Wallet are the active payment methods. bKash, Nagad and card/bank payments are not available yet. The ৳100 welcome bonus is given once per mobile number; wallet balance and cashback can be used inside the app for orders, rides and parcels and cannot be withdrawn as cash.", bn: "ক্যাশ অন ডেলিভারি ও মীরা ওয়ালেট চালু পেমেন্ট পদ্ধতি। বিকাশ, নগদ ও কার্ড/ব্যাংক পেমেন্ট এখনো নেই। ৳১০০ স্বাগতম বোনাস প্রতি মোবাইল নম্বরে একবার; ওয়ালেট ব্যালেন্স ও ক্যাশব্যাক অ্যাপের ভেতরে অর্ডার, রাইড ও পার্সেলে ব্যবহার করা যায়, নগদে তোলা যায় না।" },
-            { en: "Meera Wallet is an in-app advance/credit record, not a bank account or licensed mobile financial service.", bn: "মীরা ওয়ালেট অ্যাপের ভেতরের অগ্রিম/ক্রেডিট হিসাব, ব্যাংক অ্যাকাউন্ট বা লাইসেন্সপ্রাপ্ত মোবাইল ফাইন্যান্সিয়াল সার্ভিস নয়।" },
+            { en: "Cash on delivery is the only active payment method for orders, rides and parcels. Meera Wallet, bKash, Nagad and card/bank payments are not available yet and are shown as “coming soon”.", bn: "অর্ডার, রাইড ও পার্সেলে এখন শুধু ক্যাশ অন ডেলিভারি চালু। মীরা ওয়ালেট, বিকাশ, নগদ ও কার্ড/ব্যাংক পেমেন্ট এখনো নেই এবং “শীঘ্রই আসছে” হিসেবে দেখানো হয়।" },
+            { en: "Do not send money to anyone outside the app claiming to be from Meera Foodi; cash is paid to the rider only after delivery.", bn: "মীরা ফুডির নাম ব্যবহার করা কাউকে অ্যাপের বাইরে টাকা পাঠাবেন না; ডেলিভারির পর রাইডারকে ক্যাশ দিন।" },
           ],
         },
         {

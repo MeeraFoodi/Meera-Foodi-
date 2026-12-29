@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_release.dart';
 import 'booking.dart';
+import 'engagement.dart';
 import 'order.dart';
 import 'place.dart';
 
@@ -46,9 +47,10 @@ class RouteEstimate {
 
 /// Thin HTTP client for the Meera Foodi Cloudflare Worker (`api.meerafoodi.xyz`).
 ///
-/// Only endpoints that actually exist on the Worker are implemented here:
-/// config, SMS OTP, email OTP, Google sign-in exchange, geocoding, route
-/// estimates, live ride/parcel bookings (v2.2) and the app release lookup.
+/// Implements the live endpoints used by the customer app: config, SMS/email
+/// OTP, Google sign-in exchange, geocoding, route estimates, ride/parcel
+/// bookings, cash orders, public approved-merchant catalogue, device
+/// notification inbox, support tickets and the app release lookup.
 class MeeraApi {
   MeeraApi({http.Client? client, this.baseUrl = 'https://api.meerafoodi.xyz'}) : _client = client ?? http.Client();
 
@@ -196,6 +198,7 @@ class MeeraApi {
     required String customerName,
     required String customerPhone,
     String note = '',
+    String notifyKey = '',
   }) async {
     final json = await _post('/v1/bookings', {
       'kind': kind,
@@ -206,6 +209,7 @@ class MeeraApi {
       'durationS': durationS.round(),
       'customer': {'name': customerName, 'phone': customerPhone},
       'note': note,
+      if (notifyKey.isNotEmpty) 'notifyKey': notifyKey,
     });
     final booking = MfBooking.tryParse(json['booking']);
     if (booking == null) throw ApiException('booking_failed');
@@ -244,6 +248,8 @@ class MeeraApi {
     required String customerName,
     required String customerPhone,
     String note = '',
+    String couponCode = '',
+    String notifyKey = '',
   }) async {
     final json = await _post('/v1/orders', {
       'storeId': storeId,
@@ -251,6 +257,8 @@ class MeeraApi {
       'delivery': {'name': drop.name, 'label': drop.label, 'lat': drop.lat, 'lng': drop.lng},
       'customer': {'name': customerName, 'phone': customerPhone},
       'note': note,
+      if (couponCode.trim().isNotEmpty) 'couponCode': couponCode.trim(),
+      if (notifyKey.isNotEmpty) 'notifyKey': notifyKey,
     });
     final order = MfOrder.tryParse(json['order']);
     if (order == null) throw ApiException('order_failed');
@@ -291,6 +299,72 @@ class MeeraApi {
     final order = MfOrder.tryParse(json['order']);
     if (order == null) throw ApiException('order_failed');
     return order;
+  }
+
+
+  /* ---------------------- public merchant catalogue ---------------------- */
+
+  /// Approved merchant storefronts + products from `/v1/catalog/products`.
+  Future<Map<String, dynamic>> publicCatalog() => _get('/v1/catalog/products?limit=120');
+
+  /* ------------------- notifications + support tickets ------------------- */
+
+  Future<List<MfAppNotification>> listNotifications(String key) async {
+    final json = await _post('/v1/notifications/list', {'key': key});
+    final raw = json['notifications'];
+    final out = <MfAppNotification>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) out.add(MfAppNotification.fromJson(item.cast<String, dynamic>()));
+      }
+    }
+    return out;
+  }
+
+  Future<MfSupportTicket> createSupportTicket({
+    required String name,
+    required String phone,
+    required String subject,
+    required String message,
+    String orderId = '',
+    String notifyKey = '',
+  }) async {
+    final json = await _post('/v1/support/tickets', {
+      'name': name,
+      'phone': phone,
+      'subject': subject,
+      'message': message,
+      if (orderId.trim().isNotEmpty) 'orderId': orderId.trim(),
+      if (notifyKey.isNotEmpty) 'notifyKey': notifyKey,
+    });
+    final ticket = _ticketFrom(json);
+    if (ticket == null) throw ApiException('ticket_failed');
+    return ticket;
+  }
+
+  Future<MfSupportTicket> getSupportTicket(String id) async {
+    final json = await _get('/v1/support/tickets/${Uri.encodeComponent(id)}');
+    final ticket = _ticketFrom(json);
+    if (ticket == null) throw ApiException('ticket_failed');
+    return ticket;
+  }
+
+  Future<MfSupportTicket> replySupportTicket(String id, String message) async {
+    final json = await _post('/v1/support/tickets/${Uri.encodeComponent(id)}/reply', {'message': message});
+    final ticket = _ticketFrom(json);
+    if (ticket == null) throw ApiException('ticket_failed');
+    return ticket;
+  }
+
+  static MfSupportTicket? _ticketFrom(Map<String, dynamic> json) {
+    final raw = json['ticket'];
+    if (raw is! Map) return null;
+    try {
+      final t = MfSupportTicket.fromJson(raw.cast<String, dynamic>());
+      return t.id.isEmpty ? null : t;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Converts the Worker `geometry` array into `[lat, lng]` doubles, dropping

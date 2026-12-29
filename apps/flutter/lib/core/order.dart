@@ -138,6 +138,8 @@ class MfOrder {
     required this.km,
     required this.createdAt,
     required this.updatedAt,
+    this.discount = 0,
+    this.couponCode = '',
     this.deliveryOtp = '',
     this.customerName = '',
     this.customerPhone = '',
@@ -166,6 +168,8 @@ class MfOrder {
   final int itemCount;
   final int subtotal;
   final int deliveryFee;
+  final int discount;
+  final String couponCode;
   final int total;
   final double distanceM;
   final double durationS;
@@ -227,6 +231,8 @@ class MfOrder {
       itemCount: (j['itemCount'] as num?)?.toInt() ?? items.fold<int>(0, (s, e) => s + e.qty),
       subtotal: (j['subtotal'] as num?)?.toInt() ?? 0,
       deliveryFee: (j['deliveryFee'] as num?)?.toInt() ?? 0,
+      discount: (j['discount'] as num?)?.toInt() ?? 0,
+      couponCode: (j['couponCode'] ?? '').toString(),
       total: (j['total'] as num?)?.toInt() ?? 0,
       distanceM: (j['distanceM'] as num?)?.toDouble() ?? 0,
       durationS: (j['durationS'] as num?)?.toDouble() ?? 0,
@@ -264,6 +270,8 @@ class MfOrder {
         'itemCount': itemCount,
         'subtotal': subtotal,
         'deliveryFee': deliveryFee,
+        'discount': discount,
+        'couponCode': couponCode,
         'total': total,
         'distanceM': distanceM,
         'durationS': durationS,

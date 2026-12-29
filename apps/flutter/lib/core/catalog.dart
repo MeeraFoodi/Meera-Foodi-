@@ -93,6 +93,8 @@ class MfProduct {
     required this.descBn,
     required this.tag,
     required this.variants,
+    this.stock,
+    this.imageUrl = '',
   });
 
   final String id;
@@ -106,6 +108,15 @@ class MfProduct {
   final String descBn;
   final String tag;
   final List<MfVariant> variants;
+
+  /// Null means unlimited (bundled catalog and merchant products without a
+  /// stock count); 0 means out of stock.
+  final int? stock;
+
+  /// Remote photo URL for approved merchant products (empty when none).
+  final String imageUrl;
+
+  bool get outOfStock => stock != null && stock! <= 0;
 
   String label(bool isBn) => isBn ? bn : en;
   String desc(bool isBn) => isBn ? (descBn.isEmpty ? descEn : descBn) : descEn;
@@ -390,7 +401,116 @@ class MfCatalog {
 
   String catLabel(String cat, bool isBn) {
     final c = cats[cat];
-    if (c == null) return cat;
-    return isBn ? c[1] : c[0];
+    if (c != null) return isBn ? c[1] : c[0];
+    final live = mfMerchantCategoryLabel(cat, isBn);
+    return live.isEmpty ? cat : live;
   }
+
+  /// Returns a new catalogue with the old live (approved merchant) stores and
+  /// products replaced by [stores]/[products] while keeping the bundled
+  /// catalogue untouched.
+  MfCatalog mergedWith({required List<MfStore> stores, required List<MfProduct> products}) {
+    final keepStores = this.stores.where((s) => !s.id.startsWith('M-')).toList(growable: false);
+    final keepProducts = this.products.where((p) => !p.id.startsWith('P-')).toList(growable: false);
+    return MfCatalog(
+      areas: areas,
+      stores: [...keepStores, ...stores],
+      products: [...keepProducts, ...products],
+      offers: offers,
+      vehicles: vehicles,
+      parcelTypes: parcelTypes,
+      cats: cats,
+    );
+  }
+}
+
+const Map<String, List<String>> _merchantCats = {
+  'food': ['Food', 'খাবার'],
+  'grocery': ['Grocery', 'মুদি বাজার'],
+  'toy': ['Toy', 'খেলনা'],
+  'gadget': ['Gadget', 'গ্যাজেট'],
+  'fashion': ['Fashion', 'ফ্যাশন'],
+  'pharmacy': ['Pharmacy', 'ফার্মেসি'],
+  'home': ['Home', 'হোম'],
+  'other': ['Shopping', 'কেনাকাটা'],
+};
+
+String mfMerchantCategoryLabel(String category, bool isBn) {
+  final c = _merchantCats[category];
+  if (c == null) return '';
+  return isBn ? c[1] : c[0];
+}
+
+String _gradientFor(String service, String category) {
+  switch (service) {
+    case 'food':
+      return '#C8440B|#F4A300';
+    case 'grocery':
+    case 'pharmacy':
+      return '#15803D|#22C55E';
+    default:
+      return '#6D28D9|#A78BFA';
+  }
+}
+
+/// Maps a Worker `/v1/catalog/products` store row into a storefront.
+MfStore? mfLiveStoreFromJson(Map<String, dynamic> j) {
+  final id = (j['id'] ?? '').toString();
+  if (id.isEmpty) return null;
+  final rawService = (j['service'] ?? '').toString();
+  final service = const ['food', 'grocery', 'shop', 'pharmacy'].contains(rawService) ? rawService : 'shop';
+  final category = (j['category'] ?? 'other').toString();
+  final grad = _gradientFor(service, category).split('|');
+  final catEn = mfMerchantCategoryLabel(category, false);
+  final catBn = mfMerchantCategoryLabel(category, true);
+  final areaEn = (j['area'] ?? 'Dhaka').toString();
+  final areaBn = (j['areaBn'] ?? 'ঢাকা').toString();
+  final name = (j['name'] ?? j['nameBn'] ?? '').toString();
+  final nameBn = (j['nameBn'] ?? j['name'] ?? '').toString();
+  return MfStore(
+    id: id,
+    service: service,
+    en: name,
+    bn: nameBn,
+    emoji: (j['emoji'] ?? (service == 'food' ? '🍽️' : (service == 'grocery' ? '🛒' : '🛍️'))).toString(),
+    c1: grad[0],
+    c2: grad[1],
+    rating: 0,
+    reviews: 0,
+    etaMin: 25,
+    etaMax: 40,
+    fee: (j['deliveryFee'] as num?)?.toInt() ?? (j['fee'] as num?)?.toInt() ?? 0,
+    tagsEn: [if (catEn.isNotEmpty) catEn, if (areaEn.isNotEmpty) areaEn],
+    tagsBn: [if (catBn.isNotEmpty) catBn, if (areaBn.isNotEmpty) areaBn],
+    promoEn: '',
+    promoBn: '',
+    featured: false,
+  );
+}
+
+/// Maps a Worker `/v1/catalog/products` product row into a catalog product.
+MfProduct? mfLiveProductFromJson(Map<String, dynamic> j) {
+  final id = (j['id'] ?? '').toString();
+  final storeId = (j['storeId'] ?? j['merchantId'] ?? '').toString();
+  if (id.isEmpty || storeId.isEmpty) return null;
+  final category = (j['category'] ?? 'other').toString();
+  final name = (j['name'] ?? j['nameBn'] ?? '').toString();
+  final nameBn = (j['nameBn'] ?? '').toString();
+  final rawStock = j['stock'];
+  final stock = rawStock is num ? rawStock.toInt() : null;
+  return MfProduct(
+    id: id,
+    storeId: storeId,
+    cat: category,
+    en: name,
+    bn: nameBn.isEmpty ? name : nameBn,
+    price: (j['price'] as num?)?.toInt() ?? 0,
+    emoji: (j['emoji'] ?? (category == 'food' ? '🍽️' : (category == 'grocery' ? '🛒' : '🛍️'))).toString(),
+    descEn: (j['description'] ?? '').toString(),
+    descBn: '',
+    tag: '',
+    variants: const [],
+    stock: stock == null ? null : (stock < 0 ? 0 : stock),
+    imageUrl: (j['imageUrl'] ?? '').toString(),
+  );
 }

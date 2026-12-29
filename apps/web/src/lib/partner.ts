@@ -85,6 +85,7 @@ export interface PartnerApplication {
 export interface PartnerProduct {
   id: string;
   merchantId: string;
+  storeId?: string;
   shopName: string;
   name: string;
   nameBn?: string;
@@ -99,6 +100,9 @@ export interface PartnerProduct {
   rejectReason?: string;
   updatedAt: number;
   createdAt?: number;
+  deliveryFee?: number;
+  service?: string;
+  emoji?: string;
 }
 
 export interface LedgerEntry {

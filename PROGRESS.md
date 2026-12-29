@@ -409,3 +409,20 @@
 - **KV.list still blocked today:** `papps:all`/`papps:allfull`, `prods:all` and open/delivery indexes (`open:books`, `open:orders`, `online:riders`) are missing in production until a list scan succeeds after quota reset. Until then legacy applications/products are missing from admin lists (now flagged with the console warning) and `/v1/catalog/products` returns `[]`; new records are indexed immediately.
 - **Not verified on a real device:** no Android device/emulator or browser here; live approved-rider login with a real token/OTP and visual console warning check are covered by Worker tests + jsdom only.
 - **Known pilot limits unchanged:** KV no compare-and-swap (first-accept race), KV free-tier ~1,000 writes/lists per day, cash only, no background GPS, no push notifications, legacy application/product records still need the post-reset scan; Rider v1.3.0 fresh-install report remains open pending exact installer error/device details.
+
+
+## v2.6.0 — dynamic merchant catalogue, coupons, notifications inbox, support tickets (cash only)
+
+- **Worker:**
+  - `src/merchant_catalog.mjs` maps approved merchant applications (`M-XXXXXX`) into storefronts (category → service, flat delivery fee, area-centre pickup coordinates) used by both `/v1/orders` and the public catalogue.
+  - `GET /v1/catalog/products` now also returns `stores` (approved merchant storefronts with approved-product counts); new `GET /v1/catalog/stores`. Products include `storeId`, `deliveryFee`, `service`, `emoji`.
+  - `/v1/orders` validates stock, applies server-side coupons (`MEERA20` min 300 20% max 120, `FREEDEL` min 499 fee free, `FLAT50` min 400 flat 50), stores `discount`/`couponCode`, enforces cash payment and dynamic merchant store ownership/approval.
+  - `src/engagement.mjs`: KV device-key inbox (`notifyKey` → `ntf:<key>:<id>` + index, max 60, 30-day TTL) written by order/booking create/accept/deliver/complete/cancel and support reply; `POST /v1/notifications/list`; support tickets `ST-XXXXXXXXXX` (`POST /v1/support/tickets`, `GET /v1/support/tickets/<id>`, `POST /v1/support/tickets/<id>/reply`) plus admin `/v1/admin/ops/support` list/reply.
+  - Tests: `test/engagement.test.mjs` added; `node --test test/*.test.mjs` → **50/50 pass**.
+- **Website:** `src/lib/live.ts` client + mappers; `syncCatalog()` merges live approved merchant stores/products into persisted catalogue state (dynamic entries replaced each sync, stale cart lines pruned); `/catalogue` cards link to `/store/?id=` and add to cart; product/store photos fallback; checkout creates server orders with `notifyKey`/coupon, ride/parcel pages create/poll/cancel/rate live bookings; `/orders`, `/orders/track`, `/notifications` sync from the Worker; `/help` has real support ticket UI (`SupportTickets.tsx`); wallet page and legal/help copy updated to cash-only with honest coming-soon items; `pnpm typecheck:web` and `pnpm build:web` pass; `web-harness.mjs` passes.
+- **Customer app (`apps/flutter`, `2.6.0+260`):**
+  - `AppState.refreshCatalog()` pulls `/v1/catalog/products` on shell start and merges approved merchant stores/products into `catalog` (bundled catalogue kept offline); `MfProduct.stock/imageUrl` with out-of-stock badges/disabled add button and network photos; product grids/rails pass `image_url`/`out_of_stock`.
+  - Checkout sheet adds optional coupon code, sends `couponCode` + random persisted device `notifyKey`; order tracking shows server discount/coupon; booking creation sends `notifyKey`; error mapping for `invalid_coupon`, `coupon_min_order`, `out_of_stock`.
+  - Real `MessagesScreen` (`/v1/notifications/list`, pull refresh, unread markers persisted, tap opens order/booking/ticket tracking) and real `SupportScreen` ticket form, device ticket list and `SupportTicketThreadScreen` replies; `core/engagement.dart` models; `api.dart` methods; bn/en strings updated (`faq1A`, offers note, ticket/messages copy).
+  - Tests: `flutter analyze` clean; `flutter test` — see final section below.
+- **Online payment remains off (cash only); wallet top-up and product reviews stay marked coming soon.**
