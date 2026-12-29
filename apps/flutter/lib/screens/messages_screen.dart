@@ -65,7 +65,7 @@ class MessagesScreen extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    'v2.1.0',
+                                    'v2.1.1',
                                     style: context.mfText.labelSmall?.copyWith(fontSize: 11),
                                   ),
                                 ],

@@ -9,6 +9,7 @@ import '../core/app_state.dart';
 import '../core/catalog.dart';
 import '../core/fare.dart';
 import '../core/nav.dart';
+import '../core/place.dart';
 import '../core/ui.dart';
 import '../widgets/area_picker.dart';
 import '../widgets/mf_map.dart';
@@ -27,8 +28,8 @@ class ParcelScreen extends StatefulWidget {
 
 class _ParcelScreenState extends State<ParcelScreen> {
   final TextEditingController _receiver = TextEditingController();
-  String? _fromId;
-  String? _toId;
+  MfPlace? _from;
+  MfPlace? _to;
   String _typeId = 'document';
   RouteEstimate? _route;
   bool _loading = false;
@@ -43,10 +44,7 @@ class _ParcelScreenState extends State<ParcelScreen> {
     if (_initialised) return;
     _initialised = true;
     final state = AppScope.read(context);
-    final homeArea = state.areaId;
-    if (homeArea != null && state.catalog.area(homeArea) != null) {
-      _fromId = homeArea;
-    }
+    _from = state.startPlace;
     if (state.catalog.parcelTypes.isNotEmpty) {
       _typeId = state.catalog.parcelTypes.first.id;
     }
@@ -56,11 +54,6 @@ class _ParcelScreenState extends State<ParcelScreen> {
   void dispose() {
     _receiver.dispose();
     super.dispose();
-  }
-
-  MfArea? _area(String? id) {
-    if (id == null) return null;
-    return AppScope.read(context).catalog.area(id);
   }
 
   MfParcelType _typeOf(AppState state) {
@@ -74,18 +67,21 @@ class _ParcelScreenState extends State<ParcelScreen> {
 
   Future<void> _openPicker({required bool from}) async {
     final state = AppScope.read(context);
-    final picked = await pickMfArea(
+    final start = state.startPlace;
+    final picked = await pickMfPlace(
       context,
-      selectedId: from ? _fromId : _toId,
+      selected: from ? _from : _to,
       title: state.t(from ? 'parcelFrom' : 'parcelTo'),
       accent: MfColors.parcel,
+      nearLat: start?.lat,
+      nearLng: start?.lng,
     );
     if (picked == null || !mounted) return;
     setState(() {
       if (from) {
-        _fromId = picked;
+        _from = picked;
       } else {
-        _toId = picked;
+        _to = picked;
       }
     });
     _estimate();
@@ -93,19 +89,19 @@ class _ParcelScreenState extends State<ParcelScreen> {
 
   void _swap() {
     setState(() {
-      final tmp = _fromId;
-      _fromId = _toId;
-      _toId = tmp;
+      final tmp = _from;
+      _from = _to;
+      _to = tmp;
     });
     _estimate();
   }
 
   Future<void> _estimate() async {
     final state = AppScope.read(context);
-    final from = _area(_fromId);
-    final to = _area(_toId);
+    final from = _from;
+    final to = _to;
     final seq = ++_seq;
-    if (from == null || to == null || from.id == to.id) {
+    if (from == null || to == null || from.samePoint(to)) {
       setState(() {
         _route = null;
         _loading = false;
@@ -171,10 +167,10 @@ class _ParcelScreenState extends State<ParcelScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final isBn = state.isBn;
-    final from = _area(_fromId);
-    final to = _area(_toId);
+    final from = _from;
+    final to = _to;
     final type = _typeOf(state);
-    final sameArea = from != null && to != null && from.id == to.id;
+    final sameArea = from != null && to != null && from.samePoint(to);
     final both = from != null && to != null && !sameArea;
     final route = _route;
     final km = route == null ? null : mfRoundKm(route.km);

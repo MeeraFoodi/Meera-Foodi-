@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'catalog.dart';
 import 'images.dart';
+import 'place.dart';
 import 'strings.dart';
 
 /// Signed-in (or guest) session stored on the device.
@@ -64,6 +65,7 @@ class AppState extends ChangeNotifier {
   static const _kAddress = 'mf.address';
   static const _kLat = 'mf.lat';
   static const _kLng = 'mf.lng';
+  static const _kPlace = 'mf.place';
   static const _kSession = 'mf.session';
   static const _kCart = 'mf.cart';
   static const _kFavs = 'mf.favs';
@@ -92,8 +94,38 @@ class AppState extends ChangeNotifier {
 
   String get areaLabel => area?.label(isBn) ?? '';
 
+  /// Searched / map / GPS place saved with the area (null when the user only
+  /// picked an area from the list).
+  MfPlace? get homePlace {
+    final raw = _prefs.getString(_kPlace);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final p = MfPlace.fromJson(decoded.cast<String, dynamic>());
+        if (p.label.isNotEmpty) return p;
+      }
+    } catch (_) {
+      // Corrupt entry is ignored.
+    }
+    return null;
+  }
+
+  /// Best point to start a Ride / Parcel from: the exact saved place, else the
+  /// chosen area centre.
+  MfPlace? get startPlace {
+    final p = homePlace;
+    if (p != null) return p;
+    final a = area;
+    return a == null ? null : MfPlace.fromArea(a, isBn: isBn);
+  }
+
   String get displayAddress {
-    final parts = <String>[if (area != null) area!.label(isBn), if (address.trim().isNotEmpty) address.trim()];
+    final place = homePlace;
+    final parts = <String>[
+      if (place != null && !place.isArea) place.label else if (area != null) area!.label(isBn),
+      if (address.trim().isNotEmpty) address.trim(),
+    ];
     return parts.join(', ');
   }
 
@@ -134,15 +166,22 @@ class AppState extends ChangeNotifier {
   double? get pinLng => _prefs.getDouble(_kLng);
   bool get hasPin => pinLat != null && pinLng != null;
 
-  Future<void> setArea(String id, String addressLine, {double? lat, double? lng}) async {
+  Future<void> setArea(String id, String addressLine, {double? lat, double? lng, MfPlace? place}) async {
     await _prefs.setString(_kArea, id);
     await _prefs.setString(_kAddress, addressLine.trim());
-    if (lat != null && lng != null) {
-      await _prefs.setDouble(_kLat, lat);
-      await _prefs.setDouble(_kLng, lng);
+    final pLat = lat ?? place?.lat;
+    final pLng = lng ?? place?.lng;
+    if (pLat != null && pLng != null) {
+      await _prefs.setDouble(_kLat, pLat);
+      await _prefs.setDouble(_kLng, pLng);
     } else {
       await _prefs.remove(_kLat);
       await _prefs.remove(_kLng);
+    }
+    if (place != null && !place.isArea) {
+      await _prefs.setString(_kPlace, jsonEncode(place.copyWith(areaId: id).toJson()));
+    } else {
+      await _prefs.remove(_kPlace);
     }
     notifyListeners();
   }

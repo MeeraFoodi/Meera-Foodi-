@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'place.dart';
+
 /// Error raised for any failed Worker call. [code] is the Worker error string
 /// (e.g. `invalid_phone`, `sms_not_configured`, `network`, `route_failed`).
 class ApiException implements Exception {
@@ -102,6 +104,45 @@ class MeeraApi {
 
   Future<Map<String, dynamic>> exchangeGoogleTicket(String ticket) =>
       _post('/v1/auth/google/exchange', {'ticket': ticket});
+
+  /// Place search anywhere in Bangladesh (Worker proxies Photon / Nominatim
+  /// on OpenStreetMap data). [nearLat]/[nearLng] bias results to the user.
+  Future<List<MfPlace>> geocode(String query, {double? nearLat, double? nearLng, int limit = 8}) async {
+    final q = query.trim();
+    if (q.length < 2) return const <MfPlace>[];
+    var path = '/v1/geocode?q=${Uri.encodeQueryComponent(q)}&limit=$limit';
+    if (nearLat != null && nearLng != null) {
+      path += '&near=${nearLat.toStringAsFixed(4)},${nearLng.toStringAsFixed(4)}';
+    }
+    final json = await _get(path);
+    return parsePlaces(json['results']);
+  }
+
+  /// Address text for a map pin / GPS fix; null when nothing is known there.
+  Future<MfPlace?> reverseGeocode(double lat, double lng) async {
+    try {
+      final json = await _get('/v1/geocode/reverse?at=${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}');
+      final raw = json['place'];
+      if (raw is! Map) return null;
+      final p = MfPlace.fromJson(raw.cast<String, dynamic>());
+      if (p.label.isEmpty) return null;
+      return MfPlace(name: p.name, label: p.label, lat: lat, lng: lng, kind: p.kind, source: 'map');
+    } on ApiException {
+      return null;
+    }
+  }
+
+  static List<MfPlace> parsePlaces(Object? raw) {
+    if (raw is! List) return const <MfPlace>[];
+    final out = <MfPlace>[];
+    for (final item in raw) {
+      if (item is! Map) continue;
+      final p = MfPlace.fromJson(item.cast<String, dynamic>());
+      if (p.label.isEmpty || p.lat == 0 && p.lng == 0) continue;
+      out.add(p);
+    }
+    return out;
+  }
 
   /// Native Google Sign-In: the Worker verifies the on-device ID token.
   Future<Map<String, dynamic>> verifyGoogleIdToken(String idToken) =>

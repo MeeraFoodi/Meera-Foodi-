@@ -508,3 +508,66 @@ test("native Google Sign-In: /v1/auth/google/token verifies the ID token and con
   res = await call(off, "POST", "/v1/auth/google/token", { idToken }, {}, good);
   assert.equal(res.status, 503);
 });
+
+test("geocode: Photon search normalised to BD places, Nominatim fallback, reverse lookup, validation", async () => {
+  const env = { KV: makeKV(), ...BASE_ENV };
+  const photon = {
+    type: "FeatureCollection", features: [
+      { type: "Feature", properties: { osm_type: "W", osm_id: 24448713, osm_key: "shop", osm_value: "mall", type: "house", name: "Bashundhara City", street: "Panthapath", locality: "Bangla Motor", city: "Dhaka", country: "Bangladesh", countrycode: "BD" }, geometry: { type: "Point", coordinates: [90.3906411, 23.751142] } },
+      { type: "Feature", properties: { osm_type: "N", osm_id: 1, osm_key: "shop", osm_value: "mall", name: "Bashundhara Mall Kolkata", city: "Kolkata", countrycode: "IN" }, geometry: { type: "Point", coordinates: [88.36, 22.57] } },
+    ]
+  };
+  const calls = [];
+  const ff = fakeFetch(calls, [
+    ["photon.komoot.io/api", (u) => new Response(JSON.stringify(photon), { status: 200 })],
+  ]);
+  let res = await call(env, "GET", "/v1/geocode?q=bashundhara%20city&near=23.78,90.40", null, {}, ff);
+  assert.equal(res.status, 200);
+  let data = await res.json();
+  assert.equal(data.ok, true);
+  assert.equal(data.provider, "photon");
+  assert.equal(data.results.length, 1, "non-BD result must be dropped");
+  assert.equal(data.results[0].name, "Bashundhara City");
+  assert.equal(data.results[0].label, "Bashundhara City, Panthapath, Bangla Motor, Dhaka");
+  assert.equal(data.results[0].lat, 23.751142);
+  assert.equal(data.results[0].lng, 90.390641);
+  assert.equal(data.results[0].kind, "mall");
+  assert.ok(calls[0].url.includes("bbox=88.0%2C20.5%2C92.7%2C26.7") || calls[0].url.includes("bbox=88.0,20.5,92.7,26.7"));
+  assert.ok(calls[0].init.headers["User-Agent"].startsWith("MeeraFoodi/"));
+
+  // Photon empty -> Nominatim fallback
+  const ff2 = fakeFetch([], [
+    ["photon.komoot.io/api", () => new Response(JSON.stringify({ features: [] }), { status: 200 })],
+    ["nominatim.openstreetmap.org/search", () => new Response(JSON.stringify([
+      { osm_type: "way", osm_id: 5, lat: "23.8103", lon: "90.4125", name: "Jamuna Future Park", type: "mall", category: "shop", display_name: "Jamuna Future Park, Progoti Sarani, Bashundhara, Dhaka", address: { road: "Progoti Sarani", suburb: "Bashundhara", city: "Dhaka", country_code: "bd" } }
+    ]), { status: 200 })]
+  ]);
+  res = await call(env, "GET", "/v1/geocode?q=jamuna%20future%20park", null, {}, ff2);
+  data = await res.json();
+  assert.equal(data.provider, "nominatim");
+  assert.equal(data.results[0].label, "Jamuna Future Park, Progoti Sarani, Bashundhara, Dhaka");
+
+  // validation
+  res = await call(env, "GET", "/v1/geocode?q=a", null, {}, ff);
+  assert.equal(res.status, 400);
+
+  // reverse
+  const ff3 = fakeFetch([], [
+    ["nominatim.openstreetmap.org/reverse", () => new Response(JSON.stringify({ osm_type: "way", osm_id: 9, lat: "23.7461", lon: "90.3742", name: "", type: "residential", category: "highway", display_name: "Road 27, Dhanmondi, Dhaka", address: { road: "Road 27", suburb: "Dhanmondi", city: "Dhaka", country_code: "bd" } }), { status: 200 })]
+  ]);
+  res = await call(env, "GET", "/v1/geocode/reverse?at=23.7461,90.3742", null, {}, ff3);
+  assert.equal(res.status, 200);
+  data = await res.json();
+  assert.equal(data.place.name, "Road 27");
+  assert.equal(data.place.label, "Road 27, Dhanmondi, Dhaka");
+  res = await call(env, "GET", "/v1/geocode/reverse?at=abc", null, {}, ff3);
+  assert.equal(res.status, 400);
+
+  // both providers down -> honest 502
+  const down = fakeFetch([], [
+    ["photon.komoot.io", () => new Response("nope", { status: 503 })],
+    ["nominatim.openstreetmap.org", () => new Response("nope", { status: 503 })]
+  ]);
+  res = await call(env, "GET", "/v1/geocode?q=gulshan", null, {}, down);
+  assert.equal(res.status, 502);
+});

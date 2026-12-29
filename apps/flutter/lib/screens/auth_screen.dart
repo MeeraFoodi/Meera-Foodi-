@@ -185,6 +185,9 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     if (!mounted) return;
     setState(() => _googleBusy = false);
+    if (result.outcome != GoogleAuthOutcome.success && result.outcome != GoogleAuthOutcome.cancelled) {
+      debugPrint('[google] outcome=${result.outcome.name} method=${result.method} detail=${result.detail}');
+    }
     switch (result.outcome) {
       case GoogleAuthOutcome.success:
         final email = result.email;

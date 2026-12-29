@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
-import '../core/catalog.dart';
+import '../core/place.dart';
 import 'area_picker.dart';
 
 /// Pickup + drop-off pickers with a swap button, shared by Ride and Parcel.
@@ -22,8 +22,8 @@ class MfRoutePickers extends StatelessWidget {
     this.dropIcon = Icons.location_on_rounded,
   });
 
-  final MfArea? pickup;
-  final MfArea? drop;
+  final MfPlace? pickup;
+  final MfPlace? drop;
   final String pickupLabel;
   final String dropLabel;
   final bool isBn;
@@ -51,7 +51,7 @@ class MfRoutePickers extends StatelessWidget {
               Expanded(
                 child: AreaPickerField(
                   label: pickupLabel,
-                  area: pickup,
+                  place: pickup,
                   onTap: onPickPickup,
                   isBn: isBn,
                   accent: accent,
@@ -87,7 +87,7 @@ class MfRoutePickers extends StatelessWidget {
           ),
           AreaPickerField(
             label: dropLabel,
-            area: drop,
+            place: drop,
             onTap: onPickDrop,
             isBn: isBn,
             accent: accent,

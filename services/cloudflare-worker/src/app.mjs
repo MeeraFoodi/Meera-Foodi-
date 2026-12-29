@@ -575,6 +575,140 @@ async function handleGoogleCallback(ctx) {
   return new Response(null, { status: 302, headers: { "Location": scheme + "://oauth?ticket=" + ticket + "&state=" + encodeURIComponent(state), "Cache-Control": "no-store" } });
 }
 
+
+/* ------------------------------ geocoding ------------------------------ */
+/* Place search / reverse geocoding for Bangladesh on OpenStreetMap data.
+ * Primary: Photon (komoot) — built for search-as-you-type. Fallback: Nominatim
+ * (strict usage policy: identify the app, <= 1 req/s, so we debounce in the
+ * app and cache every answer in the Cloudflare edge cache, not KV). */
+const BD_BBOX = "88.0,20.5,92.7,26.7";
+const GEO_UA = "MeeraFoodi/2.1 (+https://meerafoodi.xyz; support@meerafoodi.xyz)";
+const GEO_CACHE_SECONDS = 7 * 86400;
+
+function geoLabel(parts) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of parts) {
+    const v = String(raw || "").trim();
+    if (!v || seen.has(v.toLowerCase())) continue;
+    seen.add(v.toLowerCase());
+    out.push(v);
+  }
+  return out.join(", ");
+}
+
+function normalizePhoton(feature) {
+  const pr = feature && feature.properties ? feature.properties : {};
+  const c = feature && feature.geometry && Array.isArray(feature.geometry.coordinates) ? feature.geometry.coordinates : null;
+  if (!c || c.length < 2 || String(pr.countrycode || "").toUpperCase() !== "BD") return null;
+  const lat = +c[1], lng = +c[0];
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  const street = pr.housenumber ? (pr.housenumber + " " + (pr.street || "")).trim() : (pr.street || "");
+  const name = pr.name || street || pr.locality || pr.district || pr.city || "";
+  if (!name) return null;
+  const area = pr.locality || pr.district || pr.suburb || "";
+  const city = pr.city || pr.county || pr.state || "";
+  return {
+    id: (pr.osm_type || "X") + String(pr.osm_id || ""),
+    name,
+    label: geoLabel([name, street !== name ? street : "", area, city !== area ? city : ""]),
+    lat: +lat.toFixed(6),
+    lng: +lng.toFixed(6),
+    kind: pr.osm_value || pr.osm_key || pr.type || "place",
+    area, city
+  };
+}
+
+function normalizeNominatim(row) {
+  if (!row) return null;
+  const lat = +row.lat, lng = +row.lon;
+  if (!isFinite(lat) || !isFinite(lng)) return null;
+  const a = row.address || {};
+  if (a.country_code && String(a.country_code).toLowerCase() !== "bd") return null;
+  const name = row.name || a.amenity || a.shop || a.building || a.road || a.neighbourhood || a.suburb || String(row.display_name || "").split(",")[0];
+  if (!name) return null;
+  const street = a.house_number ? (a.house_number + " " + (a.road || "")).trim() : (a.road || "");
+  const area = a.neighbourhood || a.suburb || a.quarter || a.village || a.town || "";
+  const city = a.city || a.county || a.state_district || a.state || "";
+  return {
+    id: (row.osm_type ? row.osm_type[0].toUpperCase() : "X") + String(row.osm_id || ""),
+    name,
+    label: geoLabel([name, street !== name ? street : "", area, city !== area ? city : ""]),
+    lat: +lat.toFixed(6),
+    lng: +lng.toFixed(6),
+    kind: row.type || row.category || "place",
+    area, city
+  };
+}
+
+async function photonSearch(fetchImpl, q, bias, limit) {
+  const u = new URL("https://photon.komoot.io/api/");
+  u.searchParams.set("q", q);
+  u.searchParams.set("limit", String(limit));
+  u.searchParams.set("lang", "en");
+  u.searchParams.set("bbox", BD_BBOX);
+  if (bias) { u.searchParams.set("lat", String(bias.lat)); u.searchParams.set("lon", String(bias.lng)); u.searchParams.set("zoom", "12"); }
+  const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA } });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const feats = data && Array.isArray(data.features) ? data.features : [];
+  return feats.map(normalizePhoton).filter(Boolean);
+}
+
+async function nominatimSearch(fetchImpl, q, bias, limit) {
+  const u = new URL("https://nominatim.openstreetmap.org/search");
+  u.searchParams.set("q", q);
+  u.searchParams.set("format", "jsonv2");
+  u.searchParams.set("countrycodes", "bd");
+  u.searchParams.set("limit", String(limit));
+  u.searchParams.set("addressdetails", "1");
+  u.searchParams.set("accept-language", "bn,en");
+  if (bias) u.searchParams.set("viewbox", (bias.lng - 0.4) + "," + (bias.lat + 0.4) + "," + (bias.lng + 0.4) + "," + (bias.lat - 0.4));
+  const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA, Referer: "https://meerafoodi.xyz/" } });
+  if (!res.ok) return null;
+  const data = await res.json();
+  return (Array.isArray(data) ? data : []).map(normalizeNominatim).filter(Boolean);
+}
+
+async function nominatimReverse(fetchImpl, lat, lng) {
+  const u = new URL("https://nominatim.openstreetmap.org/reverse");
+  u.searchParams.set("lat", String(lat));
+  u.searchParams.set("lon", String(lng));
+  u.searchParams.set("format", "jsonv2");
+  u.searchParams.set("zoom", "18");
+  u.searchParams.set("addressdetails", "1");
+  u.searchParams.set("accept-language", "bn,en");
+  const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA, Referer: "https://meerafoodi.xyz/" } });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!data || data.error) return null;
+  return normalizeNominatim(data);
+}
+
+async function photonReverse(fetchImpl, lat, lng) {
+  const u = new URL("https://photon.komoot.io/reverse");
+  u.searchParams.set("lat", String(lat));
+  u.searchParams.set("lon", String(lng));
+  u.searchParams.set("lang", "en");
+  const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA } });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const f = data && Array.isArray(data.features) ? data.features[0] : null;
+  return normalizePhoton(f);
+}
+
+async function edgeCached(req, compute) {
+  const cache = typeof caches !== "undefined" && caches && caches.default ? caches.default : null;
+  if (cache) {
+    try { const hit = await cache.match(req); if (hit) return hit; } catch (e) {}
+  }
+  const res = await compute();
+  if (cache && res.status === 200) {
+    try { await cache.put(req, res.clone()); } catch (e) {}
+  }
+  return res;
+}
+
 /* --------------------------------- app --------------------------------- */
 export async function handleRequest(req, env, fetchImpl = fetch) {
   if (!env || !env.KV) return json({ ok: false, error: "server_not_configured" }, 503);
@@ -653,6 +787,43 @@ async function route(req, env, fetchImpl, url, p, method) {
     if (!route) return json({ ok: false, error: "route_failed" }, 502);
     await env.KV.put(cacheKey, JSON.stringify(route), { expirationTtl: ROUTE_CACHE_TTL });
     return json(Object.assign({ ok: true, cached: false, profile }, route));
+  }
+
+
+  /* ---- Place search / reverse geocoding (OpenStreetMap: Photon + Nominatim) ---- */
+  if (method === "GET" && p === "/v1/geocode") {
+    const q = String(url.searchParams.get("q") || "").trim().replace(/\s+/g, " ");
+    if (q.length < 2 || q.length > 80) return json({ ok: false, error: "invalid_query" }, 400);
+    const bias = parseCoordPair(url.searchParams.get("near"));
+    let limit = parseInt(url.searchParams.get("limit") || "8", 10);
+    if (!isFinite(limit) || limit < 1) limit = 8; if (limit > 12) limit = 12;
+    const key = new Request("https://geo.meerafoodi.cache/search?q=" + encodeURIComponent(q.toLowerCase()) + "&near=" +
+      (bias ? bias.lat.toFixed(2) + "," + bias.lng.toFixed(2) : "") + "&limit=" + limit, { method: "GET" });
+    return edgeCached(key, async () => {
+      let results = null, provider = "photon";
+      try { results = await photonSearch(fetchImpl, q, bias, limit); } catch (e) { results = null; }
+      if (!results || results.length === 0) {
+        provider = "nominatim";
+        try { results = await nominatimSearch(fetchImpl, q, bias, limit); } catch (e) { results = null; }
+      }
+      if (!results) return json({ ok: false, error: "geocode_failed" }, 502);
+      return json({ ok: true, provider, q, results }, 200, { "Cache-Control": "public, max-age=" + GEO_CACHE_SECONDS });
+    });
+  }
+  if (method === "GET" && p === "/v1/geocode/reverse") {
+    const at = parseCoordPair(url.searchParams.get("at"));
+    if (!at) return json({ ok: false, error: "invalid_coords" }, 400);
+    const key = new Request("https://geo.meerafoodi.cache/reverse?at=" + at.lat.toFixed(4) + "," + at.lng.toFixed(4), { method: "GET" });
+    return edgeCached(key, async () => {
+      let place = null, provider = "nominatim";
+      try { place = await nominatimReverse(fetchImpl, at.lat, at.lng); } catch (e) { place = null; }
+      if (!place) {
+        provider = "photon";
+        try { place = await photonReverse(fetchImpl, at.lat, at.lng); } catch (e) { place = null; }
+      }
+      if (!place) return json({ ok: false, error: "reverse_failed" }, 502);
+      return json({ ok: true, provider, place }, 200, { "Cache-Control": "public, max-age=" + GEO_CACHE_SECONDS });
+    });
   }
 
   /* ---- Light-booking live tracking (rider GPS -> KV -> customer map) ---- */

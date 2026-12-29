@@ -8,6 +8,7 @@ import '../core/app_state.dart';
 import '../core/catalog.dart';
 import '../core/fare.dart';
 import '../core/nav.dart';
+import '../core/place.dart';
 import '../core/ui.dart';
 import '../widgets/area_picker.dart';
 import '../widgets/mf_map.dart';
@@ -26,8 +27,8 @@ class RideScreen extends StatefulWidget {
 }
 
 class _RideScreenState extends State<RideScreen> {
-  String? _pickupId;
-  String? _dropId;
+  MfPlace? _pickup;
+  MfPlace? _drop;
   String _vehicleId = 'bike';
   RouteEstimate? _route;
   bool _loading = false;
@@ -41,15 +42,7 @@ class _RideScreenState extends State<RideScreen> {
     if (_initialised) return;
     _initialised = true;
     final state = AppScope.read(context);
-    final homeArea = state.areaId;
-    if (homeArea != null && state.catalog.area(homeArea) != null) {
-      _pickupId = homeArea;
-    }
-  }
-
-  MfArea? _area(String? id) {
-    if (id == null) return null;
-    return AppScope.read(context).catalog.area(id);
+    _pickup = state.startPlace;
   }
 
   List<MfVehicle> _vehicles(AppState state) => state.catalog.vehicles;
@@ -64,18 +57,21 @@ class _RideScreenState extends State<RideScreen> {
 
   Future<void> _openPicker({required bool pickup}) async {
     final state = AppScope.read(context);
-    final selected = await pickMfArea(
+    final start = state.startPlace;
+    final selected = await pickMfPlace(
       context,
-      selectedId: pickup ? _pickupId : _dropId,
+      selected: pickup ? _pickup : _drop,
       title: state.t(pickup ? 'pickupLabel' : 'dropLabel'),
       accent: MfColors.ride,
+      nearLat: start?.lat,
+      nearLng: start?.lng,
     );
     if (selected == null || !mounted) return;
     setState(() {
       if (pickup) {
-        _pickupId = selected;
+        _pickup = selected;
       } else {
-        _dropId = selected;
+        _drop = selected;
       }
     });
     _estimate();
@@ -83,19 +79,19 @@ class _RideScreenState extends State<RideScreen> {
 
   void _swap() {
     setState(() {
-      final tmp = _pickupId;
-      _pickupId = _dropId;
-      _dropId = tmp;
+      final tmp = _pickup;
+      _pickup = _drop;
+      _drop = tmp;
     });
     _estimate();
   }
 
   Future<void> _estimate() async {
     final state = AppScope.read(context);
-    final pickup = _area(_pickupId);
-    final drop = _area(_dropId);
+    final pickup = _pickup;
+    final drop = _drop;
     final seq = ++_seq;
-    if (pickup == null || drop == null || pickup.id == drop.id) {
+    if (pickup == null || drop == null || pickup.samePoint(drop)) {
       setState(() {
         _route = null;
         _loading = false;
@@ -140,10 +136,10 @@ class _RideScreenState extends State<RideScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final isBn = state.isBn;
-    final pickup = _area(_pickupId);
-    final drop = _area(_dropId);
+    final pickup = _pickup;
+    final drop = _drop;
     final vehicle = _selectedVehicle(state);
-    final sameArea = pickup != null && drop != null && pickup.id == drop.id;
+    final sameArea = pickup != null && drop != null && pickup.samePoint(drop);
     final both = pickup != null && drop != null && !sameArea;
     final route = _route;
     final km = route == null ? null : mfRoundKm(route.km);

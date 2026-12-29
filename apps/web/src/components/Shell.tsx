@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   Bell,
+  Bike,
   CheckCircle2,
-  Home,
+  Download,
   Info,
+  Menu,
   Moon,
   ReceiptText,
   Search,
   ShoppingBag,
   Sun,
   UserRound,
+  X,
   XCircle,
 } from "lucide-react";
 import { usePathnameSafe } from "@/lib/hooks";
@@ -34,6 +38,7 @@ export function Header() {
   const t = (en: string, bn: string) => (locale === "bn" ? bn : en);
   const cartCount = state.cart.reduce((n, line) => n + line.qty, 0);
   const unread = state.notifications.filter((n) => !n.read).length;
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const isActive = (href: string) => (href === "/" ? path === "/" : path.startsWith(href.replace(/\/$/, "")));
 
@@ -86,45 +91,169 @@ export function Header() {
             <Link href={authed ? "/account/" : "/login/"} className="icon-btn desktop-only" aria-label={authed ? t("Account", "অ্যাকাউন্ট") : t("Log in", "লগইন")}>
               <UserRound size={19} />
             </Link>
+            <button
+              type="button"
+              className={cn("icon-btn menu-btn", menuOpen && "is-open")}
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-controls="site-menu"
+              aria-label={menuOpen ? t("Close menu", "মেনু বন্ধ করুন") : t("Menu", "মেনু")}
+            >
+              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
           </div>
         </div>
       </header>
+      <SiteMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
     </>
   );
 }
 
-export function BottomNav() {
-  const { state, hydrated } = useApp();
+const menuGroups = [
+  {
+    en: "Services",
+    bn: "সেবা",
+    links: [
+      { href: "/stores/?service=food", en: "Food delivery", bn: "ফুড ডেলিভারি" },
+      { href: "/stores/?service=grocery", en: "Grocery", bn: "গ্রোসারি" },
+      { href: "/stores/?service=shop", en: "Shopping", bn: "কেনাকাটা" },
+      { href: "/ride/", en: "Ride", bn: "রাইড" },
+      { href: "/parcel/", en: "Parcel", bn: "পার্সেল" },
+      { href: "/catalogue/", en: "Shop catalogue", bn: "শপ ক্যাটালগ" },
+      { href: "/custom/", en: "Custom order", bn: "কাস্টম অর্ডার" },
+    ],
+  },
+  {
+    en: "Account",
+    bn: "অ্যাকাউন্ট",
+    links: [
+      { href: "/orders/", en: "My orders", bn: "আমার অর্ডার" },
+      { href: "/wallet/", en: "Wallet", bn: "ওয়ালেট" },
+      { href: "/offers/", en: "Offers & coupons", bn: "অফার ও কুপন" },
+      { href: "/notifications/", en: "Notifications", bn: "নোটিফিকেশন" },
+      { href: "/help/", en: "Help & support", bn: "সহায়তা" },
+    ],
+  },
+  {
+    en: "Company",
+    bn: "কোম্পানি",
+    links: [
+      { href: "/about/", en: "About", bn: "পরিচিতি" },
+      { href: "/contact/", en: "Contact", bn: "যোগাযোগ" },
+      { href: "/privacy/", en: "Privacy policy", bn: "প্রাইভেসি পলিসি" },
+      { href: "/terms/", en: "Terms of service", bn: "ব্যবহারের শর্তাবলী" },
+      { href: "/refund/", en: "Refund & cancellation", bn: "রিফান্ড ও বাতিল" },
+      { href: "/account-delete/", en: "Delete account", bn: "অ্যাকাউন্ট মুছে ফেলা" },
+    ],
+  },
+];
+
+/** Right-side site menu: replaces the old footer link columns and the mobile bottom bar. */
+export function SiteMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { state, hydrated, authed, setTheme } = useApp();
   const path = usePathnameSafe();
   const locale = state.locale;
   const t = (en: string, bn: string) => (locale === "bn" ? bn : en);
   const cartCount = state.cart.reduce((n, line) => n + line.qty, 0);
-  const items = [
-    { href: "/", icon: Home, en: "Home", bn: "হোম" },
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [open, onClose]);
+
+  // Close whenever navigation happens.
+  useEffect(() => {
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+
+  const isActive = (href: string) => {
+    const clean = href.split("?")[0].replace(/\/$/, "");
+    if (!clean) return path === "/";
+    return path.startsWith(clean);
+  };
+
+  const quick = [
     { href: "/search/", icon: Search, en: "Search", bn: "খুঁজুন" },
     { href: "/cart/", icon: ShoppingBag, en: "Cart", bn: "কার্ট", badge: hydrated && cartCount ? cartCount : 0 },
     { href: "/orders/", icon: ReceiptText, en: "Orders", bn: "অর্ডার" },
-    { href: "/account/", icon: UserRound, en: "Account", bn: "অ্যাকাউন্ট" },
+    { href: "/download/", icon: Download, en: "Get the app", bn: "অ্যাপ নিন" },
   ];
-  const active = (href: string) => {
-    if (href === "/") return path === "/";
-    if (href === "/orders/") return path.startsWith("/orders");
-    if (href === "/account/") return ["/account", "/wallet", "/login", "/notifications", "/offers"].some((p) => path.startsWith(p));
-    return path.startsWith(href.replace(/\/$/, ""));
-  };
+
   return (
-    <nav className="bottom-nav" aria-label="Mobile navigation">
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <Link key={item.href} href={item.href} className={cn("bnav-item", active(item.href) && "active")}>
-            <Icon aria-hidden />
-            {"badge" in item && item.badge ? <span className="bnav-badge">{item.badge > 99 ? "99+" : item.badge}</span> : null}
-            {t(item.en, item.bn)}
+    <div className={cn("site-menu-root", open && "is-open")} aria-hidden={!open}>
+      <button type="button" className="site-menu-backdrop" aria-label={t("Close menu", "মেনু বন্ধ করুন")} onClick={onClose} tabIndex={open ? 0 : -1} />
+      <aside id="site-menu" className="site-menu" role="dialog" aria-modal="true" aria-label={t("Site menu", "সাইট মেনু")}>
+        <div className="site-menu-head">
+          <Link href={authed ? "/account/" : "/login/"} className="site-menu-user" onClick={onClose}>
+            <span className="site-menu-avatar"><UserRound size={20} /></span>
+            <span>
+              <strong>{authed ? t("My account", "আমার অ্যাকাউন্ট") : t("Log in or sign up", "লগইন বা সাইন আপ")}</strong>
+              <small>{authed ? t("Orders, wallet, addresses", "অর্ডার, ওয়ালেট, ঠিকানা") : t("Save addresses and track orders", "ঠিকানা সেভ করুন, অর্ডার ট্র্যাক করুন")}</small>
+            </span>
           </Link>
-        );
-      })}
-    </nav>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={t("Close", "বন্ধ করুন")}>
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="site-menu-quick">
+          {quick.map((q) => {
+            const Icon = q.icon;
+            return (
+              <Link key={q.href} href={q.href} className={cn("site-menu-quick-item", isActive(q.href) && "active")} onClick={onClose}>
+                <span className="site-menu-quick-icon">
+                  <Icon size={19} aria-hidden />
+                  {"badge" in q && q.badge ? <span className="bnav-badge">{q.badge > 99 ? "99+" : q.badge}</span> : null}
+                </span>
+                {t(q.en, q.bn)}
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            className="site-menu-quick-item"
+            onClick={() => setTheme(state.theme === "light" ? "dark" : "light")}
+          >
+            <span className="site-menu-quick-icon">{state.theme === "light" ? <Moon size={19} /> : <Sun size={19} />}</span>
+            {state.theme === "light" ? t("Dark mode", "ডার্ক মোড") : t("Light mode", "লাইট মোড")}
+          </button>
+        </div>
+
+        <div className="site-menu-groups">
+          {menuGroups.map((g) => (
+            <section key={g.en} className="site-menu-group">
+              <h4>{t(g.en, g.bn)}</h4>
+              {g.links.map((l) => (
+                <Link key={l.href} href={l.href} className={cn(isActive(l.href) && "active")} onClick={onClose}>
+                  {t(l.en, l.bn)}
+                </Link>
+              ))}
+            </section>
+          ))}
+          <section className="site-menu-group">
+            <h4>{t("Partners", "পার্টনার")}</h4>
+            <Link href="/merchant/" className={cn("partner", isActive("/merchant/") && "active")} onClick={onClose}>
+              <ShoppingBag size={16} aria-hidden /> {t("Merchant portal", "মার্চেন্ট পোর্টাল")}
+            </Link>
+            <Link href="/rider/" className={cn("partner", isActive("/rider/") && "active")} onClick={onClose}>
+              <Bike size={16} aria-hidden /> {t("Rider portal", "রাইডার পোর্টাল")}
+            </Link>
+            <a href="mailto:support@meerafoodi.xyz">support@meerafoodi.xyz</a>
+            <a href="tel:+8801700000000">+880 1700-000000</a>
+          </section>
+        </div>
+      </aside>
+    </div>
   );
 }
 
@@ -133,64 +262,18 @@ export function Footer() {
   const locale = state.locale;
   const t = (en: string, bn: string) => (locale === "bn" ? bn : en);
   return (
-    <footer className="footer">
-      <div className="container">
-        <div className="footer-grid">
-          <div className="footer-brand">
-            <Link href="/" className="logo">
-              <img src="/brand/icon-original.png" alt="" width={32} height={32} style={{ borderRadius: 9 }} />
-              <span className="brand-chip">Meera <span className="brand-accent">Foodi</span></span>
-            </Link>
-            <p>
-              {t(
-                "Food, grocery, shopping, parcel, rides and custom requests — one super app for Bangladesh.",
-                "খাবার, গ্রোসারি, কেনাকাটা, পার্সেল, রাইড আর কাস্টম অর্ডার — বাংলাদেশের জন্য এক সুপার অ্যাপ।",
-              )}
-            </p>
-          </div>
-          <div>
-            <h4>{t("Services", "সেবা")}</h4>
-            <Link href="/stores/?service=food">{t("Food delivery", "ফুড ডেলিভারি")}</Link>
-            <Link href="/stores/?service=grocery">{t("Grocery", "গ্রোসারি")}</Link>
-            <Link href="/stores/?service=shop">{t("Shopping", "কেনাকাটা")}</Link>
-            <Link href="/ride/">{t("Ride", "রাইড")}</Link>
-            <Link href="/parcel/">{t("Parcel", "পার্সেল")}</Link>
-            <Link href="/catalogue/">{t("Shop catalogue", "শপ ক্যাটালগ")}</Link>
-            <Link href="/custom/">{t("Custom order", "কাস্টম অর্ডার")}</Link>
-          </div>
-          <div>
-            <h4>{t("Account", "অ্যাকাউন্ট")}</h4>
-            <Link href="/orders/">{t("My orders", "আমার অর্ডার")}</Link>
-            <Link href="/wallet/">{t("Wallet", "ওয়ালেট")}</Link>
-            <Link href="/offers/">{t("Offers & coupons", "অফার ও কুপন")}</Link>
-            <Link href="/notifications/">{t("Notifications", "নোটিফিকেশন")}</Link>
-            <Link href="/help/">{t("Help & support", "সহায়তা")}</Link>
-          </div>
-          <div>
-            <h4>{t("Partners", "পার্টনার")}</h4>
-            <Link href="/merchant/">{t("Merchant portal", "মার্চেন্ট পোর্টাল")}</Link>
-            <Link href="/rider/">{t("Rider portal", "রাইডার পোর্টাল")}</Link>
-            <a href="mailto:support@meerafoodi.xyz">support@meerafoodi.xyz</a>
-            <a href="tel:+8801700000000">+880 1700-000000</a>
-          </div>
-        </div>
-        <div className="footer-legal">
-          <Link href="/about/">{t("About", "পরিচিতি")}</Link>
-          <Link href="/contact/">{t("Contact", "যোগাযোগ")}</Link>
-          <Link href="/privacy/">{t("Privacy policy", "প্রাইভেসি পলিসি")}</Link>
-          <Link href="/terms/">{t("Terms of service", "ব্যবহারের শর্তাবলী")}</Link>
-          <Link href="/refund/">{t("Refund & cancellation", "রিফান্ড ও বাতিল")}</Link>
-          <Link href="/account-delete/">{t("Delete account", "অ্যাকাউন্ট মুছে ফেলা")}</Link>
-          <Link href="/download/">{t("Download app", "অ্যাপ ডাউনলোড")}</Link>
-        </div>
-        <div className="footer-bottom">
-          <span>
-            © {new Date().getFullYear()} Meera Foodi · {t("Made for Bangladesh", "বাংলাদেশের জন্য তৈরি")} · meerafoodi.xyz
-          </span>
-          <div className="pay-badges">
-            <span className="badge badge-green">💵 {t("Cash on delivery", "ক্যাশ অন ডেলিভারি")}</span>
-            <span className="badge badge-gray">👛 {t("Meera Wallet", "মীরা ওয়ালেট")}</span>
-          </div>
+    <footer className="footer footer-slim">
+      <div className="container footer-bottom">
+        <Link href="/" className="logo">
+          <img src="/brand/icon-original.png" alt="" width={28} height={28} style={{ borderRadius: 8 }} />
+          <span className="brand-chip">Meera <span className="brand-accent">Foodi</span></span>
+        </Link>
+        <span className="footer-copy">
+          © {new Date().getFullYear()} Meera Foodi · {t("Made for Bangladesh", "বাংলাদেশের জন্য তৈরি")} · {t("All links are in the menu (☰) at the top right.", "সব লিংক উপরের ডানদিকের মেনুতে (☰)।")}
+        </span>
+        <div className="pay-badges">
+          <span className="badge badge-green">💵 {t("Cash on delivery", "ক্যাশ অন ডেলিভারি")}</span>
+          <span className="badge badge-gray">👛 {t("Meera Wallet", "মীরা ওয়ালেট")}</span>
         </div>
       </div>
     </footer>

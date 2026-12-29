@@ -13,6 +13,9 @@ const double kServiceMaxLat = 24.05;
 const double kServiceMinLng = 90.20;
 const double kServiceMaxLng = 90.60;
 
+/// Whole-country box; anything outside is not a place we can serve or route.
+bool mfInsideBangladesh(double lat, double lng) => lat >= 20.5 && lat <= 26.7 && lng >= 88.0 && lng <= 92.7;
+
 bool mfInsideServiceArea(double lat, double lng) =>
     lat >= kServiceMinLat && lat <= kServiceMaxLat && lng >= kServiceMinLng && lng <= kServiceMaxLng;
 

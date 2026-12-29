@@ -1,14 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
+import '../core/api.dart';
 import '../core/geo.dart';
 import '../core/location.dart';
 import '../core/nav.dart';
+import '../core/place.dart';
+import '../widgets/area_picker.dart';
 import 'map_pick_screen.dart';
 
-/// Lets the user pick their area (needed before the home feed) and optionally
-/// save a house / road line. Used both in first-run flow and from settings.
+/// Lets the user pick their place (needed before the home feed): search
+/// anywhere in Bangladesh (shop, house, road, area), use the phone's GPS, or
+/// drop a pin on the map; optionally save a house / road line. Used both in
+/// the first-run flow and from Profile → Area & address.
 class LocationScreen extends StatefulWidget {
   const LocationScreen({super.key, required this.onDone});
 
@@ -21,9 +28,12 @@ class LocationScreen extends StatefulWidget {
 class _LocationScreenState extends State<LocationScreen> {
   final TextEditingController _search = TextEditingController();
   late final TextEditingController _address;
-  String? _selectedId;
-  double? _lat;
-  double? _lng;
+  Timer? _debounce;
+  int _seq = 0;
+  MfPlace? _place;
+  List<MfPlace>? _results;
+  bool _searching = false;
+  String? _searchError;
   bool _saving = false;
   bool _locating = false;
   String? _notice;
@@ -32,18 +42,81 @@ class _LocationScreenState extends State<LocationScreen> {
   void initState() {
     super.initState();
     final state = AppScope.read(context);
-    _selectedId = state.areaId;
-    _lat = state.pinLat;
-    _lng = state.pinLng;
+    _place = state.startPlace;
     _address = TextEditingController(text: state.address);
   }
 
-  void _selectFromList(String id) {
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    _address.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String raw) {
+    final q = raw.trim();
+    _debounce?.cancel();
+    if (q.length < 2) {
+      _seq++;
+      setState(() {
+        _results = null;
+        _searching = false;
+        _searchError = null;
+      });
+      return;
+    }
     setState(() {
-      _selectedId = id;
-      // A manual list choice replaces any exact GPS / map pin.
-      _lat = null;
-      _lng = null;
+      _searching = true;
+      _searchError = null;
+    });
+    _debounce = Timer(const Duration(milliseconds: 380), () => _searchPlaces(q));
+  }
+
+  Future<void> _searchPlaces(String q) async {
+    final state = AppScope.read(context);
+    final seq = ++_seq;
+    setState(() {
+      _searching = true;
+      _searchError = null;
+    });
+    try {
+      final start = state.startPlace;
+      final found = await state.api.geocode(q, nearLat: start?.lat, nearLng: start?.lng);
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        _results = found;
+        _searching = false;
+      });
+    } on ApiException {
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        _searching = false;
+        _searchError = state.t('placeSearchFailed');
+      });
+    }
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _seq++;
+    _search.clear();
+    setState(() {
+      _results = null;
+      _searching = false;
+      _searchError = null;
+    });
+  }
+
+  void _selectPlace(MfPlace p) {
+    final state = AppScope.read(context);
+    var withArea = p;
+    if (withArea.areaId == null) {
+      final nearest = mfNearestArea(state.catalog.areas, p.lat, p.lng);
+      withArea = p.copyWith(areaId: nearest?.id);
+    }
+    setState(() {
+      _place = withArea;
       _notice = null;
     });
     FocusScope.of(context).unfocus();
@@ -58,77 +131,122 @@ class _LocationScreenState extends State<LocationScreen> {
     });
     final fix = await MfLocator.currentPosition();
     if (!mounted) return;
-    setState(() => _locating = false);
     switch (fix.status) {
       case MfLocateStatus.ok:
         final lat = fix.position!.latitude;
         final lng = fix.position!.longitude;
-        if (!mfInsideServiceArea(lat, lng)) {
-          setState(() => _notice = state.t('gpsOutside'));
+        if (!mfInsideBangladesh(lat, lng)) {
+          setState(() {
+            _locating = false;
+            _notice = state.t('gpsOutsideBangladesh');
+          });
           return;
         }
-        final area = mfNearestArea(state.catalog.areas, lat, lng);
-        if (area == null) return;
+        final rev = await state.api.reverseGeocode(lat, lng);
+        if (!mounted) return;
+        final nearest = mfNearestArea(state.catalog.areas, lat, lng);
+        final place = rev != null
+            ? rev.copyWith(areaId: nearest?.id, source: 'gps')
+            : MfPlace(
+                name: state.t('myLocation'),
+                label: '${state.t('myLocation')} · ${mfFormatLatLng(lat, lng)}',
+                lat: lat,
+                lng: lng,
+                kind: 'place',
+                areaId: nearest?.id,
+                source: 'gps',
+              );
+        _debounce?.cancel();
+        _seq++;
+        _search.clear();
         setState(() {
-          _selectedId = area.id;
-          _lat = lat;
-          _lng = lng;
-          _search.clear();
+          _locating = false;
+          _place = place;
+          _results = null;
+          _searching = false;
+          _searchError = null;
+          _notice = null;
         });
-        showMfToast(context, '${state.t('locatedNear')}: ${area.label(state.isBn)}', tone: MfToastTone.success);
+        showMfToast(context, '${state.t('locatedNear')}: ${place.label}', tone: MfToastTone.success);
       case MfLocateStatus.serviceOff:
-        setState(() => _notice = state.t('gpsOff'));
+        setState(() {
+          _locating = false;
+          _notice = state.t('gpsOff');
+        });
       case MfLocateStatus.denied:
-        setState(() => _notice = state.t('gpsDenied'));
+        setState(() {
+          _locating = false;
+          _notice = state.t('gpsDenied');
+        });
       case MfLocateStatus.deniedForever:
-        setState(() => _notice = state.t('gpsDeniedForever'));
+        setState(() {
+          _locating = false;
+          _notice = state.t('gpsDeniedForever');
+        });
       case MfLocateStatus.failed:
-        setState(() => _notice = state.t('gpsFailed'));
+        setState(() {
+          _locating = false;
+          _notice = state.t('gpsFailed');
+        });
     }
   }
 
   Future<void> _pickOnMap() async {
     final state = AppScope.read(context);
-    final current = state.catalog.area(_selectedId ?? '');
+    final current = _place;
     final pick = await pushScreen<MfMapPick>(
       context,
-      MapPickScreen(initialLat: _lat ?? current?.lat, initialLng: _lng ?? current?.lng),
+      MapPickScreen(initialLat: current?.lat, initialLng: current?.lng),
     );
     if (pick == null || !mounted) return;
+    _debounce?.cancel();
+    _seq++;
+    _search.clear();
     setState(() {
-      _selectedId = pick.area.id;
-      _lat = pick.lat;
-      _lng = pick.lng;
+      _place = pick.place;
+      _results = null;
+      _searching = false;
+      _searchError = null;
       _notice = null;
-      _search.clear();
     });
     showMfToast(context, state.t('pinSaved'), tone: MfToastTone.success);
   }
 
-  @override
-  void dispose() {
-    _search.dispose();
-    _address.dispose();
-    super.dispose();
-  }
-
   Future<void> _continue() async {
-    final id = _selectedId;
-    if (id == null || _saving) return;
+    final p = _place;
+    if (p == null || _saving) return;
+    final state = AppScope.read(context);
+    final nearestId = p.areaId ?? mfNearestArea(state.catalog.areas, p.lat, p.lng)?.id;
+    if (nearestId == null) return;
+    final saved = p.areaId == nearestId ? p : p.copyWith(areaId: nearestId);
     setState(() => _saving = true);
-    await AppScope.read(context).setArea(id, _address.text, lat: _lat, lng: _lng);
+    await state.setArea(nearestId, _address.text, lat: saved.lat, lng: saved.lng, place: saved);
     if (!mounted) return;
     widget.onDone();
+  }
+
+  bool _isSelected(MfPlace p) {
+    final s = _place;
+    if (s == null) return false;
+    if (s.isArea && p.isArea) return s.areaId == p.areaId;
+    return s.samePoint(p, toleranceKm: 0.05) && s.label == p.label;
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final isBn = state.isBn;
     final dark = context.isDark;
-    final query = _search.text.trim().toLowerCase();
-    final areas = state.catalog.areas
-        .where((a) => query.isEmpty || a.en.toLowerCase().contains(query) || a.bn.contains(query))
+    final query = _search.text.trim();
+    final ql = query.toLowerCase();
+    final local = state.catalog.areas
+        .where((a) => ql.isEmpty || a.en.toLowerCase().contains(ql) || a.bn.contains(query))
+        .map((a) => MfPlace.fromArea(a, isBn: isBn))
         .toList(growable: false);
+    final online = _results ?? const <MfPlace>[];
+    final places = mfMergePlaces(local, online);
+    final searching = _searching;
+    final selected = _place;
 
     return Scaffold(
       body: Column(
@@ -207,7 +325,8 @@ class _LocationScreenState extends State<LocationScreen> {
                         controller: _search,
                         hint: state.t('locationSearchHint'),
                         surfaceColor: Colors.white,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: _onSearchChanged,
+                        onClear: _clearSearch,
                         textInputAction: TextInputAction.search,
                       ),
                       const SizedBox(height: 12),
@@ -261,91 +380,162 @@ class _LocationScreenState extends State<LocationScreen> {
               ),
             ),
           Expanded(
-            child: areas.isEmpty
-                ? MfEmptyState(
-                    icon: Icons.search_off_rounded,
-                    title: state.t('searchEmptyTitle'),
-                    message: state.t('searchEmptyMsg'),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                    itemCount: areas.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final a = areas[index];
-                      final selected = a.id == _selectedId;
-                      return Material(
-                        color: selected ? (dark ? const Color(0xFF2B1A10) : MfColors.brandSoft) : context.mfSurface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(MfRadii.l),
-                          side: BorderSide(
-                            color: selected ? MfColors.brand : context.mfLine,
-                            width: selected ? 1.6 : 1.1,
+            child: Column(
+              children: [
+                if (ql.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Row(
+                      children: [
+                        Icon(Icons.public_rounded, size: 15, color: context.mfMuted),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            state.t('placesNearbyHint'),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted, height: 1.3),
                           ),
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => _selectFromList(a.id),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 58),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 38,
-                                    height: 38,
-                                    decoration: BoxDecoration(
-                                      color: selected
-                                          ? MfColors.brand
-                                          : MfColors.brand.withValues(alpha: dark ? 0.22 : 0.10),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      Icons.location_on_rounded,
-                                      size: 20,
-                                      color: selected ? Colors.white : MfColors.brand,
-                                    ),
+                      ],
+                    ),
+                  ),
+                if (searching)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Row(
+                      children: [
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: MfColors.brand),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          state.t('searchingPlaces'),
+                          style: context.mfText.bodySmall?.copyWith(fontSize: 12, color: context.mfMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_searchError != null && places.isEmpty)
+                  Expanded(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.wifi_off_rounded, size: 40, color: context.mfMuted),
+                            const SizedBox(height: 10),
+                            Text(
+                              _searchError!,
+                              textAlign: TextAlign.center,
+                              style: context.mfText.bodyMedium?.copyWith(color: context.mfInkSoft, height: 1.4),
+                            ),
+                            const SizedBox(height: 6),
+                            TextButton(
+                              onPressed: () => _searchPlaces(query),
+                              child: Text(state.t('retry')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: places.isEmpty
+                        ? MfEmptyState(
+                            icon: Icons.search_off_rounded,
+                            title: state.t('searchEmptyTitle'),
+                            message: searching ? state.t('searchingPlaces') : state.t('placeNoResults'),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                            itemCount: places.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final p = places[index];
+                              final isSel = _isSelected(p);
+                              final title = p.title(state.catalog, isBn: isBn);
+                              final sub = p.subtitle(state.catalog, isBn: isBn);
+                              return Material(
+                                color: isSel ? (dark ? const Color(0xFF2B1A10) : MfColors.brandSoft) : context.mfSurface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(MfRadii.l),
+                                  side: BorderSide(
+                                    color: isSel ? MfColors.brand : context.mfLine,
+                                    width: isSel ? 1.6 : 1.1,
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          a.label(state.isBn),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: context.mfText.titleMedium?.copyWith(
-                                            fontSize: 15.5,
-                                            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-                                          ),
-                                        ),
-                                        if (selected && _lat != null && _lng != null)
-                                          Padding(
-                                            padding: const EdgeInsets.only(top: 2),
-                                            child: Text(
-                                              '${state.t('onMap')}: ${mfFormatLatLng(_lat!, _lng!)}',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: InkWell(
+                                  onTap: () => _selectPlace(p),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(minHeight: 58),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 38,
+                                            height: 38,
+                                            decoration: BoxDecoration(
+                                              color: isSel
+                                                  ? MfColors.brand
+                                                  : MfColors.brand.withValues(alpha: dark ? 0.22 : 0.10),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: Icon(
+                                              mfPlaceIcon(p.kind),
+                                              size: 19,
+                                              color: isSel ? Colors.white : MfColors.brand,
                                             ),
                                           ),
-                                      ],
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  title,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: context.mfText.titleMedium?.copyWith(
+                                                    fontSize: 15.5,
+                                                    fontWeight: isSel ? FontWeight.w700 : FontWeight.w600,
+                                                  ),
+                                                ),
+                                                if (sub.isNotEmpty)
+                                                  Padding(
+                                                    padding: const EdgeInsets.only(top: 2),
+                                                    child: Text(
+                                                      sub,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (isSel)
+                                            const Icon(Icons.check_circle_rounded, color: MfColors.brand, size: 22)
+                                          else
+                                            Icon(Icons.circle_outlined, color: context.mfLineStrong, size: 22),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                  if (selected)
-                                    const Icon(Icons.check_circle_rounded, color: MfColors.brand, size: 22)
-                                  else
-                                    Icon(Icons.circle_outlined, color: context.mfLineStrong, size: 22),
-                                ],
-                              ),
-                            ),
+                                ),
+                              );
+                            },
                           ),
-                        ),
-                      );
-                    },
                   ),
+              ],
+            ),
           ),
           Container(
             decoration: BoxDecoration(
@@ -359,6 +549,28 @@ class _LocationScreenState extends State<LocationScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (selected != null && !selected.isArea)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(
+                          children: [
+                            Icon(Icons.location_on_rounded, size: 16, color: MfColors.brand),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                selected.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.mfText.bodySmall?.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: context.mfInkSoft,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     MfTextField(
                       controller: _address,
                       label: state.t('addressLabel'),
@@ -372,7 +584,7 @@ class _LocationScreenState extends State<LocationScreen> {
                       label: state.t('continueLabel'),
                       icon: Icons.arrow_forward_rounded,
                       loading: _saving,
-                      onPressed: _selectedId == null ? null : _continue,
+                      onPressed: selected == null ? null : _continue,
                     ),
                   ],
                 ),

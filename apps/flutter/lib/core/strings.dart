@@ -49,7 +49,7 @@ class MfStrings {
       'আপনার এলাকা বেছে নিলে কাছের দোকান ও সেবা দেখানো সহজ হবে।',
       'Choose your area so we can show nearby stores and services.',
     ],
-    'locationSearchHint': ['এলাকা খুঁজুন', 'Search area'],
+    'locationSearchHint': ['দোকান, বাসা, রোড, এলাকা খুঁজুন', 'Search shop, house, road, area'],
     'addressLabel': ['বাসা বা রোড (ঐচ্ছিক)', 'House or road (optional)'],
     'addressHint': ['যেমন: বাসা ১২, রোড ৫', 'e.g. House 12, Road 5'],
     'continueLabel': ['এগিয়ে যান', 'Continue'],
@@ -230,7 +230,7 @@ class MfStrings {
     'rideHistory': ['রাইডের ইতিহাস', 'Ride history'],
     'noRides': ['এখনও কোনো রাইড নেই', 'No rides yet'],
     'noRidesMsg': ['রাইড বুকিং চালু হলে আপনার যাত্রার তালিকা এখানে দেখা যাবে।', 'Once booking is live, your trips will appear here.'],
-    'rideSameArea': ['শুরু ও গন্তব্যের এলাকা আলাদা হতে হবে।', 'Pickup and destination must be different.'],
+    'rideSameArea': ['শুরু ও গন্তব্য একই জায়গা হতে পারবে না।', 'Pickup and destination must be different places.'],
     'rideEstimateFailed': ['দূরত্ব বের করা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Could not estimate the route. Check your connection and try again.'],
     'calculating': ['হিসাব করা হচ্ছে…', 'Calculating…'],
     'kmUnit': ['কিমি', 'km'],
@@ -243,7 +243,7 @@ class MfStrings {
     'swap': ['অদলবদল', 'Swap'],
     'parcelBaseFare': ['বেস খরচ', 'Base charge'],
     'parcelDistanceCharge': ['দূরত্বের খরচ', 'Distance charge'],
-    'parcelChooseHint': ['কোথা থেকে ও কোথায় বাছলে দূরত্ব ও আনুমানিক খরচ দেখা যাবে।', 'Choose pickup and delivery areas to see distance and an estimated cost.'],
+    'parcelChooseHint': ['কোথা থেকে ও কোথায় বাছলে দূরত্ব ও আনুমানিক খরচ দেখা যাবে।', 'Choose pickup and delivery places to see distance and an estimated cost.'],
 
     // Parcel
     'parcelTitle': ['পার্সেল', 'Parcel'],
@@ -378,8 +378,8 @@ class MfStrings {
       'Meera Foodi is a super app — food, grocery, ride, shops and parcel together.',
     ],
     'aboutNote': [
-      'এটি নতুন ডিজাইনের রিলিজ ২.১.০। কিছু সেবা ধাপে ধাপে চালু হচ্ছে।',
-      'This is release 2.1.0 with the new design. Some services are being switched on step by step.',
+      'এটি নতুন ডিজাইনের রিলিজ ২.১.১। কিছু সেবা ধাপে ধাপে চালু হচ্ছে।',
+      'This is release 2.1.1 with the new design. Some services are being switched on step by step.',
     ],
     'partnerLoadError': ['পোর্টাল লোড করা যায়নি। ইন্টারনেট দেখুন বা ব্রাউজারে খুলুন।', 'Could not load the portal. Check your connection or open in browser.'],
     'openInBrowser': ['ব্রাউজারে খুলুন', 'Open in browser'],
@@ -423,6 +423,18 @@ class MfStrings {
     'pinSaved': ['ম্যাপ পিন সেভ হয়েছে', 'Map pin saved'],
     'routeMapHint': ['যাত্রা শুরু ও গন্তব্য বেছে নিলে ম্যাপে রাস্তা দেখা যাবে।', 'Pick pickup and destination to see the road on the map.'],
     'onMap': ['ম্যাপে', 'On map'],
+    // Place search anywhere in Bangladesh (v2.1.1)
+    'selectPlaceTitle': ['জায়গা বেছে নিন', 'Select a place'],
+    'placeSearchTip': ['বাংলাদেশের যেকোনো জায়গা খুঁজুন — দোকান, বাসা, রোড, এলাকা', 'Search anywhere in Bangladesh — shop, house, road, area'],
+    'placesNearbyHint': ['কাছের এলাকা থেকে বাছুন, অথবা সারাদেশের যেকোনো জায়গা খুঁজুন', 'Pick a nearby area, or search any place in Bangladesh'],
+    'searchingPlaces': ['জায়গা খোঁজা হচ্ছে…', 'Searching places…'],
+    'placeNoResults': ['এই নামে কোনো জায়গা পাওয়া যায়নি। অন্য নামে খুঁজে দেখুন।', 'No place found with that name. Try a different name or spelling.'],
+    'placeSearchFailed': ['জায়গা খোঁজা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Could not search places. Check your connection and try again.'],
+    'reverseLookingUp': ['ঠিকানা খোঁজা হচ্ছে…', 'Looking up the address…'],
+    'outsideBangladesh': ['এই জায়গাটি বাংলাদেশের বাইরে। দেশের ভেতরে পিন রাখুন।', 'This point is outside Bangladesh. Place the pin inside the country.'],
+    'droppedPin': ['ম্যাপে বেছে নেওয়া জায়গা', 'Pinned location'],
+    'gpsOutsideBangladesh': ['আপনার বর্তমান লোকেশন বাংলাদেশের বাইরে। তালিকা থেকে জায়গা বেছে নিন বা ম্যাপ ব্যবহার করুন।', 'Your current location is outside Bangladesh. Pick a place from the list or use the map.'],
+    'myLocation': ['আমার বর্তমান লোকেশন', 'My current location'],
   };
 
   /// Returns the localised value for [key]; falls back to the key itself so

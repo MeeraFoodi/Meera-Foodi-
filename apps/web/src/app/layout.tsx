@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AppProvider } from "@/lib/store";
-import { BottomNav, Footer, Header, ToastHost } from "@/components/Shell";
+import { Footer, Header, ToastHost } from "@/components/Shell";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://meerafoodi.xyz"),
@@ -54,7 +54,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Header />
           <main>{children}</main>
           <Footer />
-          <BottomNav />
           <ToastHost />
         </AppProvider>
       </body>

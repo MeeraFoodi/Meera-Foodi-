@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -7,19 +9,23 @@ import '../app.dart';
 import '../core/catalog.dart';
 import '../core/geo.dart';
 import '../core/location.dart';
+import '../core/place.dart';
 import '../widgets/mf_map.dart';
 
-/// Result of the map picker: exact point + the nearest catalogue area.
+/// Result of the map picker: exact point, reverse-geocoded place and the
+/// nearest catalogue area (used for delivery-area grouping).
 class MfMapPick {
-  const MfMapPick({required this.lat, required this.lng, required this.area});
+  const MfMapPick({required this.lat, required this.lng, required this.place, required this.nearest});
 
   final double lat;
   final double lng;
-  final MfArea area;
+  final MfPlace place;
+  final MfArea? nearest;
 }
 
 /// Full-screen "move the map under the pin" picker used from the location
-/// setup screen and from Profile → Area & address.
+/// setup screen and from Profile → Area & address. Works anywhere in
+/// Bangladesh; the pinned point is reverse-geocoded to a readable address.
 class MapPickScreen extends StatefulWidget {
   const MapPickScreen({super.key, this.initialLat, this.initialLng, this.accent = MfColors.brand});
 
@@ -35,12 +41,53 @@ class _MapPickScreenState extends State<MapPickScreen> {
   final MapController _controller = MapController();
   late LatLng _center = LatLng(widget.initialLat ?? kDhakaLat, widget.initialLng ?? kDhakaLng);
   bool _locating = false;
+  bool _confirming = false;
+  bool _lookingUp = false;
   String? _notice;
+  Timer? _debounce;
+  int _seq = 0;
+  MfPlace? _reverse;
+  LatLng? _reverseAt;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onCenterChanged(LatLng c) {
+    if (c == _center) return;
+    setState(() {
+      _center = c;
+      _notice = null;
+    });
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 420), () => _lookup(c));
+  }
+
+  Future<void> _lookup(LatLng c) async {
+    final state = AppScope.read(context);
+    if (!mfInsideBangladesh(c.latitude, c.longitude)) {
+      _seq++;
+      if (mounted) {
+        setState(() {
+          _lookingUp = false;
+          _reverse = null;
+          _reverseAt = null;
+        });
+      }
+      return;
+    }
+    final seq = ++_seq;
+    if (mounted) setState(() => _lookingUp = true);
+    final rev = await state.api.reverseGeocode(c.latitude, c.longitude);
+    if (!mounted || seq != _seq) return;
+    setState(() {
+      _lookingUp = false;
+      _reverse = rev;
+      _reverseAt = c;
+    });
   }
 
   Future<void> _useGps() async {
@@ -55,9 +102,17 @@ class _MapPickScreenState extends State<MapPickScreen> {
     setState(() => _locating = false);
     switch (fix.status) {
       case MfLocateStatus.ok:
-        final p = LatLng(fix.position!.latitude, fix.position!.longitude);
+        final lat = fix.position!.latitude;
+        final lng = fix.position!.longitude;
+        if (!mfInsideBangladesh(lat, lng)) {
+          setState(() => _notice = state.t('gpsOutsideBangladesh'));
+          return;
+        }
+        final p = LatLng(lat, lng);
         _controller.move(p, 16);
-        setState(() => _center = p);
+        _onCenterChanged(p);
+        _debounce?.cancel();
+        _lookup(p);
       case MfLocateStatus.serviceOff:
         setState(() => _notice = state.t('gpsOff'));
       case MfLocateStatus.denied:
@@ -69,14 +124,54 @@ class _MapPickScreenState extends State<MapPickScreen> {
     }
   }
 
+  Future<void> _confirm() async {
+    if (_confirming) return;
+    final state = AppScope.read(context);
+    final c = _center;
+    if (!mfInsideBangladesh(c.latitude, c.longitude)) return;
+    final nearest = mfNearestArea(state.catalog.areas, c.latitude, c.longitude);
+    var rev = _reverseAt == c ? _reverse : null;
+    if (rev == null) {
+      setState(() => _confirming = true);
+      rev = await state.api.reverseGeocode(c.latitude, c.longitude);
+      if (!mounted) return;
+      setState(() => _confirming = false);
+    }
+    final place = rev != null
+        ? rev.copyWith(areaId: nearest?.id, source: 'map')
+        : MfPlace(
+            name: nearest?.label(state.isBn) ?? state.t('droppedPin'),
+            label: '${state.t('droppedPin')}, ${mfFormatLatLng(c.latitude, c.longitude)}',
+            lat: c.latitude,
+            lng: c.longitude,
+            kind: 'place',
+            areaId: nearest?.id,
+            source: 'map',
+          );
+    if (!mounted) return;
+    Navigator.of(context).pop(MfMapPick(lat: c.latitude, lng: c.longitude, place: place, nearest: nearest));
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    final isBn = state.isBn;
     final areas = state.catalog.areas;
     final nearest = mfNearestArea(areas, _center.latitude, _center.longitude);
-    final km = mfNearestAreaKm(areas, _center.latitude, _center.longitude);
-    final inside = mfInsideServiceArea(_center.latitude, _center.longitude);
+    final inside = mfInsideBangladesh(_center.latitude, _center.longitude);
     final accent = widget.accent;
+    final fresh = _reverseAt == _center ? _reverse : null;
+    final revLabel = fresh == null ? '' : fresh.label;
+    final headTitle = fresh != null && fresh.name.isNotEmpty
+        ? fresh.name
+        : (nearest == null ? state.t('droppedPin') : nearest.label(isBn));
+    final subLine = !inside
+        ? state.t('outsideBangladesh')
+        : (_lookingUp
+            ? state.t('reverseLookingUp')
+            : (revLabel.isNotEmpty
+                ? revLabel
+                : '${state.t('nearestArea')}: ${nearest?.label(isBn) ?? '—'} · ${mfFormatLatLng(_center.latitude, _center.longitude)}'));
 
     return Scaffold(
       body: Stack(
@@ -87,9 +182,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
               controller: _controller,
               accent: accent,
               initialZoom: widget.initialLat != null ? 15.5 : 12.2,
-              onCenterChanged: (c) {
-                if (c != _center) setState(() => _center = c);
-              },
+              onCenterChanged: _onCenterChanged,
             ),
           ),
           Positioned(
@@ -128,7 +221,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
           ),
           Positioned(
             right: 12,
-            bottom: 196,
+            bottom: 206,
             child: FloatingActionButton.small(
               heroTag: 'mf-gps',
               backgroundColor: context.mfSurface,
@@ -173,16 +266,14 @@ class _MapPickScreenState extends State<MapPickScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  nearest == null ? '—' : nearest.label(state.isBn),
+                                  headTitle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: context.mfText.titleMedium?.copyWith(fontSize: 16, fontWeight: FontWeight.w700),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  inside
-                                      ? '${state.t('nearestArea')} · ${mfFormatLatLng(_center.latitude, _center.longitude)}'
-                                      : state.t('outsideService'),
+                                  subLine,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: context.mfText.bodySmall?.copyWith(
@@ -204,11 +295,8 @@ class _MapPickScreenState extends State<MapPickScreen> {
                         label: state.t('confirmLocation'),
                         icon: Icons.check_rounded,
                         color: accent,
-                        onPressed: nearest == null || !inside || km > 12
-                            ? null
-                            : () => Navigator.of(context).pop(
-                                  MfMapPick(lat: _center.latitude, lng: _center.longitude, area: nearest),
-                                ),
+                        loading: _confirming,
+                        onPressed: !inside || _confirming ? null : _confirm,
                       ),
                     ],
                   ),
