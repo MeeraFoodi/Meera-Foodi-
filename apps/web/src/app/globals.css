@@ -1412,3 +1412,12 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
   .rm-mod.ride, .rm-mod.shops { grid-column: span 1; }
   .rm-mod.parcel { grid-column: span 2; }
 }
+
+/* product reviews */
+.product-reviews { margin-top: 4px; }
+.product-reviews .text-btn { padding: 0; min-height: 0; font-size: 12px; }
+.product-reviews-body ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.review-list { display: flex; flex-direction: column; gap: 8px; }
+.review-row { border-top: 1px dashed var(--border); padding-top: 7px; }
+.review-item { border: 1px solid var(--border); border-radius: 14px; padding: 12px; background: var(--surface-2); }
+.review-item .rating-stars button { font-size: 26px; }

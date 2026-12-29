@@ -29,6 +29,7 @@ import { ORDER_STORES, ORDER_PRODUCTS } from "./order_catalog.mjs";
 import { merchantStoreFromApp, merchantCategoryInfo } from "./merchant_catalog.mjs";
 import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
 import { notifyOnlineRiders } from "./push.mjs";
+import { submitOrderReview } from "./reviews.mjs";
 import {
   SEARCH_TTL_MS, DISPATCH_RADIUS_M, DISPATCH_FALLBACK_MS,
   jres, kvGetJson, kvPutJson, kvList, randomHex, randomOtp, safeEqual, clientIp, cleanStr,
@@ -112,6 +113,7 @@ export function customerOrderView(order, riderLocation) {
     rider: orderRiderSummary(order),
     riderLocation: riderLocation || null,
     rating: order.rating || null,
+    reviews: Object.values(order.itemReviews || {}),
     riderEarning: order.status === "delivered" ? order.riderEarning : undefined,
     commission: order.status === "delivered" ? order.commission : undefined
   };
@@ -726,6 +728,12 @@ export async function handleOrderRoute(req, env, p, method, url) {
   if (m && method === "POST") return customerCancelOrder(env, req, m[1].toUpperCase());
   m = /^\/v1\/orders\/([A-Za-z0-9-]{4,40})\/rate$/.exec(p);
   if (m && method === "POST") return rateOrder(env, req, m[1].toUpperCase());
+  m = /^\/v1\/orders\/([A-Za-z0-9-]{4,40})\/reviews$/.exec(p);
+  if (m && method === "POST") {
+    const r = await submitOrderReview(env, req, m[1].toUpperCase());
+    if (r.error) return jres({ ok: false, error: r.error }, r.status || 400);
+    return jres({ ok: true, review: r.review, order: customerOrderView(r.order, await orderRiderLocationFor(env, r.order)) });
+  }
 
   /* ---- rider order routes (approved rider token required) ---- */
   if (p.startsWith("/v1/rider/orders/")) {

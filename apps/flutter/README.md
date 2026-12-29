@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.7.0)
+# Meera Foodi — Flutter customer app (v2.8.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
@@ -44,7 +44,8 @@ are called; anything not built yet is shown as **শীঘ্রই আসছে
 - `GET /v1/geocode?q=&near=lat,lng` — place search across Bangladesh (shop, house, road, area, town) via Photon/Nominatim, merged after the bundled division/district/upazila matches.
 - `GET /v1/geocode/reverse?at=lat,lng` — reverse-geocoded address for GPS and the map pin picker.
 - `POST /v1/bookings` · `GET /v1/bookings/<id>` · `POST /v1/bookings/<id>/cancel` · `POST /v1/bookings/<id>/rate` — live Ride & Parcel booking, tracking, cancel and rating.
-- `POST /v1/orders` · `GET /v1/orders/<id>` · `POST /v1/orders/list` · `POST /v1/orders/<id>/cancel` · `POST /v1/orders/<id>/rate` — real cash-on-delivery food / grocery / shop orders from the catalogue stores: server-priced items + variants, store delivery fee, 8-char `OD-…` id, delivery PIN for the customer, live rider GPS and stage-aware route, cancel before pickup and rating after delivery.
+- `POST /v1/orders` · `GET /v1/orders/<id>` · `POST /v1/orders/list` · `POST /v1/orders/<id>/cancel` · `POST /v1/orders/<id>/rate` · `POST /v1/orders/<id>/reviews` — real cash-on-delivery food / grocery / shop orders from the catalogue stores: server-priced items + variants, store delivery fee, 8-char `OD-…` id, delivery PIN for the customer, live rider GPS and stage-aware route, cancel before pickup, rating after delivery and per-item product reviews (1–5 stars + text, one per delivered item, pending admin moderation).
+- `GET /v1/reviews?productId=…` — approved public product reviews + rating aggregate shown on the product page.
 - `POST /v1/notifications/list` — in-app inbox for this device's random `notifyKey`.
 - `POST /v1/notifications/register` — registers this phone's Firebase Cloud Messaging (FCM) token under the same random `notifyKey`, so the Worker can deliver background push for order / ride / parcel / support updates.
 - `POST /v1/support/tickets` · `GET /v1/support/tickets/<id>` · `POST /v1/support/tickets/<id>/reply` — customer support tickets and replies.
@@ -89,9 +90,13 @@ the in-app inbox and 3.6 s tracking polls. `android/app/google-services.json`
 is git-ignored and written in CI from the `GOOGLE_SERVICES_JSON` GitHub secret;
 for a local Android build place the Firebase config there yourself.
 
-Still shown honestly as “শীঘ্রই আসছে” (coming soon): online payment / wallet
-top-up and product reviews. Tracking still polls every 3.6 s while open, and
-Orders/Messages refresh from the server when opened.
+Product reviews (v2.8.0): delivered orders show a per-item review form (1–5
+stars + 2–600 character note, one review per order line). Reviews are stored
+pending and only appear publicly after admin approval in the private console;
+approved reviews appear on `ProductScreen` with the product rating, which is
+refreshed from `/v1/catalog/products`. Still shown honestly as “শীঘ্রই আসছে”
+(coming soon): online payment / wallet top-up. Tracking still polls every 3.6 s
+while open, and Orders/Messages refresh from the server when opened.
 
 ## Develop
 
@@ -99,14 +104,14 @@ Orders/Messages refresh from the server when opened.
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 145 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, push registration, per-screen layout (360/320 px, bn/en)
+flutter test        # 146 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, push registration, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.7.0.apk` and publishes the `v2.7.0` GitHub Release).
+writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.8.0.apk` and publishes the `v2.8.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.

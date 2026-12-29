@@ -65,7 +65,16 @@ String mfOrderErrorText(AppState state, Object error) {
       case 'not_available':
       case 'invalid_otp':
       case 'already_rated':
+      case 'not_completed':
         return state.t('orderConflict');
+      case 'already_reviewed':
+        return state.t('orderReviewAlready');
+      case 'invalid_rating':
+        return state.t('orderReviewStarsRequired');
+      case 'invalid_review_text':
+        return state.t('orderReviewTextRequired');
+      case 'invalid_item':
+        return state.t('orderReviewAlready');
       case 'order_picked_up':
         return state.t('orderPickedUpConflict');
       case 'invalid_customer_name':
@@ -85,6 +94,12 @@ String mfOrderErrorText(AppState state, Object error) {
         return state.t('orderFailed');
     }
   }
+  return state.t('orderFailed');
+}
+
+/// Localised message for a failed public product review load.
+String mfReviewLoadError(AppState state, ApiException error) {
+  if (error.code == 'network') return state.t('networkError');
   return state.t('orderFailed');
 }
 

@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
+import '../core/api.dart';
 import '../core/app_state.dart';
 import '../core/catalog.dart';
 import '../core/nav.dart';
 import '../core/ui.dart';
+import '../widgets/order_parts.dart';
 import 'store_screen.dart';
 
 /// Product detail page with bundled photo, size / variant chips, quantity
@@ -22,6 +24,40 @@ class ProductScreen extends StatefulWidget {
 
 class _ProductScreenState extends State<ProductScreen> {
   int _variant = 0;
+  bool _reviewsStarted = false;
+  bool _reviewsLoading = false;
+  String? _reviewsErr;
+  MfProductReviews? _reviews;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_reviewsStarted) return;
+    _reviewsStarted = true;
+    _loadReviews();
+  }
+
+  Future<void> _loadReviews() async {
+    final state = AppScope.read(context);
+    setState(() {
+      _reviewsLoading = true;
+      _reviewsErr = null;
+    });
+    try {
+      final r = await state.api.productReviews(widget.productId);
+      if (!mounted) return;
+      setState(() {
+        _reviews = r;
+        _reviewsLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _reviewsLoading = false;
+        _reviewsErr = mfReviewLoadError(state, e);
+      });
+    }
+  }
 
   Color _accentFor(MfStore? store) => switch (store?.service) {
         'grocery' => MfColors.grocery,
@@ -55,6 +91,123 @@ class _ProductScreenState extends State<ProductScreen> {
     await state.addToCart(widget.productId, variant: _variantIndexFor(state));
     if (!context.mounted) return;
     showMfToast(context, state.t('itemAdded'), tone: MfToastTone.success);
+  }
+
+  Widget _reviewsSection(BuildContext context, AppState state, Color accent) {
+    final data = _reviews;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                state.t('productReviewsTitle'),
+                style: context.mfText.titleSmall?.copyWith(fontSize: 14.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+            if (data != null)
+              Text(
+                state.t('productReviewsCount').replaceAll('{n}', '${data.count}'),
+                style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_reviewsLoading && data == null)
+          Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                state.t('productReviewsLoading'),
+                style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft),
+              ),
+            ],
+          )
+        else if (_reviewsErr != null && data == null)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _reviewsErr!,
+                  style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: MfColors.danger, fontWeight: FontWeight.w600),
+                ),
+              ),
+              TextButton(
+                onPressed: _loadReviews,
+                child: Text(state.t('productReviewsRetry')),
+              ),
+            ],
+          )
+        else if (data == null || data.reviews.isEmpty)
+          Text(
+            state.t('productReviewsEmpty'),
+            style: context.mfText.bodyMedium?.copyWith(fontSize: 13, height: 1.55, color: context.mfInkSoft),
+          )
+        else ...[
+          if (data.count > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  const Icon(Icons.star_rounded, size: 18, color: MfColors.amber),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${data.average.toStringAsFixed(1)} · ${state.t('productReviewsCount').replaceAll('{n}', '${data.count}')}',
+                    style: context.mfText.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: MfColors.amber),
+                  ),
+                ],
+              ),
+            ),
+          for (final r in data.reviews.take(8))
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: context.mfSurface2,
+                borderRadius: BorderRadius.circular(MfRadii.m),
+                border: Border.all(color: context.mfLine),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          r.customerName,
+                          style: context.mfText.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      for (var i = 1; i <= 5; i++)
+                        Icon(
+                          i <= r.stars ? Icons.star_rounded : Icons.star_border_rounded,
+                          size: 15,
+                          color: MfColors.amber,
+                        ),
+                    ],
+                  ),
+                  if (r.variant(state.isBn).isNotEmpty)
+                    Text(
+                      r.variant(state.isBn),
+                      style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfInkSoft),
+                    ),
+                  const SizedBox(height: 4),
+                  Text(
+                    r.text,
+                    style: context.mfText.bodyMedium?.copyWith(fontSize: 13.5, height: 1.5),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
   }
 
   @override
@@ -179,6 +332,24 @@ class _ProductScreenState extends State<ProductScreen> {
                           product.label(isBn),
                           style: context.mfText.displaySmall?.copyWith(fontSize: 23, height: 1.25),
                         ),
+                        if (product.reviewCount > 0) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(Icons.star_rounded, size: 18, color: MfColors.amber),
+                              const SizedBox(width: 4),
+                              Text(
+                                product.rating.toStringAsFixed(1),
+                                style: context.mfText.labelLarge?.copyWith(fontSize: 14, fontWeight: FontWeight.w800, color: MfColors.amber),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                state.t('productReviewsCount').replaceAll('{n}', '${product.reviewCount}'),
+                                style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         Wrap(
                           spacing: 8,
@@ -257,6 +428,8 @@ class _ProductScreenState extends State<ProductScreen> {
                           product.desc(isBn),
                           style: context.mfText.bodyMedium?.copyWith(fontSize: 14.5, height: 1.6, color: context.mfInkSoft),
                         ),
+                        const SizedBox(height: 20),
+                        _reviewsSection(context, state, accent),
                       ],
                     ),
                   ),

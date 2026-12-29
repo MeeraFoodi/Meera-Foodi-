@@ -8,6 +8,7 @@ import { pick, useQueryParam } from "@/lib/hooks";
 import { formatDate, formatTaka, ORDER_FLOW, ORDER_STATUS_LABELS } from "@/lib/format";
 import { EmptyState, OrderStatusBadge, PaymentBadge } from "@/components/ui";
 import { LiveMap, TrackCodeRow } from "@/components/LiveMap";
+import { OrderReviews } from "@/components/OrderReviews";
 import { coordsForArea, trackCodeOf } from "@/lib/livemap";
 import { ORDER_ID_RE, cancelLiveOrder, getLiveOrder, liveErrorText } from "@/lib/live";
 
@@ -30,7 +31,15 @@ function TrackOrderPageInner() {
   useEffect(() => {
     if (!id || !isLiveId) return;
     if (!hasOrder && notFound) return;
-    if (hasOrder && terminal) return;
+    if (hasOrder && terminal) {
+      /* Refresh once when opening a finished order so item review status is current. */
+      if (!order || order.status !== "delivered") return;
+      let fresh = true;
+      void getLiveOrder(id).then((res) => {
+        if (fresh && res.ok && res.data) saveLiveOrder(res.data);
+      });
+      return () => { fresh = false; };
+    }
     let alive = true;
     const tick = async () => {
       const res = await getLiveOrder(id);
@@ -276,6 +285,8 @@ function TrackOrderPageInner() {
               <span className="tiny muted">{t("Placed", "অর্ডার করা হয়েছে")}: {formatDate(order.createdAt, locale)}</span>
             </div>
           </section>
+
+          {done ? <OrderReviews order={order} /> : null}
 
           <div className="row-wrap">
             <Link href="/stores/" className="btn btn-primary">{t("Order again", "আবার অর্ডার করুন")}</Link>

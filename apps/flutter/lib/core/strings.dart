@@ -597,6 +597,28 @@ class MfStrings {
     'ordersActive': ['চলমান অর্ডার', 'Active order'],
     'ordersResume': ['ট্র্যাক করুন', 'Track'],
     'ordersRefresh': ['রিফ্রেশ', 'Refresh'],
+    'orderReviewTitle': ['পণ্যের রিভিউ দিন', 'Review your items'],
+    'orderReviewHint': [
+      'প্রতিটি ডেলিভারি হওয়া পণ্যকে ১ থেকে ৫ তারা দিন ও সংক্ষিপ্ত মন্তব্য লিখুন। প্রতি পণ্যে একবার রিভিউ; অনুমোদনের পর সবার জন্য দেখা যাবে।',
+      'Rate each delivered item from 1 to 5 stars and share a short note. One review per item; reviews appear publicly after moderation.'
+    ],
+    'orderReviewSubmitted': ['জমা হয়েছে · অনুমোদনের অপেক্ষায়', 'Submitted · awaiting approval'],
+    'orderReviewTapStar': ['তারা বাছুন', 'Tap a star'],
+    'orderReviewTextHint': ['পণ্যটি কেমন ছিল? (আবশ্যক, ২–৬০০ অক্ষর)', 'How was the product? (required, 2–600 characters)'],
+    'orderReviewSubmit': ['রিভিউ পাঠান', 'Submit review'],
+    'orderReviewSubmitting': ['পাঠানো হচ্ছে…', 'Submitting…'],
+    'orderReviewSubmittedToast': ['রিভিউ জমা হয়েছে — অনুমোদনের পর দেখা যাবে।', 'Review submitted — it will appear after moderation.'],
+    'orderReviewStarsRequired': ['আগে ১–৫ তারা বাছুন।', 'Choose 1–5 stars first.'],
+    'orderReviewTextRequired': ['পণ্য নিয়ে কমপক্ষে ২টি অক্ষর লিখুন।', 'Write at least 2 characters about the product.'],
+    'orderReviewAlready': ['এই পণ্যটির রিভিউ আগেই দেওয়া হয়েছে।', 'You already reviewed this item.'],
+    'productReviewsTitle': ['গ্রাহকের রিভিউ', 'Customer reviews'],
+    'productReviewsLoading': ['রিভিউ লোড হচ্ছে…', 'Loading reviews…'],
+    'productReviewsEmpty': [
+      'এখনো কোনো রিভিউ নেই। ডেলিভারির পর গ্রাহকরা পণ্যের রিভিউ দিতে পারেন; অনুমোদনের পর এখানে দেখা যাবে।',
+      'No reviews yet. Customers can review items after delivery; reviews appear here once approved.'
+    ],
+    'productReviewsRetry': ['আবার চেষ্টা করুন', 'Retry'],
+    'productReviewsCount': ['{n} রিভিউ', '{n} reviews'],
   };
 
   /// Returns the localised value for [key]; falls back to the key itself so

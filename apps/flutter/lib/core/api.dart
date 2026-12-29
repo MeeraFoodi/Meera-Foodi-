@@ -24,6 +24,50 @@ class ApiException implements Exception {
   String toString() => 'ApiException($status $code)';
 }
 
+/// One approved public product review returned by `GET /v1/reviews`.
+class MfProductReview {
+  const MfProductReview({
+    required this.id,
+    required this.customerName,
+    required this.stars,
+    required this.text,
+    required this.createdAt,
+    this.variantEn = '',
+    this.variantBn = '',
+  });
+
+  final String id;
+  final String customerName;
+  final int stars;
+  final String text;
+  final int createdAt;
+  final String variantEn;
+  final String variantBn;
+
+  String variant(bool isBn) => isBn ? (variantBn.isEmpty ? variantEn : variantBn) : (variantEn.isEmpty ? variantBn : variantEn);
+
+  factory MfProductReview.fromJson(Map<String, dynamic> j) => MfProductReview(
+        id: (j['id'] ?? '').toString(),
+        customerName: (j['customerName'] ?? '').toString(),
+        stars: (j['stars'] as num?)?.toInt() ?? 0,
+        text: (j['text'] ?? '').toString(),
+        createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
+        variantEn: (j['variantEn'] ?? '').toString(),
+        variantBn: (j['variantBn'] ?? '').toString(),
+      );
+}
+
+/// Approved reviews + rating aggregate for one product.
+class MfProductReviews {
+  const MfProductReviews({required this.reviews, required this.average, required this.count});
+
+  final List<MfProductReview> reviews;
+  final double average;
+  final int count;
+
+  static const empty = MfProductReviews(reviews: <MfProductReview>[], average: 0, count: 0);
+}
+
 /// Result of a road-route query from the Worker (`/v1/route`).
 class RouteEstimate {
   const RouteEstimate({
@@ -299,6 +343,42 @@ class MeeraApi {
     final order = MfOrder.tryParse(json['order']);
     if (order == null) throw ApiException('order_failed');
     return order;
+  }
+
+  /// Submits one product review for a delivered order line. The review is
+  /// stored pending moderation and returned on the refreshed order snapshot.
+  Future<MfOrder> submitOrderReview(
+    String id, {
+    required String productId,
+    required int variant,
+    required int stars,
+    required String text,
+  }) async {
+    final json = await _post('/v1/orders/${Uri.encodeComponent(id)}/reviews', {
+      'productId': productId,
+      'variant': variant,
+      'stars': stars,
+      'text': text,
+    });
+    final order = MfOrder.tryParse(json['order']);
+    if (order == null) throw ApiException('order_failed');
+    return order;
+  }
+
+  /// Approved public reviews + rating aggregate for one product.
+  Future<MfProductReviews> productReviews(String productId) async {
+    final json = await _get('/v1/reviews?productId=${Uri.encodeQueryComponent(productId)}');
+    final raw = json['reviews'];
+    final list = <MfProductReview>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) list.add(MfProductReview.fromJson(item.cast<String, dynamic>()));
+      }
+    }
+    final rating = json['rating'];
+    final avg = rating is Map ? (rating['average'] as num?)?.toDouble() ?? 0 : 0.0;
+    final count = rating is Map ? (rating['count'] as num?)?.toInt() ?? list.length : list.length;
+    return MfProductReviews(reviews: list, average: avg, count: count);
   }
 
 

@@ -26,6 +26,8 @@ export interface Product {
   active: boolean;
   popular?: boolean;
   imageUrl?: string;
+  rating?: number;
+  reviewCount?: number;
 }
 
 export interface Store {
@@ -56,6 +58,7 @@ export interface CartItem {
 
 export interface OrderItem {
   productId: string;
+  variantIndex?: number;
   name: string;
   nameBn: string;
   price: number;
@@ -67,6 +70,14 @@ export interface OrderEvent {
   status: OrderStatus;
   at: string;
   note?: string;
+}
+
+export interface OrderReview {
+  productId: string;
+  variantIndex?: number;
+  stars: number;
+  text: string;
+  createdAt?: string;
 }
 
 export interface Order {
@@ -98,6 +109,8 @@ export interface Order {
   dropCoords?: { lat: number; lng: number };
   /** Per-booking code used for live rider GPS tracking (Worker /v1/track). */
   trackCode?: string;
+  /** Product reviews the customer submitted for delivered items (pending/approved snapshots). */
+  reviews?: OrderReview[];
 }
 
 export type VehicleType = "bike" | "cng" | "car";

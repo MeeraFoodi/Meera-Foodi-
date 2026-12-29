@@ -56,6 +56,45 @@ class MfOrderStore {
       };
 }
 
+/// A customer product review snapshot attached to a delivered order
+/// (`reviews` array in the Worker order view). Reviews are stored pending and
+/// appear publicly once approved by the Meera Foodi team.
+class MfOrderReview {
+  const MfOrderReview({
+    required this.id,
+    required this.productId,
+    required this.variantIndex,
+    required this.stars,
+    required this.text,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String productId;
+  final int variantIndex;
+  final int stars;
+  final String text;
+  final int createdAt;
+
+  factory MfOrderReview.fromJson(Map<String, dynamic> j) => MfOrderReview(
+        id: (j['id'] ?? '').toString(),
+        productId: (j['productId'] ?? '').toString(),
+        variantIndex: (j['variantIndex'] as num?)?.toInt() ?? 0,
+        stars: (j['stars'] as num?)?.toInt() ?? 0,
+        text: (j['text'] ?? '').toString(),
+        createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'productId': productId,
+        'variantIndex': variantIndex,
+        'stars': stars,
+        'text': text,
+        'createdAt': createdAt,
+      };
+}
+
 /// One billed line of an order (product + chosen variant + quantity).
 class MfOrderItem {
   const MfOrderItem({
@@ -155,6 +194,7 @@ class MfOrder {
     this.rider,
     this.riderLocation,
     this.ratingStars,
+    this.reviews = const <MfOrderReview>[],
   });
 
   final String id;
@@ -191,6 +231,15 @@ class MfOrder {
   final MfRiderInfo? rider;
   final MfRiderLocation? riderLocation;
   final int? ratingStars;
+  final List<MfOrderReview> reviews;
+
+  /// Existing review for one order line (product + variant), if submitted.
+  MfOrderReview? reviewFor(String productId, int variantIndex) {
+    for (final r in reviews) {
+      if (r.productId == productId && r.variantIndex == variantIndex) return r;
+    }
+    return null;
+  }
 
   bool get isActive =>
       status == 'searching' || status == 'accepted' || status == 'arrived' || status == 'picked_up';
@@ -217,6 +266,13 @@ class MfOrder {
     if (rawItems is List) {
       for (final it in rawItems) {
         if (it is Map) items.add(MfOrderItem.fromJson(it.cast<String, dynamic>()));
+      }
+    }
+    final reviews = <MfOrderReview>[];
+    final rawReviews = j['reviews'];
+    if (rawReviews is List) {
+      for (final rv in rawReviews) {
+        if (rv is Map) reviews.add(MfOrderReview.fromJson(rv.cast<String, dynamic>()));
       }
     }
     return MfOrder(
@@ -254,6 +310,7 @@ class MfOrder {
       rider: riderRaw is Map ? MfRiderInfo.fromJson(riderRaw.cast<String, dynamic>()) : null,
       riderLocation: locRaw is Map ? MfRiderLocation.fromJson(locRaw.cast<String, dynamic>()) : null,
       ratingStars: rating is Map ? (rating['stars'] as num?)?.toInt() : (j['ratingStars'] as num?)?.toInt(),
+      reviews: reviews,
     );
   }
 
@@ -292,6 +349,7 @@ class MfOrder {
         if (rider != null) 'rider': rider!.toJson(),
         if (riderLocation != null) 'riderLocation': riderLocation!.toJson(),
         if (ratingStars != null) 'rating': {'stars': ratingStars},
+        if (reviews.isNotEmpty) 'reviews': reviews.map((e) => e.toJson()).toList(),
       };
 
   static MfOrder? tryParse(Object? raw) {

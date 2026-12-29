@@ -351,8 +351,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         name: st.name || st.nameBn || "Meera Partner Shop",
         nameBn: st.nameBn || st.name || "মীরা পার্টনার শপ",
         service: svc as Store["service"],
-        rating: 0,
-        reviews: 0,
+        rating: Number(st.rating) || 0,
+        reviews: Number(st.reviewCount) || 0,
         deliveryMinutes: [25, 40] as [number, number],
         deliveryFee: Number(st.deliveryFee) || 0,
         emoji: st.emoji || "🏪",
@@ -384,6 +384,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         stock: p.stock === null || p.stock === undefined ? 99 : Math.max(0, Number(p.stock) || 0),
         active: (p.status ?? "approved") === "approved",
         imageUrl: p.imageUrl || undefined,
+        rating: Number(p.rating) || 0,
+        reviewCount: Number(p.reviewCount) || 0,
       }];
     });
     setState((s) => {

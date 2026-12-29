@@ -24,6 +24,7 @@ Map<String, dynamic> _orderJson({
   String status = 'searching',
   bool withRider = false,
   Map<String, dynamic>? rating,
+  List<Map<String, dynamic>>? reviews,
 }) =>
     {
       'id': id,
@@ -88,6 +89,7 @@ Map<String, dynamic> _orderJson({
           ? {'lat': 23.7480, 'lng': 90.3760, 'heading': 45, 'speed': 20, 'at': 1798500105000, 'ageMs': 12000, 'stale': false}
           : null,
       if (rating != null) 'rating': rating,
+      if (reviews != null) 'reviews': reviews,
     };
 
 Future<AppState> _state(http.Client client, {Map<String, Object> prefs = const {}}) async {
@@ -152,6 +154,23 @@ void main() {
     expect(delivered.isCompleted, isTrue);
     expect(delivered.canCancel, isFalse);
     expect(delivered.ratingStars, 5);
+    final reviewed = MfOrder.fromJson(_orderJson(status: 'delivered', rating: {
+      'stars': 5
+    }, reviews: [
+      {
+        'id': 'RV-1234567890',
+        'productId': 'mk-1',
+        'variantIndex': 1,
+        'stars': 4,
+        'text': 'খুব ভালো ছিল',
+        'createdAt': 1798500200000,
+      }
+    ]));
+    expect(reviewed.reviews.length, 1);
+    expect(reviewed.reviewFor('mk-1', 1)?.stars, 4);
+    expect(reviewed.reviewFor('mk-1', 0), isNull);
+    final againReviewed = MfOrder.fromJson(reviewed.toJson());
+    expect(againReviewed.reviews.single.text, 'খুব ভালো ছিল');
     expect(MfOrder.fromJson(_orderJson(status: 'expired')).isActive, isFalse);
     expect(MfOrder.fromJson(_orderJson(status: 'cancelled')).canCancel, isFalse);
     expect(MfOrder.tryParse({'id': ''}), isNull);
@@ -237,6 +256,43 @@ void main() {
       if (req.method == 'POST' && p == '/v1/orders/OD-A1B2C3D4E5/rate') {
         return _json({'ok': true, 'order': _orderJson(status: 'delivered', rating: {'stars': 4})});
       }
+      if (req.method == 'POST' && p == '/v1/orders/OD-A1B2C3D4E5/reviews') {
+        return _json({
+          'ok': true,
+          'order': _orderJson(status: 'delivered', rating: {
+            'stars': 4
+          }, reviews: [
+            {
+              'id': 'RV-1234567890',
+              'productId': 'mk-1',
+              'variantIndex': 1,
+              'stars': 5,
+              'text': 'দারুণ স্বাদ',
+              'createdAt': 1798500200000,
+            }
+          ]),
+        });
+      }
+      if (req.method == 'GET' && p == '/v1/reviews') {
+        return _json({
+          'ok': true,
+          'reviews': [
+            {
+              'id': 'RV-1234567890',
+              'productId': 'mk-1',
+              'variantIndex': 1,
+              'customerName': 'Rahim U.',
+              'variantEn': 'Large',
+              'variantBn': 'লার্জ',
+              'stars': 5,
+              'text': 'দারুণ স্বাদ',
+              'createdAt': 1798500200000,
+            }
+          ],
+          'total': 1,
+          'rating': {'average': 5, 'count': 1},
+        });
+      }
       return _json({'ok': false, 'error': 'not_found'}, 404);
     });
     final api = MeeraApi(client: client);
@@ -274,6 +330,20 @@ void main() {
 
     final rated = await api.rateOrder('OD-A1B2C3D4E5', 4);
     expect(rated.ratingStars, 4);
+
+    final reviewed = await api.submitOrderReview('OD-A1B2C3D4E5',
+        productId: 'mk-1', variant: 1, stars: 5, text: 'দারুণ স্বাদ');
+    expect(reviewed.reviews.single.stars, 5);
+    expect(reviewed.reviewFor('mk-1', 1)?.text, 'দারুণ স্বাদ');
+    final reviewSent = jsonDecode(calls[calls.length - 1].body) as Map<String, dynamic>;
+    expect(reviewSent, {'productId': 'mk-1', 'variant': 1, 'stars': 5, 'text': 'দারুণ স্বাদ'});
+
+    final public = await api.productReviews('mk-1');
+    expect(calls.last.url.queryParameters['productId'], 'mk-1');
+    expect(public.count, 1);
+    expect(public.average, 5.0);
+    expect(public.reviews.single.customerName, 'Rahim U.');
+    expect(public.reviews.single.variant(true), 'লার্জ');
   });
 
   testWidgets('Orders tab lists saved orders, resumes the active one and refreshes from server', (tester) async {
@@ -394,6 +464,82 @@ void main() {
       const Offset(0, -160),
     );
     expect(find.text('Karim Mia'), findsOneWidget);
+  });
+
+  testWidgets('OrderTrackScreen shows per-item review form after delivery and submits review', (tester) async {
+    Map<String, dynamic>? reviewBody;
+    final client = MockClient((req) async {
+      final p = req.url.path;
+      if (req.method == 'GET' && p == '/v1/orders/OD-A1B2C3D4E5') {
+        return _json({
+          'ok': true,
+          'order': _orderJson(status: 'delivered', withRider: true, rating: {'stars': 5})
+        });
+      }
+      if (req.method == 'POST' && p == '/v1/orders/OD-A1B2C3D4E5/reviews') {
+        reviewBody = jsonDecode(req.body) as Map<String, dynamic>;
+        return _json({
+          'ok': true,
+          'order': _orderJson(status: 'delivered', withRider: true, rating: {
+            'stars': 5
+          }, reviews: [
+            {
+              'id': 'RV-1234567890',
+              'productId': 'mk-1',
+              'variantIndex': 1,
+              'stars': 4,
+              'text': 'ভালো ছিল',
+              'createdAt': 1798500200000,
+            }
+          ]),
+        });
+      }
+      return _json({'ok': false, 'error': 'not_found'}, 404);
+    });
+    final state = await _state(client);
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(state, const OrderTrackScreen(orderId: 'OD-A1B2C3D4E5')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    expect(tester.takeException(), isNull);
+    Future<void> reveal(Finder f) async {
+      for (var i = 0; i < 30 && f.evaluate().isEmpty; i++) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+      expect(f, findsWidgets);
+      await tester.ensureVisible(f.first);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    await reveal(find.text('পণ্যের রিভিউ দিন'));
+    expect(find.text('পণ্যের রিভিউ দিন'), findsOneWidget);
+    // Submit without stars shows the local validation message.
+    await reveal(find.text('রিভিউ পাঠান'));
+    await tester.tap(find.text('রিভিউ পাঠান'));
+    await tester.pump();
+    expect(find.text('আগে ১–৫ তারা বাছুন।'), findsOneWidget);
+    // Pick 4 stars, type text and submit.
+    await reveal(find.byTooltip('4'));
+    await tester.tap(find.byTooltip('4'));
+    await tester.pump();
+    final field = find.byType(TextFormField).last;
+    await reveal(field);
+    await tester.enterText(field, 'ভালো ছিল');
+    await tester.pump();
+    await reveal(find.text('রিভিউ পাঠান'));
+    await tester.tap(find.text('রিভিউ পাঠান'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(reviewBody, {'productId': 'mk-1', 'variant': 1, 'stars': 4, 'text': 'ভালো ছিল'});
+    await reveal(find.text('জমা হয়েছে · অনুমোদনের অপেক্ষায়'));
+    expect(find.text('জমা হয়েছে · অনুমোদনের অপেক্ষায়'), findsOneWidget);
+    expect(find.text('ভালো ছিল'), findsOneWidget);
   });
 
   testWidgets('OrderTrackScreen renders a picked-up order and cancels a searching order', (tester) async {

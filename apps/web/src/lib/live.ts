@@ -4,7 +4,7 @@
  * `/v1/orders` and `/v1/bookings` calls (cash on delivery only).
  */
 import { apiBase } from "./livemap";
-import type { Order, OrderStatus, Parcel, Ride, RideStatus, VehicleType } from "./types";
+import type { Order, OrderReview, OrderStatus, Parcel, Ride, RideStatus, VehicleType } from "./types";
 
 export interface LiveResult<T> {
   ok: boolean;
@@ -76,6 +76,15 @@ export interface LiveOrderItem {
   lineTotal: number;
   imageUrl?: string;
 }
+export interface LiveOrderReview {
+  id?: string;
+  productId: string;
+  variantIndex?: number;
+  stars: number;
+  text: string;
+  createdAt?: number;
+  status?: string;
+}
 export interface LiveOrder {
   id: string;
   kind: "order";
@@ -106,6 +115,7 @@ export interface LiveOrder {
   rider?: LiveRider | null;
   riderLocation?: { lat: number; lng: number; at?: number; stale?: boolean } | null;
   rating?: { stars: number; at?: number } | null;
+  reviews?: LiveOrderReview[];
 }
 export interface LiveBooking {
   id: string;
@@ -206,6 +216,7 @@ export function liveOrderToLocal(o: LiveOrder): Order {
     storeNameBn: o.store.bn || o.store.en,
     items: (o.items || []).map((it) => ({
       productId: it.productId,
+      variantIndex: Number(it.variantIndex) || 0,
       name: it.nameEn,
       nameBn: it.nameBn || it.nameEn,
       price: it.unitPrice,
@@ -234,6 +245,13 @@ export function liveOrderToLocal(o: LiveOrder): Order {
     pickupCoords: o.pickup ? { lat: o.pickup.lat, lng: o.pickup.lng } : undefined,
     dropCoords: o.drop ? { lat: o.drop.lat, lng: o.drop.lng } : undefined,
     trackCode: o.id,
+    reviews: (o.reviews || []).map((r): OrderReview => ({
+      productId: r.productId,
+      variantIndex: Number(r.variantIndex) || 0,
+      stars: Number(r.stars) || 0,
+      text: r.text || "",
+      createdAt: iso(r.createdAt),
+    })),
   };
 }
 
@@ -354,6 +372,16 @@ export async function rateLiveOrder(id: string, stars: number): Promise<LiveResu
   return { ok: true, data: liveOrderToLocal(order) };
 }
 
+export async function submitLiveOrderReview(
+  orderId: string,
+  body: { productId: string; variant?: number; stars: number; text: string },
+): Promise<LiveResult<Order>> {
+  const r = await request<Json>("POST", `/v1/orders/${encodeURIComponent(orderId)}/reviews`, body);
+  const order = r.data?.order as LiveOrder | undefined;
+  if (!r.ok || !order) return { ok: false, error: r.error || "review_failed", status: r.status };
+  return { ok: true, data: liveOrderToLocal(order), status: r.status };
+}
+
 export async function createLiveBooking(body: Json): Promise<LiveResult<LiveBooking>> {
   const r = await request<Json>("POST", "/v1/bookings", body);
   const booking = r.data?.booking as LiveBooking | undefined;
@@ -433,6 +461,8 @@ export interface LiveCatalogProduct {
   service?: string;
   deliveryFee?: number;
   status?: string;
+  rating?: number;
+  reviewCount?: number;
 }
 export interface LiveCatalogStore {
   id: string;
@@ -448,6 +478,8 @@ export interface LiveCatalogStore {
   deliveryFee: number;
   address?: string;
   productCount?: number;
+  rating?: number;
+  reviewCount?: number;
 }
 export interface LiveCatalog {
   products: LiveCatalogProduct[];
@@ -462,6 +494,46 @@ export async function fetchPublicCatalog(): Promise<LiveResult<LiveCatalog>> {
     data: {
       products: Array.isArray(r.data.products) ? r.data.products : [],
       stores: Array.isArray(r.data.stores) ? r.data.stores : [],
+    },
+  };
+}
+
+/* --------------------------- product reviews ----------------------------- */
+export interface LiveReview {
+  id: string;
+  productId: string;
+  variantIndex?: number;
+  storeId?: string;
+  storeNameEn?: string;
+  storeNameBn?: string;
+  productNameEn?: string;
+  productNameBn?: string;
+  variantEn?: string;
+  variantBn?: string;
+  emoji?: string;
+  customerName: string;
+  stars: number;
+  text: string;
+  createdAt: number;
+}
+export interface LiveReviewsResult {
+  reviews: LiveReview[];
+  total: number;
+  rating: { average: number; count: number };
+  breakdown: Record<string, number>;
+}
+export async function fetchProductReviews(productId: string): Promise<LiveResult<LiveReviewsResult>> {
+  const r = await request<Json>("GET", `/v1/reviews?productId=${encodeURIComponent(productId)}`);
+  if (!r.ok || !r.data) return { ok: false, error: r.error || "not_found", status: r.status };
+  const d = r.data as unknown as LiveReviewsResult;
+  return {
+    ok: true,
+    status: r.status,
+    data: {
+      reviews: Array.isArray(d.reviews) ? d.reviews : [],
+      total: Number(d.total) || 0,
+      rating: { average: Number(d.rating?.average) || 0, count: Number(d.rating?.count) || 0 },
+      breakdown: d.breakdown || {},
     },
   };
 }
@@ -494,8 +566,10 @@ export const LIVE_ERROR_TEXT: Record<string, { bn: string; en: string }> = {
   order_picked_up: { bn: "পিকআপের পর অর্ডার বাতিল করা যায় না।", en: "An order cannot be cancelled after pickup." },
   trip_started: { bn: "ট্রিপ শুরু হয়ে গেছে — বাতিল করা যায় না।", en: "The trip has already started." },
   already_rated: { bn: "আগেই রেটিং দেওয়া হয়েছে।", en: "Already rated." },
-  not_completed: { bn: "শেষ হলেই রেটিং দেওয়া যায়।", en: "You can rate after completion." },
+  already_reviewed: { bn: "এই পণ্যটির রিভিউ আগেই দেওয়া হয়েছে।", en: "You already reviewed this item." },
+  not_completed: { bn: "ডেলিভারি সম্পন্ন হলেই রেটিং বা রিভিউ দেওয়া যায়।", en: "You can rate or review after delivery." },
   invalid_rating: { bn: "রেটিং ১ থেকে ৫ তারার মধ্যে দিন।", en: "Rating must be between 1 and 5 stars." },
+  invalid_review_text: { bn: "রিভিউতে কমপক্ষে ২টি অক্ষর লিখুন (সর্বোচ্চ ৬০০)।", en: "Write at least 2 characters (maximum 600)." },
   ticket_resolved: { bn: "টিকেটটি সমাধান হিসেবে বন্ধ করা হয়েছে।", en: "This ticket has been marked resolved." },
   invalid_name: { bn: "নাম লিখুন (কমপক্ষে ২ অক্ষর)।", en: "Enter your name (at least 2 characters)." },
   invalid_subject: { bn: "বিষয় লিখুন।", en: "Enter a subject." },

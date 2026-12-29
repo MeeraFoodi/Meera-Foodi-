@@ -679,7 +679,8 @@
     tickets: null, ticketsErr: "", ticketStatus: "", ticketBusy: "", ticketQuery: "",
     fees: null, feesErr: "", notice: "", error: "",
     orders: null, ordersErr: "", orderStatus: "", ordersStats: null, orderDetailId: "",
-    bookings: null, bookingsErr: "", bookingStatus: "", bookingsStats: null, bookingDetailId: ""
+    bookings: null, bookingsErr: "", bookingStatus: "", bookingsStats: null, bookingDetailId: "",
+    reviews: null, reviewsErr: "", reviewStatus: "pending", reviewsStats: null
   };
   function resetOps() {
     OPS.tab = "overview"; OPS.loading = ""; OPS.overview = null; OPS.ovErr = ""; OPS.ovLimited = false;
@@ -690,6 +691,7 @@
     OPS.fees = null; OPS.feesErr = ""; OPS.notice = ""; OPS.error = "";
     OPS.orders = null; OPS.ordersErr = ""; OPS.orderStatus = ""; OPS.ordersStats = null; OPS.orderDetailId = "";
     OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingStatus = ""; OPS.bookingsStats = null; OPS.bookingDetailId = "";
+    OPS.reviews = null; OPS.reviewsErr = ""; OPS.reviewStatus = "pending"; OPS.reviewsStats = null;
   }
   async function opsApi(path, opts) {
     opts = opts || {};
@@ -827,6 +829,14 @@
     if (r.ok) { OPS.bookings = r.bookings || []; OPS.bookingsStats = r.stats || null; OPS.bookingsErr = ""; } else OPS.bookingsErr = r.error || "server_error";
     render();
   }
+  async function loadOpsReviews() {
+    if (OPS.loading) return;
+    OPS.loading = "reviews"; OPS.reviewsErr = "";
+    var r = await opsApi("/v1/admin/ops/reviews?status=" + encodeURIComponent(OPS.reviewStatus));
+    OPS.loading = "";
+    if (r.ok) { OPS.reviews = r.reviews || []; OPS.reviewsStats = r.stats || null; OPS.reviewsErr = ""; } else OPS.reviewsErr = r.error || "server_error";
+    render();
+  }
   function ensureOps() {
     if (OPS.loading || S.view !== "console") return;
     if (OPS.tab === "overview" && !OPS.overview && !OPS.ovErr) { loadOpsOverview(); return; }
@@ -840,6 +850,7 @@
     if (OPS.tab === "fees" && !OPS.fees && !OPS.feesErr) { loadOpsFees(); return; }
     if (OPS.tab === "orders" && !OPS.orders && !OPS.ordersErr) { loadOpsOrders(); return; }
     if (OPS.tab === "bookings" && !OPS.bookings && !OPS.bookingsErr) { loadOpsBookings(); return; }
+    if (OPS.tab === "reviews" && !OPS.reviews && !OPS.reviewsErr) { loadOpsReviews(); return; }
   }
   function setOpsTab(tab) {
     OPS.tab = tab; OPS.notice = ""; OPS.error = ""; OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
@@ -864,6 +875,7 @@
     else if (OPS.tab === "fees") { OPS.fees = null; OPS.feesErr = ""; }
     else if (OPS.tab === "orders") { OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null; }
     else if (OPS.tab === "bookings") { OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingsStats = null; }
+    else if (OPS.tab === "reviews") { OPS.reviews = null; OPS.reviewsErr = ""; OPS.reviewsStats = null; }
     render();
   }
 
@@ -887,6 +899,7 @@
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("products"); } }, L("পণ্য মডারেশন", "Product moderation")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("orders"); } }, L("অর্ডার", "Orders")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("bookings"); } }, L("রাইড ও পার্সেল", "Rides & parcels")),
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("reviews"); } }, L("রিভিউ মডারেশন", "Review moderation")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("support"); } }, L("সাপোর্ট টিকেট", "Support tickets")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("fees"); } }, L("চার্জ ও কমিশন", "Fees & commission")),
         h("button", { type: "button", class: "btn btn-sm", disabled: OPS.loading === "rebuild", onclick: rebuildCatalogue }, OPS.loading === "rebuild" ? L("ইনডেক্স তৈরি হচ্ছে…", "Rebuilding index…") : L("ক্যাটালগ ইনডেক্স রিবিল্ড", "Rebuild catalogue index"))
@@ -1243,6 +1256,88 @@
     return true;
   }
 
+  function starsText(n) {
+    var k = Math.max(0, Math.min(5, Number(n) || 0));
+    return "★★★★★".slice(0, k) + "☆☆☆☆☆".slice(0, 5 - k);
+  }
+  var REVIEW_STATUS = {
+    pending: ["অপেক্ষমাণ", "Pending"],
+    approved: ["অনুমোদিত", "Approved"],
+    rejected: ["প্রত্যাখ্যাত", "Rejected"]
+  };
+  async function decideReview(id, decision) {
+    if (OPS.loading) return;
+    var noteEl = $("ops-rev-note-" + id);
+    var note = noteEl ? String(noteEl.value || "").trim() : "";
+    if (decision === "reject" && note.length < 2) { OPS.error = L("প্রত্যাখ্যানের কারণ লিখুন।", "Write a rejection reason."); OPS.notice = ""; render(); return; }
+    OPS.loading = "review"; OPS.error = ""; OPS.notice = "";
+    var r = await opsApi("/v1/admin/ops/reviews/" + encodeURIComponent(id) + "/decision", { method: "POST", body: { decision: decision, note: note } });
+    OPS.loading = "";
+    if (r.ok) {
+      opsNotice("ok", decision === "approve" ? L("রিভিউ অনুমোদিত — এখন পণ্যের পেজে দেখা যাবে ও রেটিংয়ে যোগ হবে।", "Review approved — it now appears on the product page and counts toward the rating.") : L("রিভিউ প্রত্যাখ্যাত — পাবলিক পেজ থেকে লুকানো থাকবে।", "Review rejected — it stays hidden from public pages."));
+      OPS.reviews = null; OPS.reviewsStats = null; OPS.overview = null;
+      render();
+      if (OPS.tab === "reviews") loadOpsReviews();
+      return;
+    }
+    OPS.error = r.error === "note_required" ? L("প্রত্যাখ্যানের কারণ লিখুন।", "A rejection reason is required.") : errText(r.error);
+    render();
+  }
+  function reviewRow(rv) {
+    var st = REVIEW_STATUS[rv.status] || [rv.status, rv.status];
+    var row = h("div", { class: "ops-item ops-review" });
+    row.appendChild(h("div", { class: "ops-item-main" },
+      h("div", { class: "ops-item-title" },
+        h("b", { text: (rv.productNameEn || rv.productId) + (rv.productNameBn ? " / " + rv.productNameBn : "") }),
+        " ",
+        h("span", { "aria-label": (rv.stars || 0) + " stars", text: starsText(rv.stars) })
+      ),
+      h("div", { class: "ops-item-sub", text: [
+        rv.storeNameEn || rv.storeId, rv.customerName || L("নাম নেই", "no name"),
+        rv.orderId, rv.variantEn || rv.variantBn || "", fmtDate(rv.createdAt)
+      ].filter(Boolean).join(" · ") }),
+      h("div", { class: "ops-item-sub", text: "“" + (rv.text || "") + "”" }),
+      rv.rejectReason ? h("div", { class: "ops-item-sub", text: L("প্রত্যাখ্যানের কারণ: ", "Reject reason: ") + rv.rejectReason }) : null,
+      rv.moderatedAt ? h("div", { class: "ops-item-sub", text: L("সিদ্ধান্ত: ", "Moderated: ") + fmtDate(rv.moderatedAt) + (rv.moderatedBy ? " · " + rv.moderatedBy : "") }) : null
+    ));
+    row.appendChild(h("span", { class: "pill" + (rv.status === "pending" ? " pill-warn" : rv.status === "rejected" ? " pill-red" : ""), text: L(st[0], st[1]) }));
+    var act = h("div", { class: "ops-item-actions" });
+    if (rv.status !== "rejected") {
+      act.appendChild(h("input", { id: "ops-rev-note-" + rv.id, class: "input", type: "text", maxlength: "200", placeholder: L("প্রত্যাখ্যানের কারণ (দরকার হলে)", "Reject note (if rejecting)") }));
+    }
+    if (rv.status !== "approved") {
+      act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-green", disabled: !!OPS.loading, onclick: function () { decideReview(rv.id, "approve"); } }, L("অনুমোদন", "Approve")));
+    }
+    if (rv.status !== "rejected") {
+      act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: !!OPS.loading, onclick: function () { decideReview(rv.id, "reject"); } }, L("প্রত্যাখ্যান", "Reject")));
+    }
+    row.appendChild(act);
+    return row;
+  }
+  function opsReviewsPanel() {
+    var box = h("div", { class: "ops-panel" });
+    var sel = h("select", { class: "input", "aria-label": "Review status", onchange: function (e) { OPS.reviewStatus = e.target.value; OPS.reviews = null; OPS.reviewsErr = ""; OPS.reviewsStats = null; render(); } },
+      h("option", { value: "pending", text: L("অপেক্ষমাণ", "Pending") }),
+      h("option", { value: "approved", text: L("অনুমোদিত", "Approved") }),
+      h("option", { value: "rejected", text: L("প্রত্যাখ্যাত", "Rejected") }),
+      h("option", { value: "", text: L("সব", "All") })
+    );
+    sel.value = OPS.reviewStatus;
+    box.appendChild(h("div", { class: "ops-filters" }, h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }), sel),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.reviews = null; OPS.reviewsErr = ""; render(); } }, L("রিফ্রেশ", "Refresh"))));
+    if (OPS.reviewsStats) {
+      var st = OPS.reviewsStats;
+      box.appendChild(h("p", { class: "hint", text: L("মোট ", "Total ") + (st.total || 0) + L(" · অপেক্ষমাণ ", " · pending ") + (st.pending || 0) + L(" · অনুমোদিত ", " · approved ") + (st.approved || 0) + L(" · প্রত্যাখ্যাত ", " · rejected ") + (st.rejected || 0) }));
+    }
+    addAlert(box, "error", OPS.reviewsErr ? errText(OPS.reviewsErr) : "");
+    if (OPS.loading === "reviews" || OPS.reviews === null) { if (!OPS.reviewsErr) box.appendChild(spinner(L("রিভিউ তালিকা আনা হচ্ছে…", "Loading reviews…"))); return box; }
+    if (!OPS.reviews.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো রিভিউ নেই। ডেলিভারি সম্পন্ন অর্ডারের গ্রাহকরা পণ্যের রিভিউ দিলে এখানে আসবে।", "No reviews in this filter. Customer reviews for items from delivered orders appear here.") })); return box; }
+    var list = h("div", { class: "ops-list" });
+    OPS.reviews.forEach(function (rv) { list.appendChild(reviewRow(rv)); });
+    box.appendChild(list);
+    return box;
+  }
+
   function opsOrdersPanel() {
     var box = h("div", { class: "ops-panel" });
     if (OPS.orderDetailId) return opsOrderDetail(box);
@@ -1597,13 +1692,14 @@
     else if (OPS.notice) addAlert(sec, "ok", OPS.notice);
     addAlert(sec, "error", OPS.error);
     var tabs = h("div", { class: "tabs ops-tabs", role: "tablist" });
-    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
+    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["reviews", L("রিভিউ", "Reviews")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
       tabs.appendChild(h("button", { type: "button", class: "tab" + (OPS.tab === t[0] ? " on" : ""), role: "tab", "aria-selected": OPS.tab === t[0] ? "true" : "false", onclick: function () { setOpsTab(t[0]); } }, t[1]));
     });
     sec.appendChild(tabs);
     if (OPS.tab === "overview") sec.appendChild(opsOverviewPanel());
     else if (OPS.tab === "partners") sec.appendChild(opsPartnersPanel());
     else if (OPS.tab === "products") sec.appendChild(opsProductsPanel());
+    else if (OPS.tab === "reviews") sec.appendChild(opsReviewsPanel());
     else if (OPS.tab === "support") sec.appendChild(opsSupportPanel());
     else if (OPS.tab === "orders") sec.appendChild(opsOrdersPanel());
     else if (OPS.tab === "bookings") sec.appendChild(opsBookingsPanel());
@@ -1704,7 +1800,9 @@
       "admin.logout": ["লগআউট", "Logout"],
       "ops.note": ["অপারেশন নোট", "Operations note"],
       "catalog.rebuilt": ["ক্যাটালগ ইনডেক্স রিবিল্ড", "Catalogue index rebuilt"],
-      "support.replied": ["সাপোর্ট টিকেটের উত্তর", "Support ticket reply"]
+      "support.replied": ["সাপোর্ট টিকেটের উত্তর", "Support ticket reply"],
+      "review.approved": ["পণ্যের রিভিউ অনুমোদিত", "Product review approved"],
+      "review.rejected": ["পণ্যের রিভিউ প্রত্যাখ্যাত", "Product review rejected"]
     };
     var m = M[a];
     return m ? (S.lang === "en" ? m[1] : m[0]) : String(a || "");
@@ -1719,7 +1817,9 @@
       if (d.forgetDevice === true) parts.push(L("ডিভাইস মুছে ফেলা হয়েছে", "device forgotten"));
       if (typeof d.reason === "string") parts.push(L("কারণ: ", "reason: ") + d.reason);
       if (typeof d.partners === "number") parts.push(L("আবেদন ", "applications ") + d.partners + L(" · পণ্য ", " · products ") + (d.products || 0));
-      if (typeof d.note === "string") parts.push(d.note);
+      if (typeof d.productId === "string" && d.productId) parts.push(L("পণ্য: ", "product: ") + d.productId);
+      if (typeof d.stars === "number") parts.push(L("স্টার: ", "stars: ") + d.stars);
+      if (typeof d.note === "string" && d.note) parts.push(d.note);
       if (!parts.length) { try { parts.push(JSON.stringify(d).slice(0, 240)); } catch (err) { parts.push(String(d)); } }
       if (e.role) parts.push(L("রোল: ", "role: ") + e.role);
       return parts.join(" · ");

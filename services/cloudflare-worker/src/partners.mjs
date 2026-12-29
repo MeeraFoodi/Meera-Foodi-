@@ -30,6 +30,7 @@
  */
 
 import { adminBookings, ledgerEntries, kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe, ensurePartnerIndexes } from "./bookings.mjs";
+import { adminReviews, decideReview, ratingAgg } from "./reviews.mjs";
 import { adminOrders } from "./orders.mjs";
 import { merchantCategoryInfo, merchantStoreFromApp } from "./merchant_catalog.mjs";
 import { listSupportTickets, replySupportTicket } from "./engagement.mjs";
@@ -649,7 +650,11 @@ async function publicStores(env, products) {
     const app = await kvGetJson(env, "papp:" + id);
     const st = merchantStoreFromApp(app);
     if (!st) continue;
-    out.push(publicStoreView(st, counts.get(id) || 0));
+    const v = publicStoreView(st, counts.get(id) || 0);
+    const agg = await ratingAgg(env, "srating:" + st.id);
+    v.rating = agg.average;
+    v.reviewCount = agg.count;
+    out.push(v);
   }
   out.sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name));
   return out;
@@ -673,7 +678,11 @@ async function publicCatalog(env, url, req) {
       const hay = ((p.name || "") + " " + (p.nameBn || "") + " " + (p.shopName || "") + " " + (p.category || "")).toLowerCase();
       if (!hay.includes(q)) continue;
     }
-    out.push(productView(p, origin));
+    const v = productView(p, origin);
+    const agg = await ratingAgg(env, "rating:" + p.id);
+    v.rating = agg.average;
+    v.reviewCount = agg.count;
+    out.push(v);
   }
   out.sort((a, b) => b.updatedAt - a.updatedAt);
   const fees = await getFees(env);
@@ -875,6 +884,17 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
     if (r.error) return jres({ ok: false, error: r.error }, r.error === "list_quota" ? 503 : 500);
     await log("catalog.rebuilt", { partners: r.partners, products: r.products });
     return jres(r);
+  }
+
+  /* Product review moderation (approve/reject before reviews appear publicly). */
+  if (method === "GET" && p === "/v1/admin/ops/reviews") return adminReviews(env, url);
+  const rv = /^\/v1\/admin\/ops\/reviews\/(RV-[A-F0-9]{10})\/decision$/.exec(p);
+  if (rv && method === "POST") {
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const r = await decideReview(env, req, rv[1], by);
+    if (r.error) return jres({ ok: false, error: r.error }, r.status || 400);
+    await log("review." + (r.review.status === "approved" ? "approved" : "rejected"), { id: rv[1], productId: r.review.productId, orderId: r.review.orderId, stars: r.review.stars, note: r.review.rejectReason || "" });
+    return jres({ ok: true, review: r.review });
   }
 
   if (method === "GET" && p === "/v1/admin/ops/fees") return jres({ ok: true, fees: await getFees(env) });

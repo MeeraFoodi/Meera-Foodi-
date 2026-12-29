@@ -44,6 +44,10 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
   bool _mapReady = false;
   int _pollFails = 0;
   int? _ratingChoice;
+  final Map<String, int> _reviewStars = <String, int>{};
+  final Map<String, TextEditingController> _reviewCtl = <String, TextEditingController>{};
+  final Map<String, String> _reviewErr = <String, String>{};
+  String _reviewBusy = '';
   Timer? _poll;
   Timer? _tick;
   List<List<double>> _route = const <List<double>>[];
@@ -81,6 +85,9 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
   void dispose() {
     _poll?.cancel();
     _tick?.cancel();
+    for (final c in _reviewCtl.values) {
+      c.dispose();
+    }
     _map.dispose();
     super.dispose();
   }
@@ -312,6 +319,52 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
     }
   }
 
+  TextEditingController _reviewController(String key) =>
+      _reviewCtl.putIfAbsent(key, () => TextEditingController());
+
+  Future<void> _submitReview(String key, String productId, int variantIndex) async {
+    if (_reviewBusy.isNotEmpty) return;
+    final state = AppScope.read(context);
+    final stars = _reviewStars[key] ?? 0;
+    final text = _reviewController(key).text.trim();
+    if (stars < 1) {
+      setState(() => _reviewErr[key] = state.t('orderReviewStarsRequired'));
+      return;
+    }
+    if (text.length < 2) {
+      setState(() => _reviewErr[key] = state.t('orderReviewTextRequired'));
+      return;
+    }
+    setState(() {
+      _reviewBusy = key;
+      _reviewErr.remove(key);
+    });
+    try {
+      final o = await state.api.submitOrderReview(
+        widget.orderId,
+        productId: productId,
+        variant: variantIndex,
+        stars: stars,
+        text: text,
+      );
+      if (!mounted) return;
+      await state.saveOrder(o);
+      if (!mounted) return;
+      setState(() {
+        _order = o;
+        _reviewBusy = '';
+      });
+      showMfToast(context, state.t('orderReviewSubmittedToast'), tone: MfToastTone.success);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _reviewBusy = '';
+        _reviewErr[key] = mfOrderErrorText(state, e);
+      });
+      showMfToast(context, mfOrderErrorText(state, e), tone: MfToastTone.error);
+    }
+  }
+
   Future<void> _call(String phone) async {
     final uri = trackTelUri(phone);
     if (uri == null) return;
@@ -439,6 +492,10 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
         ] else if (o.isCompleted && o.ratingStars != null) ...[
           const SizedBox(height: 12),
           _ratedRow(context, state, o),
+        ],
+        if (o.isCompleted) ...[
+          const SizedBox(height: 12),
+          _reviewsCard(context, state, o, accent),
         ],
         if (o.canCancel) ...[
           const SizedBox(height: 16),
@@ -1247,6 +1304,156 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
               style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft, fontWeight: FontWeight.w600),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reviewsCard(BuildContext context, AppState state, MfOrder o, Color accent) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: context.mfSurface,
+        borderRadius: BorderRadius.circular(MfRadii.l),
+        border: Border.all(color: context.mfLine, width: 1.1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            state.t('orderReviewTitle'),
+            style: context.mfText.titleMedium?.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            state.t('orderReviewHint'),
+            style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft, height: 1.45),
+          ),
+          const SizedBox(height: 10),
+          for (var idx = 0; idx < o.items.length; idx++) ...[
+            if (idx > 0) const SizedBox(height: 10),
+            _reviewItem(context, state, o, o.items[idx], idx, accent),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _reviewItem(BuildContext context, AppState state, MfOrder o, MfOrderItem item, int idx, Color accent) {
+    final isBn = state.isBn;
+    final key = '${item.productId}:${item.variantIndex}:$idx';
+    final existing = o.reviewFor(item.productId, item.variantIndex);
+    final stars = _reviewStars[key] ?? 0;
+    final busy = _reviewBusy == key;
+    final name = item.name(isBn);
+    final variant = item.variant(isBn);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.mfSurface2,
+        borderRadius: BorderRadius.circular(MfRadii.m),
+        border: Border.all(color: context.mfLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.emoji, style: const TextStyle(fontSize: 22, height: 1.1)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      variant.isEmpty ? name : '$name · $variant',
+                      style: context.mfText.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w700),
+                    ),
+                    Text(
+                      state.t('orderItemCount').replaceAll('{n}', '${item.qty}'),
+                      style: context.mfText.bodySmall?.copyWith(fontSize: 12, color: context.mfInkSoft),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (existing != null) ...[
+            const SizedBox(height: 8),
+            MfPill(label: state.t('orderReviewSubmitted'), tone: MfTone.amber),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  Icon(i <= existing.stars ? Icons.star_rounded : Icons.star_border_rounded, size: 17, color: MfColors.amber),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              existing.text,
+              style: context.mfText.bodyMedium?.copyWith(fontSize: 13.5, height: 1.5),
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  IconButton(
+                    tooltip: '$i',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 32),
+                    iconSize: 26,
+                    onPressed: _reviewBusy.isNotEmpty
+                        ? null
+                        : () => setState(() {
+                              _reviewStars[key] = i;
+                              _reviewErr.remove(key);
+                            }),
+                    icon: Icon(
+                      i <= stars ? Icons.star_rounded : Icons.star_border_rounded,
+                      color: MfColors.amber,
+                    ),
+                  ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    stars > 0 ? '$stars/5' : state.t('orderReviewTapStar'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            MfTextField(
+              controller: _reviewController(key),
+              hint: state.t('orderReviewTextHint'),
+              maxLines: 3,
+              maxLength: 600,
+              enabled: _reviewBusy.isEmpty || busy,
+              onChanged: (_) {
+                if (_reviewErr.containsKey(key)) setState(() => _reviewErr.remove(key));
+              },
+            ),
+            if (_reviewErr[key] != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                _reviewErr[key]!,
+                style: context.mfText.bodySmall?.copyWith(fontSize: 12, color: MfColors.danger, fontWeight: FontWeight.w600),
+              ),
+            ],
+            const SizedBox(height: 6),
+            MfButton(
+              label: busy ? state.t('orderReviewSubmitting') : state.t('orderReviewSubmit'),
+              icon: Icons.rate_review_rounded,
+              color: accent,
+              loading: busy,
+              onPressed: _reviewBusy.isNotEmpty ? null : () => _submitReview(key, item.productId, item.variantIndex),
+            ),
+          ],
         ],
       ),
     );

@@ -95,6 +95,8 @@ class MfProduct {
     required this.variants,
     this.stock,
     this.imageUrl = '',
+    this.rating = 0,
+    this.reviewCount = 0,
   });
 
   final String id;
@@ -115,6 +117,10 @@ class MfProduct {
 
   /// Remote photo URL for approved merchant products (empty when none).
   final String imageUrl;
+
+  /// Approved review average (0 when no approved reviews yet) and count.
+  final double rating;
+  final int reviewCount;
 
   bool get outOfStock => stock != null && stock! <= 0;
 
@@ -475,8 +481,8 @@ MfStore? mfLiveStoreFromJson(Map<String, dynamic> j) {
     emoji: (j['emoji'] ?? (service == 'food' ? '🍽️' : (service == 'grocery' ? '🛒' : '🛍️'))).toString(),
     c1: grad[0],
     c2: grad[1],
-    rating: 0,
-    reviews: 0,
+    rating: (j['rating'] as num?)?.toDouble() ?? 0,
+    reviews: (j['reviewCount'] as num?)?.toInt() ?? 0,
     etaMin: 25,
     etaMax: 40,
     fee: (j['deliveryFee'] as num?)?.toInt() ?? (j['fee'] as num?)?.toInt() ?? 0,
@@ -512,5 +518,7 @@ MfProduct? mfLiveProductFromJson(Map<String, dynamic> j) {
     variants: const [],
     stock: stock == null ? null : (stock < 0 ? 0 : stock),
     imageUrl: (j['imageUrl'] ?? '').toString(),
+    rating: (j['rating'] as num?)?.toDouble() ?? 0,
+    reviewCount: (j['reviewCount'] as num?)?.toInt() ?? 0,
   );
 }

@@ -8,6 +8,7 @@ import { pick } from "@/lib/hooks";
 import { Rating } from "./ui";
 import type { Product, Store } from "@/lib/types";
 import { productImage, storeImage } from "@/lib/media";
+import { ProductReviews } from "./ProductReviews";
 
 export function StoreCard({ store }: { store: Store }) {
   const { state } = useApp();
@@ -25,8 +26,7 @@ export function StoreCard({ store }: { store: Store }) {
       <div className="store-body">
         <h3>{pick(locale, store.name, store.nameBn)}</h3>
         <div className="store-meta">
-          <Rating value={store.rating} locale={locale} />
-          <span>·</span>
+          {store.reviews > 0 ? <><Rating value={store.rating} locale={locale} /><span>·</span></> : null}
           <span className="row" style={{ gap: 3 }}>
             <Clock size={13} aria-hidden /> {store.deliveryMinutes[0]}–{store.deliveryMinutes[1]} {pick(locale, "min", "মিনিট")}
           </span>
@@ -75,7 +75,13 @@ export function ProductCard({ product, store, disabled }: { product: Product; st
       </div>
       <div>
         <h3>{pick(locale, product.name, product.nameBn)}</h3>
+        {(product.reviewCount ?? 0) > 0 ? (
+          <div style={{ marginTop: 2 }}>
+            <Rating value={Number(product.rating) || 0} count={product.reviewCount} locale={locale} />
+          </div>
+        ) : null}
         <p className="desc" style={{ marginTop: 3 }}>{pick(locale, product.description, product.descriptionBn)}</p>
+        <ProductReviews productId={product.id} locale={locale} count={product.reviewCount} />
       </div>
       <div className="product-foot">
         <div>
