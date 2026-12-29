@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_release.dart';
 import 'booking.dart';
+import 'order.dart';
 import 'place.dart';
 
 /// Error raised for any failed Worker call. [code] is the Worker error string
@@ -231,6 +232,65 @@ class MeeraApi {
     final booking = MfBooking.tryParse(json['booking']);
     if (booking == null) throw ApiException('booking_failed');
     return booking;
+  }
+
+  /// Places a cash-on-delivery order for one store. Prices, delivery fee and
+  /// variant deltas are computed by the Worker from the same bundled catalog;
+  /// the returned order starts in `searching` until a rider accepts it.
+  Future<MfOrder> createOrder({
+    required String storeId,
+    required List<Map<String, Object>> items,
+    required MfBookingPoint drop,
+    required String customerName,
+    required String customerPhone,
+    String note = '',
+  }) async {
+    final json = await _post('/v1/orders', {
+      'storeId': storeId,
+      'items': items,
+      'delivery': {'name': drop.name, 'label': drop.label, 'lat': drop.lat, 'lng': drop.lng},
+      'customer': {'name': customerName, 'phone': customerPhone},
+      'note': note,
+    });
+    final order = MfOrder.tryParse(json['order']);
+    if (order == null) throw ApiException('order_failed');
+    return order;
+  }
+
+  /// Live order view (status, rider info, rider GPS, delivery PIN).
+  Future<MfOrder> getOrder(String id) async {
+    final json = await _get('/v1/orders/${Uri.encodeComponent(id)}');
+    final order = MfOrder.tryParse(json['order']);
+    if (order == null) throw ApiException('order_failed');
+    return order;
+  }
+
+  /// Refreshes a batch of device-known order ids from the Worker.
+  Future<List<MfOrder>> listOrders(List<String> ids) async {
+    final json = await _post('/v1/orders/list', {'ids': ids});
+    final raw = json['orders'];
+    final out = <MfOrder>[];
+    if (raw is List) {
+      for (final item in raw) {
+        final o = MfOrder.tryParse(item);
+        if (o != null) out.add(o);
+      }
+    }
+    return out;
+  }
+
+  Future<MfOrder> cancelOrder(String id, {String reason = 'customer_cancelled'}) async {
+    final json = await _post('/v1/orders/${Uri.encodeComponent(id)}/cancel', {'reason': reason});
+    final order = MfOrder.tryParse(json['order']);
+    if (order == null) throw ApiException('order_failed');
+    return order;
+  }
+
+  Future<MfOrder> rateOrder(String id, int stars) async {
+    final json = await _post('/v1/orders/${Uri.encodeComponent(id)}/rate', {'stars': stars});
+    final order = MfOrder.tryParse(json['order']);
+    if (order == null) throw ApiException('order_failed');
+    return order;
   }
 
   /// Converts the Worker `geometry` array into `[lat, lng]` doubles, dropping

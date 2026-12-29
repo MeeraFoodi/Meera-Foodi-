@@ -165,7 +165,7 @@ class _TripCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = booking;
     final isBn = state.isBn;
-    final accent = kindAccent(b.kind);
+    final accent = kindAccent(b.kind, b.accentService);
     final (bg, fg) = statusColors(context, b, accent);
     return Container(
       padding: const EdgeInsets.all(12),
@@ -219,7 +219,7 @@ class _TripCard extends StatelessWidget {
           ),
           const SizedBox(height: 9),
           Text(
-            '${b.pickup.name} → ${b.drop.name}',
+            '${displayPickup(state, b).name} → ${b.drop.name}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInkSoft, height: 1.35),

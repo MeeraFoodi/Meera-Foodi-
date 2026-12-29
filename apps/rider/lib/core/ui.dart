@@ -70,17 +70,73 @@ String serviceLabel(RiderState state, String service) {
       return state.t('serviceGift');
     case 'other':
       return state.t('serviceOther');
+    case 'grocery':
+      return state.t('serviceGrocery');
+    case 'shop':
+      return state.t('serviceShop');
+    case 'pharmacy':
+      return state.t('servicePharmacy');
     default:
       return service;
   }
 }
 
-String kindLabel(RiderState state, String kind) => state.t(kind == 'parcel' ? 'kindParcel' : 'kindRide');
+String kindLabel(RiderState state, String kind) {
+  switch (kind) {
+    case 'parcel':
+      return state.t('kindParcel');
+    case 'order':
+      return state.t('kindOrder');
+    default:
+      return state.t('kindRide');
+  }
+}
 
-String bookingTitle(RiderState state, MfRideBooking b) =>
-    '${serviceLabel(state, b.service)} · ${kindLabel(state, b.kind)}';
+/// Headline for an offer / active job: store name for orders, otherwise
+/// `service · kind`.
+String bookingTitle(RiderState state, MfRideBooking b) {
+  if (b.isOrder) {
+    final name = b.storeName(state.isBn);
+    if (name.isNotEmpty) return name;
+  }
+  return '${serviceLabel(state, b.service)} · ${kindLabel(state, b.kind)}';
+}
+
+/// Localised pickup point: orders show the store name / area in the active
+/// language instead of the English snapshot stored on the order.
+MfPoint displayPickup(RiderState state, MfRideBooking b) {
+  final s = b.store;
+  if (!b.isOrder || s == null) return b.pickup;
+  final name = s.label(state.isBn);
+  final area = s.area(state.isBn);
+  return MfPoint(
+    name: name,
+    label: area.isEmpty ? name : '$name, $area',
+    lat: b.pickup.lat,
+    lng: b.pickup.lng,
+  );
+}
+
+/// One cart line of an order for the rider card: `2× Kacchi Biryani (Large)`.
+String orderItemLine(RiderState state, MfOrderItem item) {
+  final isBn = state.isBn;
+  final variant = item.variant(isBn);
+  return '${digitsFor(isBn, item.qty)}× ${item.name(isBn)}${variant.isEmpty ? '' : ' ($variant)'}';
+}
 
 IconData serviceIcon(String kind, String service) {
+  if (kind == 'order') {
+    switch (service) {
+      case 'grocery':
+        return Icons.local_grocery_store_rounded;
+      case 'shop':
+        return Icons.shopping_bag_rounded;
+      case 'pharmacy':
+        return Icons.medication_rounded;
+      default:
+        return Icons.restaurant_rounded;
+    }
+  }
   if (kind == 'parcel') {
     switch (service) {
       case 'document':
@@ -107,9 +163,42 @@ IconData serviceIcon(String kind, String service) {
   }
 }
 
-Color kindAccent(String kind) => kind == 'parcel' ? MfColors.parcel : MfColors.ride;
+Color kindAccent(String kind, [String? service]) {
+  if (kind == 'order') {
+    switch (service) {
+      case 'grocery':
+      case 'pharmacy':
+        return MfColors.grocery;
+      case 'shop':
+        return MfColors.shops;
+      default:
+        return MfColors.brand;
+    }
+  }
+  return kind == 'parcel' ? MfColors.parcel : MfColors.ride;
+}
 
 String statusLabel(RiderState state, MfRideBooking b) {
+  if (b.isOrder) {
+    switch (b.status) {
+      case 'searching':
+        return state.t('statusOrderSearching');
+      case 'accepted':
+        return state.t('statusOrderAccepted');
+      case 'arrived':
+        return state.t('statusOrderArrived');
+      case 'picked_up':
+        return state.t('statusOrderPickedUp');
+      case 'delivered':
+        return state.t('statusOrderDelivered');
+      case 'cancelled':
+        return state.t('statusCancelled');
+      case 'expired':
+        return state.t('statusExpired');
+      default:
+        return b.status;
+    }
+  }
   switch (b.status) {
     case 'searching':
       return state.t('statusSearching');
@@ -157,6 +246,7 @@ String riderErrorText(RiderState state, Object error) {
     case 'already_on_trip':
       return state.t('errAlreadyOnTrip');
     case 'not_available':
+    case 'already_assigned':
       return state.t('errNotAvailable');
     case 'vehicle_mismatch':
       return state.t('errVehicleMismatch');
@@ -164,6 +254,7 @@ String riderErrorText(RiderState state, Object error) {
       return state.t('errInvalidStatus');
     case 'booking_failed':
     case 'not_found':
+    case 'not_your_booking':
       return state.t('errBookingFailed');
     case 'invalid_token':
     case 'invalid_login_token':

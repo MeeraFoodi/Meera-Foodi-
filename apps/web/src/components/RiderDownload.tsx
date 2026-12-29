@@ -5,7 +5,7 @@ import { pick } from "@/lib/hooks";
 import { apiBase } from "@/lib/livemap";
 import type { Locale } from "@/lib/types";
 
-export const RIDER_VERSION = "1.1.0";
+export const RIDER_VERSION = "1.2.0";
 export const RIDER_APK_NAME = `MeeraFoodiRider-v${RIDER_VERSION}.apk`;
 export const RIDER_APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v${RIDER_VERSION}/${RIDER_APK_NAME}`;
 export const RIDER_RELEASES_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases";
@@ -26,7 +26,7 @@ function sizeLabel(bytes: number): string {
 
 /** Download card for the Meera Foodi Rider Android app. Reads the latest
  * published rider APK from the Worker (`/v1/app/latest/rider`) and falls back
- * to the v1.1.0 GitHub release link when the request fails. */
+ * to the v1.2.0 GitHub release link when the request fails. */
 export function RiderDownload({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [rel, setRel] = useState<RiderRelease>(FALLBACK);

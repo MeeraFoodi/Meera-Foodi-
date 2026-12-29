@@ -110,6 +110,8 @@ const appSrc = fs.readFileSync(path.join(WORKER_DIR, "src/app.mjs"), "utf8");
 const adminSrc = fs.readFileSync(path.join(WORKER_DIR, "src/admin.mjs"), "utf8");
 const partnersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/partners.mjs"), "utf8");
 const bookingsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/bookings.mjs"), "utf8");
+const ordersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/orders.mjs"), "utf8");
+const orderCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/order_catalog.mjs"), "utf8");
 
 const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN", "GITHUB_TOKEN"];
 const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME", "APP_RIDER_SCHEME",
@@ -137,6 +139,8 @@ form.append("app.mjs", new Blob([appSrc], { type: "application/javascript+module
 form.append("admin.mjs", new Blob([adminSrc], { type: "application/javascript+module" }), "admin.mjs");
 form.append("partners.mjs", new Blob([partnersSrc], { type: "application/javascript+module" }), "partners.mjs");
 form.append("bookings.mjs", new Blob([bookingsSrc], { type: "application/javascript+module" }), "bookings.mjs");
+form.append("orders.mjs", new Blob([ordersSrc], { type: "application/javascript+module" }), "orders.mjs");
+form.append("order_catalog.mjs", new Blob([orderCatalogSrc], { type: "application/javascript+module" }), "order_catalog.mjs");
 
 let up = await api("PUT", `/accounts/${ACCOUNT}/workers/scripts/${WORKER_NAME}`, form, true);
 if (!up.ok) {

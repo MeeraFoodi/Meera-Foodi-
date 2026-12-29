@@ -441,6 +441,32 @@ class RiderState extends ChangeNotifier {
     return b;
   }
 
+  /// Order arrived at store -> picked up (items collected, heading to customer).
+  Future<MfRideBooking> pickupOrder() async {
+    final tok = _token;
+    final id = _active?.id;
+    if (tok == null || id == null) throw RiderApiException('no_active_booking');
+    final b = await api.pickupOrder(tok, id);
+    _setActive(b);
+    return b;
+  }
+
+  /// Order delivery handoff: verifies the customer's 4-digit PIN, logs the
+  /// delivery + commission ledger entries and clears the active trip.
+  Future<MfRideBooking> deliverOrder(String otp) async {
+    final tok = _token;
+    final id = _active?.id;
+    if (tok == null || id == null) throw RiderApiException('no_active_booking');
+    final b = await api.deliverOrder(tok, id, otp);
+    _active = null;
+    _requests = const <MfRideBooking>[];
+    _dataVersion++;
+    if (!_online) tracker.stop();
+    _notify();
+    unawaited(refreshMe(silent: true));
+    return b;
+  }
+
   Future<MfRideBooking> completeTrip() async {
     final tok = _token;
     final id = _active?.id;

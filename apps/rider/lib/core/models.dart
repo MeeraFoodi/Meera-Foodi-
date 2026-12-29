@@ -57,6 +57,118 @@ class MfRating {
   Map<String, dynamic> toJson() => {'stars': stars, 'at': at};
 }
 
+/// Store snapshot of a food / grocery / shop order (`kind == 'order'`).
+class MfOrderStore {
+  const MfOrderStore({
+    required this.id,
+    required this.service,
+    required this.en,
+    required this.bn,
+    required this.emoji,
+    required this.fee,
+    required this.areaEn,
+    required this.areaBn,
+    required this.lat,
+    required this.lng,
+  });
+
+  final String id;
+  final String service;
+  final String en;
+  final String bn;
+  final String emoji;
+  final int fee;
+  final String areaEn;
+  final String areaBn;
+  final double lat;
+  final double lng;
+
+  String label(bool isBn) => isBn ? (bn.isEmpty ? en : bn) : (en.isEmpty ? bn : en);
+  String area(bool isBn) => isBn ? areaBn : areaEn;
+
+  factory MfOrderStore.fromJson(Map<String, dynamic> j) => MfOrderStore(
+        id: _s(j['id']),
+        service: _s(j['service']),
+        en: _s(j['en']),
+        bn: _s(j['bn']),
+        emoji: _s(j['emoji']).isEmpty ? '🍽️' : _s(j['emoji']),
+        fee: _i(j['fee']),
+        areaEn: _s(j['areaEn']),
+        areaBn: _s(j['areaBn']),
+        lat: _d(j['lat']),
+        lng: _d(j['lng']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'service': service,
+        'en': en,
+        'bn': bn,
+        'emoji': emoji,
+        'fee': fee,
+        'areaEn': areaEn,
+        'areaBn': areaBn,
+        'lat': lat,
+        'lng': lng,
+      };
+}
+
+/// One billed line of a customer order.
+class MfOrderItem {
+  const MfOrderItem({
+    required this.productId,
+    required this.variantIndex,
+    required this.nameEn,
+    required this.nameBn,
+    required this.variantEn,
+    required this.variantBn,
+    required this.emoji,
+    required this.unitPrice,
+    required this.qty,
+    required this.lineTotal,
+  });
+
+  final String productId;
+  final int variantIndex;
+  final String nameEn;
+  final String nameBn;
+  final String variantEn;
+  final String variantBn;
+  final String emoji;
+  final int unitPrice;
+  final int qty;
+  final int lineTotal;
+
+  String name(bool isBn) => isBn ? (nameBn.isEmpty ? nameEn : nameBn) : (nameEn.isEmpty ? nameBn : nameEn);
+  String variant(bool isBn) => isBn ? variantBn : variantEn;
+
+  factory MfOrderItem.fromJson(Map<String, dynamic> j) => MfOrderItem(
+        productId: _s(j['productId']),
+        variantIndex: _i(j['variantIndex']),
+        nameEn: _s(j['nameEn']),
+        nameBn: _s(j['nameBn']),
+        variantEn: _s(j['variantEn']),
+        variantBn: _s(j['variantBn']),
+        emoji: _s(j['emoji']).isEmpty ? '🍽️' : _s(j['emoji']),
+        unitPrice: _i(j['unitPrice']),
+        qty: _i(j['qty']),
+        lineTotal: _i(j['lineTotal']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'productId': productId,
+        'variantIndex': variantIndex,
+        'nameEn': nameEn,
+        'nameBn': nameBn,
+        'variantEn': variantEn,
+        'variantBn': variantBn,
+        'emoji': emoji,
+        'unitPrice': unitPrice,
+        'qty': qty,
+        'lineTotal': lineTotal,
+      };
+}
+
 /// A ride or parcel booking as seen by the rider app.
 class MfRideBooking {
   const MfRideBooking({
@@ -89,6 +201,12 @@ class MfRideBooking {
     this.pickupDistanceM,
     this.pickupEtaS,
     this.nearby = false,
+    this.store,
+    this.items = const <MfOrderItem>[],
+    this.itemCount = 0,
+    this.subtotal = 0,
+    this.deliveryFee = 0,
+    this.total = 0,
   });
 
   final String id;
@@ -131,12 +249,34 @@ class MfRideBooking {
   final int? pickupEtaS;
   final bool nearby;
 
+  /// Order snapshot (`kind == 'order'`): store, item lines and bill totals.
+  /// `fare` equals the cash collected from the customer (`total`).
+  final MfOrderStore? store;
+  final List<MfOrderItem> items;
+  final int itemCount;
+  final int subtotal;
+  final int deliveryFee;
+  final int total;
+
+  /// Actual service accent source: for orders the store service decides
+  /// (`food`, `grocery`, `shop`, `pharmacy`), else the vehicle/parcel type.
+  String get accentService => isOrder ? (store?.service ?? service) : service;
+
   bool get isParcel => kind == 'parcel';
+  bool get isOrder => kind == 'order';
   bool get isSearching => status == 'searching';
-  bool get isActive => status == 'accepted' || status == 'arrived' || status == 'in_progress';
-  bool get isCompleted => status == 'completed';
+  bool get isActive => isOrder
+      ? (status == 'accepted' || status == 'arrived' || status == 'picked_up')
+      : (status == 'accepted' || status == 'arrived' || status == 'in_progress');
+  bool get isCompleted => status == 'completed' || (isOrder && status == 'delivered');
   bool get isCancelled => status == 'cancelled' || status == 'expired';
-  bool get isPickedUp => status == 'in_progress';
+  bool get isPickedUp => isOrder ? status == 'picked_up' : status == 'in_progress';
+
+  String storeName(bool isBn) {
+    final s = store;
+    if (s == null) return '';
+    return s.label(isBn);
+  }
 
   factory MfRideBooking.fromJson(Map<String, dynamic> j) {
     final rawRating = j['rating'];
@@ -170,6 +310,16 @@ class MfRideBooking {
       pickupDistanceM: j['pickupDistanceM'] is num ? _i(j['pickupDistanceM']) : null,
       pickupEtaS: j['pickupEtaS'] is num ? _i(j['pickupEtaS']) : null,
       nearby: j['nearby'] == true,
+      store: j['store'] is Map ? MfOrderStore.fromJson(_map(j['store'])) : null,
+      items: [
+        if (j['items'] is List)
+          for (final it in j['items'] as List)
+            if (it is Map) MfOrderItem.fromJson(it.cast<String, dynamic>()),
+      ],
+      itemCount: _i(j['itemCount']),
+      subtotal: _i(j['subtotal']),
+      deliveryFee: _i(j['deliveryFee']),
+      total: _i(j['total']),
     );
   }
 
@@ -203,6 +353,12 @@ class MfRideBooking {
         if (pickupDistanceM != null) 'pickupDistanceM': pickupDistanceM,
         if (pickupEtaS != null) 'pickupEtaS': pickupEtaS,
         if (nearby) 'nearby': true,
+        if (store != null) 'store': store!.toJson(),
+        if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
+        if (itemCount > 0) 'itemCount': itemCount,
+        if (subtotal > 0) 'subtotal': subtotal,
+        if (deliveryFee > 0) 'deliveryFee': deliveryFee,
+        if (total > 0) 'total': total,
       };
 
   static MfRideBooking? tryParse(Object? raw) {

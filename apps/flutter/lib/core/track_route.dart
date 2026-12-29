@@ -74,3 +74,11 @@ Uri? trackTelUri(String phone) {
   if (count < 5) return null;
   return Uri(scheme: 'tel', path: digits);
 }
+
+/// Route stage for a food / grocery / shop order on the customer map:
+/// while the rider is heading to the store (`accepted` + live rider GPS) the
+/// map shows rider -> store; every other stage shows store -> customer.
+CustomerRouteStage customerOrderRouteStage({required String status, required bool hasRiderPoint}) {
+  if (status == 'accepted' && hasRiderPoint) return CustomerRouteStage.toPickup;
+  return CustomerRouteStage.trip;
+}

@@ -150,19 +150,25 @@ class RiderApi {
   Future<MfRequestsSnapshot> requests(String token) async =>
       MfRequestsSnapshot.fromJson(await _get('/v1/rider/requests', token: token));
 
+  /// Order ids are `OD-...`; ride / parcel bookings use `RD-...`. The rider
+  /// endpoints mirror each other so the UI can route by id prefix.
+  static bool isOrderId(String id) => id.startsWith('OD-');
+
+  String _jobBase(String id) => isOrderId(id) ? '/v1/rider/orders' : '/v1/rider/bookings';
+
   Future<MfRideBooking> accept(String token, String id) async {
-    final json = await _post('/v1/rider/bookings/${Uri.encodeComponent(id)}/accept', const {}, token: token);
+    final json = await _post('${_jobBase(id)}/${Uri.encodeComponent(id)}/accept', const {}, token: token);
     final b = MfRideBooking.tryParse(json['booking']);
     if (b == null) throw RiderApiException('booking_failed');
     return b;
   }
 
   Future<void> decline(String token, String id) async {
-    await _post('/v1/rider/bookings/${Uri.encodeComponent(id)}/decline', const {}, token: token);
+    await _post('${_jobBase(id)}/${Uri.encodeComponent(id)}/decline', const {}, token: token);
   }
 
   Future<MfRideBooking> arrive(String token, String id) async {
-    final json = await _post('/v1/rider/bookings/${Uri.encodeComponent(id)}/arrive', const {}, token: token);
+    final json = await _post('${_jobBase(id)}/${Uri.encodeComponent(id)}/arrive', const {}, token: token);
     final b = MfRideBooking.tryParse(json['booking']);
     if (b == null) throw RiderApiException('booking_failed');
     return b;
@@ -170,6 +176,22 @@ class RiderApi {
 
   Future<MfRideBooking> start(String token, String id, String otp) async {
     final json = await _post('/v1/rider/bookings/${Uri.encodeComponent(id)}/start', {'otp': otp}, token: token);
+    final b = MfRideBooking.tryParse(json['booking']);
+    if (b == null) throw RiderApiException('booking_failed');
+    return b;
+  }
+
+  /// Marks an order as picked up at the store (`arrived` -> `picked_up`).
+  Future<MfRideBooking> pickupOrder(String token, String id) async {
+    final json = await _post('/v1/rider/orders/${Uri.encodeComponent(id)}/pickup', const {}, token: token);
+    final b = MfRideBooking.tryParse(json['booking']);
+    if (b == null) throw RiderApiException('booking_failed');
+    return b;
+  }
+
+  /// Completes an order delivery after verifying the customer's 4-digit PIN.
+  Future<MfRideBooking> deliverOrder(String token, String id, String otp) async {
+    final json = await _post('/v1/rider/orders/${Uri.encodeComponent(id)}/deliver', {'otp': otp}, token: token);
     final b = MfRideBooking.tryParse(json['booking']);
     if (b == null) throw RiderApiException('booking_failed');
     return b;
@@ -183,7 +205,7 @@ class RiderApi {
   }
 
   Future<void> cancelTrip(String token, String id) async {
-    await _post('/v1/rider/bookings/${Uri.encodeComponent(id)}/cancel', const {}, token: token);
+    await _post('${_jobBase(id)}/${Uri.encodeComponent(id)}/cancel', const {}, token: token);
   }
 
   Future<List<MfRideBooking>> trips(String token) async {

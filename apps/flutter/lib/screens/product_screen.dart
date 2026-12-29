@@ -9,8 +9,8 @@ import '../core/ui.dart';
 import 'store_screen.dart';
 
 /// Product detail page with bundled photo, size / variant chips, quantity
-/// stepper and add-to-cart bar. Everything is stored in the local cart until
-/// online checkout is live.
+/// stepper and add-to-cart bar. The selected variant is stored with the cart
+/// line and priced by the Worker at checkout.
 class ProductScreen extends StatefulWidget {
   const ProductScreen({super.key, required this.productId});
 
@@ -42,9 +42,15 @@ class _ProductScreenState extends State<ProductScreen> {
         _ => MfTone.brand,
       };
 
+  int _variantIndexFor(AppState state) {
+    final product = state.catalog.product(widget.productId);
+    final len = product?.variants.length ?? 0;
+    return len == 0 ? 0 : _variant.clamp(0, len - 1);
+  }
+
   Future<void> _add(BuildContext context) async {
     final state = AppScope.read(context);
-    await state.addToCart(widget.productId);
+    await state.addToCart(widget.productId, variant: _variantIndexFor(state));
     if (!context.mounted) return;
     showMfToast(context, state.t('itemAdded'), tone: MfToastTone.success);
   }
@@ -73,7 +79,7 @@ class _ProductScreenState extends State<ProductScreen> {
     final delta = variants.isEmpty ? 0 : variants[variantIndex].delta;
     final price = product.price + delta;
     final oldPrice = mfOldPriceFor(product);
-    final qty = state.qtyOf(product.id);
+    final qty = state.qtyOf(product.id, variant: variantIndex);
     final fav = state.isFavourite(product.id);
     final topInset = MediaQuery.paddingOf(context).top;
 
@@ -268,8 +274,8 @@ class _ProductScreenState extends State<ProductScreen> {
                         children: [
                           MfQtyStepper(
                             qty: qty,
-                            onAdd: () => state.addToCart(product.id),
-                            onRemove: () => state.removeFromCart(product.id),
+                            onAdd: () => state.addToCart(product.id, variant: variantIndex),
+                            onRemove: () => state.removeFromCart(product.id, variant: variantIndex),
                             accent: accent,
                             height: 48,
                           ),

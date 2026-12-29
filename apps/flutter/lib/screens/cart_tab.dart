@@ -6,24 +6,23 @@ import '../core/app_state.dart';
 import '../core/catalog.dart';
 import '../core/nav.dart';
 import '../core/ui.dart';
+import '../widgets/order_parts.dart';
 import '../widgets/route_parts.dart';
+import 'order_track_screen.dart';
 import 'product_screen.dart';
 
-/// Cart tab: items stored on this device with quantity steppers, a bill
-/// summary and an honest "checkout coming soon" sheet (no order endpoint on
-/// the Worker yet).
+/// Cart tab: items stored on this device with variant-aware quantity steppers,
+/// a bill summary and real cash-on-delivery checkout (`POST /v1/orders`).
+/// Orders are single-store; a mixed-store cart asks the customer to keep one
+/// store first.
 class CartTab extends StatelessWidget {
   const CartTab({super.key, required this.onRequireAuth});
 
   final VoidCallback onRequireAuth;
 
-  Color _accentFor(MfCatalog catalog, MfProduct product) {
-    final store = catalog.store(product.storeId);
-    return switch (store?.service) {
-      'grocery' => MfColors.grocery,
-      'shop' => MfColors.shops,
-      _ => MfColors.brand,
-    };
+  Color _accentFor(MfProduct product, AppState state) {
+    final store = state.catalog.store(product.storeId);
+    return mfOrderAccent(store?.service ?? 'food');
   }
 
   Future<void> _clearCart(BuildContext context, AppState state) async {
@@ -40,28 +39,37 @@ class CartTab extends StatelessWidget {
     }
   }
 
-  void _checkout(BuildContext context, AppState state) {
-    showComingSoonSheet(
-      context,
-      title: state.t('checkoutSoonTitle'),
-      message: state.t('checkoutSoonMsg'),
-      closeLabel: state.t('close'),
-      icon: Icons.shopping_bag_rounded,
-      accent: MfColors.brand,
-    );
+  Future<void> _checkout(BuildContext context, AppState state) async {
+    final storeIds = state.cartStoreIds;
+    if (storeIds.isEmpty) return;
+    if (storeIds.length > 1) {
+      showMfToast(context, state.t('orderMixedStoreMsg'), tone: MfToastTone.error);
+      return;
+    }
+    final order = await showMfOrderCheckoutSheet(context, storeId: storeIds.first);
+    if (order == null || !context.mounted) return;
+    showMfToast(context, state.t('orderPlacedToast'), tone: MfToastTone.success);
+    await pushScreen<void>(context, OrderTrackScreen(orderId: order.id));
+  }
+
+  Future<void> _keepOnly(BuildContext context, AppState state, String storeId) async {
+    await state.keepOnlyCartStore(storeId);
+    if (!context.mounted) return;
+    showMfToast(context, state.t('orderKeepOnlyStoreDone'), tone: MfToastTone.info);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final isBn = state.isBn;
-    final cart = state.cart;
-    final products = state.cartProducts;
-    final ids = cart.keys.where(products.containsKey).toList(growable: false);
+    final lines = state.cartLines;
+    final ids = lines.map((l) => l.key).toList(growable: false);
     final subtotal = state.cartSubtotal;
     final delivery = state.cartDelivery;
     final total = subtotal + delivery;
-    final count = ids.fold<int>(0, (sum, id) => sum + (cart[id] ?? 0));
+    final count = lines.fold<int>(0, (sum, l) => sum + l.qty);
+    final storeIds = state.cartStoreIds;
+    final mixed = storeIds.length > 1;
 
     return SafeArea(
       bottom: false,
@@ -72,17 +80,24 @@ class CartTab extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
             child: Row(
               children: [
-                Text(state.t('cartTitle'), style: context.mfText.displaySmall?.copyWith(fontSize: 22)),
+                Flexible(
+                  child: Text(
+                    state.t('cartTitle'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.mfText.displaySmall?.copyWith(fontSize: 22),
+                  ),
+                ),
                 if (count > 0) ...[
                   const SizedBox(width: 8),
                   MfPill(label: digitsFor(isBn, count), tone: MfTone.brand),
                 ],
                 const Spacer(),
                 if (ids.isNotEmpty)
-                  TextButton.icon(
+                  IconButton(
+                    tooltip: state.t('clearCart'),
                     onPressed: () => _clearCart(context, state),
-                    icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                    label: Text(state.t('clearCart')),
+                    icon: const Icon(Icons.delete_sweep_outlined),
                   ),
               ],
             ),
@@ -100,17 +115,42 @@ class CartTab extends StatelessWidget {
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
                     children: [
-                      for (final id in ids) ...[
+                      if (mixed) ...[
+                        MfNoticeBanner(
+                          message: '${state.t('orderMixedStoreTitle')} — ${state.t('orderMixedStoreMsg')}',
+                          icon: Icons.storefront_rounded,
+                          color: MfColors.amber,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final id in storeIds)
+                              OutlinedButton(
+                                onPressed: () => _keepOnly(context, state, id),
+                                child: Text(
+                                  state
+                                      .t('orderKeepOnlyStore')
+                                      .replaceAll('{store}', state.catalog.storeName(id, isBn)),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      for (final line in lines) ...[
                         _CartRow(
-                          product: products[id]!,
-                          qty: cart[id] ?? 0,
-                          storeName: state.catalog.storeName(products[id]!.storeId, isBn),
-                          accent: _accentFor(state.catalog, products[id]!),
-                          image: state.images.product(id),
-                          onAdd: () => state.addToCart(id),
-                          onRemove: () => state.removeFromCart(id),
-                          onDelete: () => state.removeProductFromCart(id),
-                          onOpen: () => pushScreen(context, ProductScreen(productId: id)),
+                          line: line,
+                          storeName: state.catalog.storeName(line.product.storeId, isBn),
+                          accent: _accentFor(line.product, state),
+                          image: state.images.product(line.product.id),
+                          onAdd: () => state.addToCart(line.product.id, variant: line.variantIndex),
+                          onRemove: () => state.removeFromCart(line.product.id, variant: line.variantIndex),
+                          onDelete: () => state.removeLineFromCart(line.key),
+                          onOpen: () => pushScreen(context, ProductScreen(productId: line.product.id)),
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -124,9 +164,11 @@ class CartTab extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       MfNoticeBanner(
-                        message: state.t('checkoutSoonMsg'),
-                        icon: Icons.info_outline_rounded,
-                        color: MfColors.brand,
+                        message: state.t('orderCashNote'),
+                        icon: Icons.payments_rounded,
+                        color: state.catalog.store(storeIds.first)?.service == 'grocery'
+                            ? MfColors.grocery
+                            : MfColors.brand,
                       ),
                     ],
                   ),
@@ -136,9 +178,9 @@ class CartTab extends StatelessWidget {
               label: state.t('cartTotal'),
               value: moneyFor(isBn, total),
               caption: isBn ? '${digitsFor(true, count)} টি পণ্য' : '$count items',
-              actionLabel: state.t('checkout'),
-              actionIcon: Icons.arrow_forward_rounded,
-              onAction: () => _checkout(context, state),
+              actionLabel: mixed ? state.t('orderMixedStoreTitle') : state.t('checkout'),
+              actionIcon: mixed ? Icons.storefront_rounded : Icons.arrow_forward_rounded,
+              onAction: mixed ? null : () => _checkout(context, state),
             ),
         ],
       ),
@@ -148,8 +190,7 @@ class CartTab extends StatelessWidget {
 
 class _CartRow extends StatelessWidget {
   const _CartRow({
-    required this.product,
-    required this.qty,
+    required this.line,
     required this.storeName,
     required this.accent,
     required this.image,
@@ -159,8 +200,7 @@ class _CartRow extends StatelessWidget {
     required this.onOpen,
   });
 
-  final MfProduct product;
-  final int qty;
+  final MfCartLine line;
   final String storeName;
   final Color accent;
   final String? image;
@@ -172,6 +212,8 @@ class _CartRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isBn = AppScope.of(context).isBn;
+    final product = line.product;
+    final variant = line.variantLabel(isBn);
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -225,7 +267,7 @@ class _CartRow extends StatelessWidget {
                   ],
                 ),
                 Text(
-                  storeName,
+                  variant.isEmpty ? storeName : '$storeName · $variant',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, color: context.mfMuted),
@@ -234,12 +276,12 @@ class _CartRow extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      moneyFor(isBn, product.price * qty),
+                      moneyFor(isBn, line.lineTotal),
                       style: context.mfText.titleMedium?.copyWith(fontSize: 15, fontWeight: FontWeight.w700, color: accent),
                     ),
                     const Spacer(),
                     MfQtyStepper(
-                      qty: qty,
+                      qty: line.qty,
                       onAdd: onAdd,
                       onRemove: onRemove,
                       accent: accent,
@@ -255,7 +297,7 @@ class _CartRow extends StatelessWidget {
     );
   }
 
-  Widget _emoji() => Text(product.emoji, style: const TextStyle(fontSize: 30, height: 1.1));
+  Widget _emoji() => Text(line.product.emoji, style: const TextStyle(fontSize: 30, height: 1.1));
 }
 
 class _BillCard extends StatelessWidget {

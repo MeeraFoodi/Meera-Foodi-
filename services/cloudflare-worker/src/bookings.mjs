@@ -29,6 +29,8 @@
  *  - Payment is cash on completion; the rider ledger records fare earning + commission deduction.
  */
 
+import { orderOffersFor, riderOrderView, isOrderId, orderIsActive } from "./orders.mjs";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -56,7 +58,7 @@ const BOOKING_ID_RE = /^(RD|PL)-[A-F0-9]{10}$/;
 const RIDER_TOKEN_RE = /^Bearer\s+([A-Za-z0-9_\-.]+)$/;
 
 /* ------------------------------- helpers -------------------------------- */
-function jres(data, status = 200) {
+export function jres(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
@@ -82,17 +84,17 @@ function hex(bytes) {
   for (let i = 0; i < a.length; i++) s += a[i].toString(16).padStart(2, "0");
   return s;
 }
-function randomHex(n) {
+export function randomHex(n) {
   const b = new Uint8Array(n);
   crypto.getRandomValues(b);
   return hex(b);
 }
-function randomOtp() {
+export function randomOtp() {
   const b = new Uint32Array(1);
   crypto.getRandomValues(b);
   return String(1000 + (b[0] % 9000));
 }
-function safeEqual(a, b) {
+export function safeEqual(a, b) {
   a = String(a); b = String(b);
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -121,13 +123,13 @@ async function verifyToken(env, token) {
     return payload;
   } catch (e) { return null; }
 }
-function clientIp(req) {
+export function clientIp(req) {
   return (req.headers.get("CF-Connecting-IP") || req.headers.get("X-Forwarded-For") || "local").split(",")[0].trim();
 }
-function cleanStr(v, max) {
+export function cleanStr(v, max) {
   return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max);
 }
-function digits(v) { return String(v == null ? "" : v).replace(/\D/g, ""); }
+export function digits(v) { return String(v == null ? "" : v).replace(/\D/g, ""); }
 export function normalizeBdPhone(input) {
   let d = String(input || "").replace(/[^\d+]/g, "");
   if (d.startsWith("+880")) d = d.slice(4);
@@ -136,7 +138,7 @@ export function normalizeBdPhone(input) {
   if (!/^1[3-9]\d{8}$/.test(d)) return null;
   return "+880" + d;
 }
-async function readJsonLimited(req, maxLen) {
+export async function readJsonLimited(req, maxLen) {
   let text;
   try { text = await req.text(); } catch (e) { return { error: "bad_request" }; }
   if (text.length > maxLen) return { error: "payload_too_large" };
@@ -146,12 +148,12 @@ async function readJsonLimited(req, maxLen) {
     return { data };
   } catch (e) { return { error: "bad_request" }; }
 }
-async function bumpDaily(env, key, limit) {
+export async function bumpDaily(env, key, limit) {
   const n = parseInt((await env.KV.get(key)) || "0", 10) + 1;
   await env.KV.put(key, String(n), { expirationTtl: 86400 });
   return n > limit;
 }
-async function kvList(env, prefix, limit) {
+export async function kvList(env, prefix, limit) {
   if (!env.KV || typeof env.KV.list !== "function") return [];
   const out = [];
   let cursor;
@@ -162,14 +164,14 @@ async function kvList(env, prefix, limit) {
   } while (cursor && out.length < (limit || 1000));
   return out.slice(0, limit || 1000);
 }
-async function kvGetJson(env, key) {
+export async function kvGetJson(env, key) {
   const raw = await env.KV.get(key);
   if (!raw) return null;
   try { return JSON.parse(raw); } catch (e) { return null; }
 }
-async function kvPutJson(env, key, value, opts) { await env.KV.put(key, JSON.stringify(value), opts); }
+export async function kvPutJson(env, key, value, opts) { await env.KV.put(key, JSON.stringify(value), opts); }
 
-async function riderFees(env) {
+export async function riderFees(env) {
   const stored = await kvGetJson(env, "fees:v1");
   const r = stored && stored.rider ? stored.rider : {};
   const pct = (v, d) => (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 40 ? Number(v) : d);
@@ -177,6 +179,7 @@ async function riderFees(env) {
     version: stored && stored.version ? stored.version : 1,
     currency: "BDT",
     rideCommissionPct: pct(r.rideCommissionPct, 15),
+    deliveryCommissionPct: pct(r.deliveryCommissionPct, 15),
     parcelCommissionPct: pct(r.parcelCommissionPct, 15),
     payoutFeeBdt: Number.isFinite(Number(r.payoutFeeBdt)) ? Number(r.payoutFeeBdt) : 10,
     minPayoutBdt: Number.isFinite(Number(r.minPayoutBdt)) ? Number(r.minPayoutBdt) : 100,
@@ -188,7 +191,7 @@ async function riderFees(env) {
 }
 
 /* ------------------------------ geo / fare ------------------------------- */
-function normPoint(raw, label) {
+export function normPoint(raw, label) {
   raw = raw && typeof raw === "object" ? raw : {};
   const lat = Number(raw.lat), lng = Number(raw.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
@@ -317,7 +320,7 @@ export function riderBookingView(booking, { forOffer = false } = {}) {
 }
 
 /* ----------------------------- rider auth -------------------------------- */
-async function riderAuth(env, req) {
+export async function riderAuth(env, req) {
   const m = RIDER_TOKEN_RE.exec(req.headers.get("Authorization") || "");
   if (!m) return { error: jres({ ok: false, error: "invalid_token" }, 401) };
   const payload = await verifyToken(env, m[1]);
@@ -327,12 +330,12 @@ async function riderAuth(env, req) {
   if (app.status !== "approved") return { error: jres({ ok: false, error: "not_approved", status: app.status }, 403) };
   return { app };
 }
-async function riderRating(env, riderId) {
+export async function riderRating(env, riderId) {
   const rec = await kvGetJson(env, "rider:rating:" + riderId);
   if (!rec || !rec.count) return { rating: 5, count: 0 };
   return { rating: Math.round((rec.sum / rec.count) * 10) / 10, count: rec.count };
 }
-async function riderTripsCount(env, riderId) {
+export async function riderTripsCount(env, riderId) {
   const keys = await kvList(env, "rtrip:" + riderId + ":", 500);
   return keys.length;
 }
@@ -342,12 +345,9 @@ async function riderProfile(env, app, origin) {
   const trips = await riderTripsCount(env, app.id);
   const state = await kvGetJson(env, "rider:state:" + app.id);
   const online = !!(state && state.online && Date.now() - (state.at || 0) < LIVE_ONLINE_MS);
-  const activeId = await env.KV.get("rider:active:" + app.id);
+  const cur = await activeRecordFor(env, app.id);
   let activeBooking = null;
-  if (activeId) {
-    const b = await kvGetJson(env, "book:" + activeId);
-    if (b && ACTIVE_STATUSES.includes(b.status) && b.riderId === app.id) activeBooking = riderBookingView(b);
-  }
+  if (cur) activeBooking = cur.isOrder ? riderOrderView(cur.record) : riderBookingView(cur.record);
   const photo = (id) => (id ? origin + "/v1/media/" + id : null);
   return {
     id: app.id,
@@ -458,7 +458,7 @@ async function riderLogin(env, req) {
 }
 
 /* --------------------------- booking helpers ----------------------------- */
-function dayStartBst(now) {
+export function dayStartBst(now) {
   const bst = new Date(now + 6 * 3600 * 1000);
   return Date.UTC(bst.getUTCFullYear(), bst.getUTCMonth(), bst.getUTCDate()) - 6 * 3600 * 1000;
 }
@@ -477,7 +477,23 @@ async function expireIfStale(env, booking) {
   }
   return false;
 }
-async function clearActive(env, riderId, bookingId) {
+/** Loads the rider's current active ride / parcel / order (whichever the pointer holds). */
+export async function activeRecordFor(env, riderId) {
+  if (!riderId) return null;
+  const id = await env.KV.get("rider:active:" + riderId);
+  if (!id) return null;
+  if (isOrderId(id)) {
+    const o = await kvGetJson(env, "order:" + id);
+    if (o && o.riderId === riderId && orderIsActive(o.status)) return { record: o, isOrder: true };
+  } else {
+    const b = await kvGetJson(env, "book:" + id);
+    if (b && b.riderId === riderId && ACTIVE_STATUSES.includes(b.status)) return { record: b, isOrder: false };
+  }
+  await clearActive(env, riderId, id);
+  return null;
+}
+
+export async function clearActive(env, riderId, bookingId) {
   if (!riderId) return;
   const cur = await env.KV.get("rider:active:" + riderId);
   if (cur === bookingId) await env.KV.delete("rider:active:" + riderId);
@@ -492,7 +508,7 @@ async function riderLocationFor(env, booking) {
     accuracy: loc.accuracy ?? null, at: loc.at || 0, ageMs, stale: ageMs > 45000
   };
 }
-async function ledgerEntries(env, partnerId) {
+export async function ledgerEntries(env, partnerId) {
   const keys = await kvList(env, "ledger:" + partnerId + ":", 1000);
   const entries = [];
   for (const k of keys) {
@@ -503,7 +519,7 @@ async function ledgerEntries(env, partnerId) {
   const balance = entries.reduce((s, e) => s + (Number(e.amount) || 0), 0);
   return { entries, balance };
 }
-async function addLedger(env, partnerId, { type, amount, title, note, ref }) {
+export async function addLedger(env, partnerId, { type, amount, title, note, ref }) {
   const at = Date.now();
   const id = String(at).padStart(14, "0") + "-" + randomHex(3);
   const rec = { id, partnerId, type, amount, title, note: note || "", ref: ref || "", at, by: "booking" };
@@ -666,30 +682,24 @@ async function riderLocation(env, req, app) {
     await kvPutJson(env, "rider:state:" + app.id, { online: true, at: now }, { expirationTtl: 3600 });
   }
   // Mirror into the active booking's lightweight tracking room (customer map).
-  const activeId = await env.KV.get("rider:active:" + app.id);
-  if (activeId) {
-    const booking = await kvGetJson(env, "book:" + activeId);
-    if (booking && ACTIVE_STATUSES.includes(booking.status) && booking.riderId === app.id) {
-      const track = { lat: loc.lat, lng: loc.lng, at: now, kind: "ride", status: booking.status, name: "Meera Foodi Rider" };
-      if (loc.heading !== undefined) track.heading = loc.heading;
-      if (loc.speed !== undefined) track.speed = loc.speed;
-      if (loc.accuracy !== undefined) track.accuracy = loc.accuracy;
-      await kvPutJson(env, "trk:" + booking.id, track, { expirationTtl: TRACK_TTL_SEC });
-    }
+  const cur = await activeRecordFor(env, app.id);
+  if (cur) {
+    const rec = cur.record;
+    const track = { lat: loc.lat, lng: loc.lng, at: now, kind: rec.kind, status: rec.status, name: "Meera Foodi Rider" };
+    if (loc.heading !== undefined) track.heading = loc.heading;
+    if (loc.speed !== undefined) track.speed = loc.speed;
+    if (loc.accuracy !== undefined) track.accuracy = loc.accuracy;
+    await kvPutJson(env, "trk:" + rec.id, track, { expirationTtl: TRACK_TTL_SEC });
   }
   return jres({ ok: true, saved: true, at: now });
 }
 
 async function riderRequests(env, req, app) {
   const now = Date.now();
-  // Active trip (if any) always comes first.
-  let active = null;
-  const activeId = await env.KV.get("rider:active:" + app.id);
-  if (activeId) {
-    const b = await kvGetJson(env, "book:" + activeId);
-    if (b && ACTIVE_STATUSES.includes(b.status) && b.riderId === app.id) active = b;
-    else await clearActive(env, app.id, activeId);
-  }
+  // Active trip (ride, parcel or order) always comes first.
+  const cur = await activeRecordFor(env, app.id);
+  const active = cur ? cur.record : null;
+  const activeView = cur ? (cur.isOrder ? riderOrderView(cur.record) : riderBookingView(cur.record)) : null;
   const state = await kvGetJson(env, "rider:state:" + app.id);
   const online = !!(state && state.online && now - (state.at || 0) < LIVE_ONLINE_MS);
   if (online && !active) {
@@ -697,7 +707,7 @@ async function riderRequests(env, req, app) {
     await kvPutJson(env, "rider:state:" + app.id, { online: true, at: now }, { expirationTtl: 3600 });
   }
   const out = {
-    ok: true, online, serverTime: now, booking: active ? riderBookingView(active) : null, requests: [], pollMs: 4000,
+    ok: true, online, serverTime: now, booking: activeView, requests: [], pollMs: 4000,
     dispatch: { radiusM: DISPATCH_RADIUS_M, fallbackMs: DISPATCH_FALLBACK_MS }
   };
   if (!online || active) return jres(out);
@@ -756,6 +766,9 @@ async function riderRequests(env, req, app) {
     view.nearby = dist != null && dist <= DISPATCH_RADIUS_M;
     offers.push(view);
   }
+  // Food / grocery / shop delivery offers share the same nearby-first dispatch.
+  const orderOffers = await orderOffersFor(env, app, { onlineRiders, now, fees });
+  for (const o of orderOffers) offers.push(o);
   offers.sort((a, b) => {
     const da = a.pickupDistanceM == null ? Number.POSITIVE_INFINITY : a.pickupDistanceM;
     const db = b.pickupDistanceM == null ? Number.POSITIVE_INFINITY : b.pickupDistanceM;
@@ -783,12 +796,9 @@ async function riderAccept(env, id, app, origin) {
   if (await env.KV.get("decline:" + booking.id + ":" + app.id)) return jres({ ok: false, error: "not_available", status: booking.status }, 409);
   const vehicle = String((app.data && app.data.vehicleType) || "").toLowerCase();
   if (booking.kind === "ride" && booking.service !== vehicle) return jres({ ok: false, error: "vehicle_mismatch" }, 403);
-  const hasActive = await env.KV.get("rider:active:" + app.id);
-  if (hasActive && hasActive !== booking.id) {
-    const other = await kvGetJson(env, "book:" + hasActive);
-    if (other && ACTIVE_STATUSES.includes(other.status) && other.riderId === app.id) {
-      return jres({ ok: false, error: "already_on_trip", bookingId: hasActive }, 409);
-    }
+  const cur = await activeRecordFor(env, app.id);
+  if (cur && cur.record.id !== booking.id) {
+    return jres({ ok: false, error: "already_on_trip", bookingId: cur.record.id }, 409);
   }
   const fees = await riderFees(env);
   const pct = booking.kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
@@ -926,6 +936,11 @@ async function riderTrips(env, app) {
   for (const k of keys.slice(0, 60)) {
     const id = await kvGetJson(env, k);
     if (!id || typeof id !== "string") continue;
+    if (isOrderId(id)) {
+      const o = await kvGetJson(env, "order:" + id);
+      if (o && o.riderId === app.id) trips.push(riderOrderView(o));
+      continue;
+    }
     const b = await kvGetJson(env, "book:" + id);
     if (b && b.riderId === app.id) trips.push(riderBookingView(b));
   }
@@ -937,7 +952,7 @@ async function riderEarnings(env, app) {
   const start = dayStartBst(Date.now());
   let today = 0, todayTrips = 0, totalTrips = 0;
   for (const e of ledger.entries) {
-    if (e.type === "earning" && e.ref && BOOKING_ID_RE.test(e.ref)) {
+    if (e.type === "earning" && e.ref && (BOOKING_ID_RE.test(e.ref) || isOrderId(e.ref))) {
       totalTrips += 1;
       if (e.at >= start) { today += Number(e.amount) || 0; todayTrips += 1; }
     }

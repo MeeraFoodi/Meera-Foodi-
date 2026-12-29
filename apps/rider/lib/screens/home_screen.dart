@@ -420,11 +420,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final state = AppScope.read(context);
     setState(() => _actionBusy = true);
     try {
-      await state.arrive();
+      final b = await state.arrive();
       if (!mounted) return;
       setState(() => _actionBusy = false);
       _syncRouteAndCamera(state);
-      showMfToast(context, state.t('arrivedAtPickupToast'), tone: MfToastTone.success);
+      showMfToast(context, state.t(b.isOrder ? 'arrivedAtStoreToast' : 'arrivedAtPickupToast'), tone: MfToastTone.success);
+    } on RiderApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _actionBusy = false);
+      showMfToast(context, riderErrorText(state, e), tone: MfToastTone.error);
+      _poll();
+    }
+  }
+
+  Future<void> _pickupOrder() async {
+    if (_actionBusy) return;
+    final state = AppScope.read(context);
+    setState(() => _actionBusy = true);
+    try {
+      await state.pickupOrder();
+      if (!mounted) return;
+      setState(() => _actionBusy = false);
+      _syncRouteAndCamera(state);
+      showMfToast(context, state.t('pickedUpToast'), tone: MfToastTone.success);
     } on RiderApiException catch (e) {
       if (!mounted) return;
       setState(() => _actionBusy = false);
@@ -437,14 +455,59 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final state = AppScope.read(context);
     final booking = state.active;
     if (booking == null) return;
-    final ok = await showMfSheet<bool>(
+    final done = await showMfSheet<MfRideBooking>(
       context: context,
       builder: (_) => _OtpSheet(booking: booking),
     );
-    if (ok == true && mounted) {
+    if (done != null && mounted) {
       _syncRouteAndCamera(state);
       showMfToast(context, state.t('tripStartedToast'), tone: MfToastTone.success);
     }
+  }
+
+  /// Order handoff: ask the customer for the 4-digit delivery PIN, verify it
+  /// on the Worker, then show the delivery + ledger earning sheet.
+  Future<void> _completeDelivery(RiderState state, MfRideBooking booking) async {
+    if (_actionBusy) return;
+    final done = await showMfSheet<MfRideBooking>(
+      context: context,
+      builder: (_) => _OtpSheet(booking: booking, forDelivery: true),
+    );
+    if (done == null || !mounted) return;
+    setState(() => _actionBusy = false);
+    _routeKey = '';
+    _fitKey = '';
+    _route = const <List<double>>[];
+    _syncRouteAndCamera(state);
+    final earning = done.earning ?? done.riderEarning;
+    await showMfSheet<void>(
+      context: context,
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MfSheetHeader(title: state.t('orderDeliveredTitle'), onClose: () => Navigator.of(sheetCtx).pop()),
+            const SizedBox(height: 6),
+            MfEmptyState(
+              icon: Icons.verified_rounded,
+              iconColor: MfColors.success,
+              title: '${moneyFor(state.isBn, earning)} · ${bookingTitle(state, done)}',
+              message: state.t('orderDeliveredEarning', args: {'amount': moneyFor(state.isBn, earning)}),
+              compact: true,
+            ),
+            const SizedBox(height: 8),
+            MfButton(
+              label: state.t('tripCompletedOk'),
+              color: MfColors.success,
+              onPressed: () => Navigator.of(sheetCtx).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) _poll();
   }
 
   Future<void> _complete() async {
@@ -452,6 +515,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final state = AppScope.read(context);
     final booking = state.active;
     if (booking == null) return;
+    if (booking.isOrder) {
+      await _completeDelivery(state, booking);
+      return;
+    }
     final confirmed = await showMfSheet<bool>(
       context: context,
       builder: (sheetCtx) => Padding(
@@ -550,6 +617,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _cancelTrip() async {
     if (_actionBusy) return;
     final state = AppScope.read(context);
+    final isOrder = state.active?.isOrder ?? false;
     final ok = await showMfSheet<bool>(
       context: context,
       builder: (sheetCtx) => Padding(
@@ -558,9 +626,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            MfSheetHeader(title: state.t('cancelTripTitle'), onClose: () => Navigator.of(sheetCtx).pop(false)),
+            MfSheetHeader(title: state.t(isOrder ? 'giveUpOrderTitle' : 'cancelTripTitle'), onClose: () => Navigator.of(sheetCtx).pop(false)),
             const SizedBox(height: 4),
-            Text(state.t('cancelTripMsg'), style: context.mfText.bodyMedium?.copyWith(color: context.mfInkSoft, height: 1.45)),
+            Text(state.t(isOrder ? 'giveUpOrderMsg' : 'cancelTripMsg'), style: context.mfText.bodyMedium?.copyWith(color: context.mfInkSoft, height: 1.45)),
             const SizedBox(height: 16),
             MfButton(label: state.t('keepTrip'), variant: MfButtonVariant.soft, onPressed: () => Navigator.of(sheetCtx).pop(false)),
             const SizedBox(height: 8),
@@ -584,7 +652,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       _fitKey = '';
       _route = const <List<double>>[];
       _syncRouteAndCamera(state);
-      showMfToast(context, state.t('cancelTripToast'), tone: MfToastTone.info);
+      showMfToast(context, state.t(isOrder ? 'orderGivenUpToast' : 'cancelTripToast'), tone: MfToastTone.info);
     } on RiderApiException catch (e) {
       if (!mounted) return;
       setState(() => _actionBusy = false);
@@ -672,6 +740,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         routeDurationS: _routeDurationS,
                         routeLoading: _routeLoading,
                         onArrive: _arrive,
+                        onPickup: _pickupOrder,
                         onStart: _startWithOtp,
                         onComplete: _complete,
                         onCancel: _cancelTrip,
@@ -718,7 +787,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _mapView(BuildContext context, RiderState state, MfRideBooking? active, MfRideBooking? offer) {
     final fix = _riderLatLng(state.tracker);
     final b = active ?? offer;
-    final accent = b == null ? MfColors.ride : kindAccent(b.kind);
+    final accent = b == null ? MfColors.ride : kindAccent(b.kind, b.accentService);
     final line = _route.map((p) => LatLng(p[0], p[1])).toList(growable: false);
     final center = fix ??
         (b != null ? LatLng(b.pickup.lat, b.pickup.lng) : const LatLng(23.8103, 90.4125));
@@ -756,7 +825,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 point: LatLng(b.pickup.lat, b.pickup.lng),
                 width: 36,
                 height: 36,
-                child: MfMapPin(color: kindAccent(b.kind), icon: Icons.my_location_rounded),
+                child: MfMapPin(color: kindAccent(b.kind, b.accentService), icon: b.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded),
               ),
               Marker(
                 point: LatLng(b.drop.lat, b.drop.lng),
@@ -1044,7 +1113,7 @@ class _OfferCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isBn = state.isBn;
-    final accent = kindAccent(offer.kind);
+    final accent = kindAccent(offer.kind, offer.accentService);
     final now = DateTime.now().millisecondsSinceEpoch;
     final remainingMs = offer.expiresAt <= 0 ? 0 : (offer.expiresAt - now).clamp(0, 120000);
     final secs = (remainingMs / 1000).ceil();
@@ -1078,7 +1147,7 @@ class _OfferCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            state.t('offerNew'),
+                            state.t(offer.isOrder ? 'offerNewOrder' : 'offerNew'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: accent),
@@ -1186,9 +1255,18 @@ class _OfferCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                   ],
-                  _PlaceRow(icon: Icons.my_location_rounded, color: accent, label: state.t('pickupLabel'), point: offer.pickup),
+                  if (offer.isOrder) ...[
+                    _OrderItemsBox(booking: offer, state: state, accent: accent),
+                    const SizedBox(height: 8),
+                  ],
+                  _PlaceRow(
+                    icon: offer.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded,
+                    color: accent,
+                    label: state.t(offer.isOrder ? 'orderStoreLabel' : 'pickupLabel'),
+                    point: displayPickup(state, offer),
+                  ),
                   const SizedBox(height: 7),
-                  _PlaceRow(icon: Icons.location_on_rounded, color: MfColors.danger, label: state.t('dropLabel'), point: offer.drop),
+                  _PlaceRow(icon: Icons.location_on_rounded, color: MfColors.danger, label: state.t(offer.isOrder ? 'orderDeliverLabel' : 'dropLabel'), point: offer.drop),
                   if (offer.note.isNotEmpty) ...[
                     const SizedBox(height: 7),
                     _NoteBox(text: '${state.t('noteLabel')}: ${offer.note}', color: accent),
@@ -1249,6 +1327,7 @@ class _ActiveTripPanel extends StatelessWidget {
     required this.routeDurationS,
     required this.routeLoading,
     required this.onArrive,
+    required this.onPickup,
     required this.onStart,
     required this.onComplete,
     required this.onCancel,
@@ -1263,6 +1342,7 @@ class _ActiveTripPanel extends StatelessWidget {
   final double? routeDurationS;
   final bool routeLoading;
   final VoidCallback onArrive;
+  final VoidCallback onPickup;
   final VoidCallback onStart;
   final VoidCallback onComplete;
   final VoidCallback onCancel;
@@ -1272,7 +1352,7 @@ class _ActiveTripPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final b = booking;
     final isBn = state.isBn;
-    final accent = kindAccent(b.kind);
+    final accent = kindAccent(b.kind, b.accentService);
     final status = statusLabel(state, b);
     final (bg, fg) = statusColors(context, b, accent);
     final phone = b.customer.phone;
@@ -1292,7 +1372,7 @@ class _ActiveTripPanel extends StatelessWidget {
         'km': kmFor(isBn, pickupDist / 1000),
         'min': minFor(isBn, (pickupDur / 60).round()),
       });
-    } else if (b.status == 'arrived' || b.status == 'in_progress') {
+    } else if (b.status == 'arrived' || b.status == 'in_progress' || b.status == 'picked_up') {
       etaText = state.t('tripRouteEta', args: {
         'km': kmFor(isBn, tripDist / 1000),
         'min': minFor(isBn, (tripDur / 60).round()),
@@ -1328,7 +1408,7 @@ class _ActiveTripPanel extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        state.t('activeTrip'),
+                        state.t(b.isOrder ? 'activeOrder' : 'activeTrip'),
                         style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: accent),
                       ),
                       Text(
@@ -1392,9 +1472,18 @@ class _ActiveTripPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: 7),
                   ],
-                  _PlaceRow(icon: Icons.my_location_rounded, color: accent, label: state.t('pickupLabel'), point: b.pickup),
+                  if (b.isOrder) ...[
+                    _OrderItemsBox(booking: b, state: state, accent: accent),
+                    const SizedBox(height: 8),
+                  ],
+                  _PlaceRow(
+                    icon: b.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded,
+                    color: accent,
+                    label: state.t(b.isOrder ? 'orderStoreLabel' : 'pickupLabel'),
+                    point: displayPickup(state, b),
+                  ),
                   const SizedBox(height: 7),
-                  _PlaceRow(icon: Icons.location_on_rounded, color: MfColors.danger, label: state.t('dropLabel'), point: b.drop),
+                  _PlaceRow(icon: Icons.location_on_rounded, color: MfColors.danger, label: state.t(b.isOrder ? 'orderDeliverLabel' : 'dropLabel'), point: b.drop),
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -1471,7 +1560,7 @@ class _ActiveTripPanel extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                state.t('cashCollect', args: {'amount': moneyFor(isBn, b.fare)}),
+                                state.t(b.isOrder ? 'orderCashCollect' : 'cashCollect', args: {'amount': moneyFor(isBn, b.fare)}),
                                 style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, height: 1.3),
                               ),
                               Text(
@@ -1494,7 +1583,7 @@ class _ActiveTripPanel extends StatelessWidget {
               'accepted' => Column(
                   children: [
                     MfButton(
-                      label: state.t('arriveAtPickup'),
+                      label: state.t(b.isOrder ? 'arriveAtStore' : 'arriveAtPickup'),
                       icon: Icons.location_on_rounded,
                       color: accent,
                       loading: busy,
@@ -1504,29 +1593,29 @@ class _ActiveTripPanel extends StatelessWidget {
                     TextButton.icon(
                       onPressed: busy ? null : onCancel,
                       icon: const Icon(Icons.close_rounded, size: 17, color: MfColors.danger),
-                      label: Text(state.t('cancelTrip'), style: const TextStyle(color: MfColors.danger, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      label: Text(state.t(b.isOrder ? 'giveUpOrder' : 'cancelTrip'), style: const TextStyle(color: MfColors.danger, fontSize: 12.5, fontWeight: FontWeight.w600)),
                     ),
                   ],
                 ),
               'arrived' => Column(
                   children: [
                     MfButton(
-                      label: state.t('startTrip'),
-                      icon: Icons.lock_open_rounded,
+                      label: state.t(b.isOrder ? 'pickedUpItems' : 'startTrip'),
+                      icon: b.isOrder ? Icons.inventory_2_rounded : Icons.lock_open_rounded,
                       color: accent,
                       loading: busy,
-                      onPressed: busy ? null : onStart,
+                      onPressed: busy ? null : (b.isOrder ? onPickup : onStart),
                     ),
                     const SizedBox(height: 6),
                     TextButton.icon(
                       onPressed: busy ? null : onCancel,
                       icon: const Icon(Icons.close_rounded, size: 17, color: MfColors.danger),
-                      label: Text(state.t('cancelTrip'), style: const TextStyle(color: MfColors.danger, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                      label: Text(state.t(b.isOrder ? 'giveUpOrder' : 'cancelTrip'), style: const TextStyle(color: MfColors.danger, fontSize: 12.5, fontWeight: FontWeight.w600)),
                     ),
                   ],
                 ),
-              'in_progress' => MfButton(
-                  label: state.t('completeTrip'),
+              'in_progress' || 'picked_up' => MfButton(
+                  label: state.t(b.isOrder ? 'completeDelivery' : 'completeTrip'),
                   icon: Icons.flag_rounded,
                   color: MfColors.success,
                   loading: busy,
@@ -1542,9 +1631,13 @@ class _ActiveTripPanel extends StatelessWidget {
 }
 
 class _OtpSheet extends StatefulWidget {
-  const _OtpSheet({required this.booking});
+  const _OtpSheet({required this.booking, this.forDelivery = false});
 
   final MfRideBooking booking;
+
+  /// `true` for an order delivery handoff (`POST /v1/rider/orders/<id>/deliver`
+  /// with the customer's delivery PIN); `false` starts a ride / parcel trip.
+  final bool forDelivery;
 
   @override
   State<_OtpSheet> createState() => _OtpSheetState();
@@ -1575,9 +1668,9 @@ class _OtpSheetState extends State<_OtpSheet> {
       _error = null;
     });
     try {
-      await state.startTrip(code);
+      final done = widget.forDelivery ? await state.deliverOrder(code) : await state.startTrip(code);
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      Navigator.of(context).pop(done);
     } on RiderApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -1590,7 +1683,7 @@ class _OtpSheetState extends State<_OtpSheet> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final accent = kindAccent(widget.booking.kind);
+    final accent = kindAccent(widget.booking.kind, widget.booking.accentService);
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
@@ -1601,9 +1694,11 @@ class _OtpSheetState extends State<_OtpSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               MfSheetHeader(
-                title: state.t('startTripTitle'),
-                subtitle: '${widget.booking.customer.name} · ${serviceLabel(state, widget.booking.service)}',
-                onClose: () => Navigator.of(context).pop(false),
+                title: state.t(widget.forDelivery ? 'deliverPinTitle' : 'startTripTitle'),
+                subtitle: widget.booking.isOrder
+                    ? bookingTitle(state, widget.booking)
+                    : '${widget.booking.customer.name} · ${serviceLabel(state, widget.booking.service)}',
+                onClose: () => Navigator.of(context).pop(),
               ),
               const SizedBox(height: 6),
               Container(
@@ -1623,12 +1718,12 @@ class _OtpSheetState extends State<_OtpSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            state.t('tripPinTitle'),
+                            state.t(widget.forDelivery ? 'deliverPinLabel' : 'tripPinTitle'),
                             style: context.mfText.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            state.t('otpHint'),
+                            state.t(widget.forDelivery ? 'deliverPinHint' : 'otpHint'),
                             style: context.mfText.bodySmall?.copyWith(fontSize: 12, color: context.mfInkSoft, height: 1.4),
                           ),
                         ],
@@ -1640,7 +1735,7 @@ class _OtpSheetState extends State<_OtpSheet> {
               const SizedBox(height: 14),
               MfTextField(
                 controller: _otp,
-                label: state.t('tripPinTitle'),
+                label: state.t(widget.forDelivery ? 'deliverPinLabel' : 'tripPinTitle'),
                 hint: '• • • •',
                 prefixIcon: Icons.password_rounded,
                 keyboardType: TextInputType.number,
@@ -1677,8 +1772,8 @@ class _OtpSheetState extends State<_OtpSheet> {
               ],
               const SizedBox(height: 14),
               MfButton(
-                label: state.t('startTrip'),
-                icon: Icons.play_arrow_rounded,
+                label: state.t(widget.forDelivery ? 'deliverConfirm' : 'startTrip'),
+                icon: widget.forDelivery ? Icons.verified_rounded : Icons.play_arrow_rounded,
                 color: accent,
                 loading: _busy,
                 onPressed: _busy ? null : _submit,
@@ -1686,6 +1781,104 @@ class _OtpSheetState extends State<_OtpSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Compact item list of a food / grocery / shop order shown on the offer and
+/// active-order cards.
+class _OrderItemsBox extends StatelessWidget {
+  const _OrderItemsBox({required this.booking, required this.state, required this.accent});
+
+  final MfRideBooking booking;
+  final RiderState state;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final isBn = state.isBn;
+    final items = booking.items;
+    final count = booking.itemCount > 0 ? booking.itemCount : items.fold<int>(0, (s, e) => s + e.qty);
+    const maxLines = 3;
+    final shown = items.take(maxLines).toList(growable: false);
+    final more = items.length - shown.length;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: context.mfSurface2,
+        borderRadius: BorderRadius.circular(MfRadii.m),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.receipt_long_rounded, size: 15, color: accent),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  state.t('orderItemsLabel'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: context.mfInkSoft),
+                ),
+              ),
+              if (count > 0)
+                Text(
+                  state.t('orderItemsCount', args: {'n': digitsFor(isBn, count)}),
+                  style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: accent),
+                ),
+            ],
+          ),
+          for (final item in shown) ...[
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.emoji, style: const TextStyle(fontSize: 14, height: 1.2)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    orderItemLine(state, item),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.mfText.bodySmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  moneyFor(isBn, item.lineTotal),
+                  style: context.mfText.labelSmall?.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: context.mfInkSoft),
+                ),
+              ],
+            ),
+          ],
+          if (more > 0) ...[
+            const SizedBox(height: 3),
+            Text(
+              state.t('orderMoreItems', args: {'n': digitsFor(isBn, more)}),
+              style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, color: context.mfMuted, fontWeight: FontWeight.w600),
+            ),
+          ],
+          if (booking.total > 0) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    state.t('orderTotalLabel'),
+                    style: context.mfText.labelSmall?.copyWith(fontSize: 11, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                Text(
+                  moneyFor(isBn, booking.total),
+                  style: context.mfText.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w800, color: accent),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

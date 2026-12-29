@@ -14,6 +14,7 @@ import 'package:meera_rider/core/state.dart';
 import 'package:meera_rider/core/strings.dart';
 import 'package:meera_rider/core/updater.dart';
 import 'package:meera_rider/core/ui.dart';
+import 'package:meera_rider/screens/home_screen.dart';
 import 'package:meera_rider/screens/login_screen.dart';
 import 'package:meera_rider/screens/splash_screen.dart';
 import 'package:meera_rider/screens/status_screen.dart';
@@ -237,6 +238,137 @@ Widget _wrap(RiderState state, Widget child) => AppScope(
       ),
     );
 
+
+Map<String, dynamic> _orderJson({
+  String id = 'OD-A1B2C3D4E5',
+  String status = 'searching',
+  String service = 'food',
+  bool forOffer = false,
+  int? earning,
+}) =>
+    {
+      'id': id,
+      'kind': 'order',
+      'service': service,
+      'status': status,
+      'payment': 'cash',
+      'store': {
+        'id': 'meera-kitchen',
+        'service': service,
+        'en': 'Meera Kitchen',
+        'bn': 'মীরা কিচেন',
+        'emoji': '🍛',
+        'fee': 40,
+        'areaEn': 'Dhanmondi, Dhaka',
+        'areaBn': 'ধানমন্ডি, ঢাকা',
+        'lat': 23.7461,
+        'lng': 90.3742,
+      },
+      'pickup': {'name': 'Meera Kitchen', 'label': 'Meera Kitchen, Dhanmondi', 'lat': 23.7461, 'lng': 90.3742},
+      'drop': {'name': 'Home', 'label': 'House 12, Road 5, Dhanmondi', 'lat': 23.75, 'lng': 90.38},
+      'items': [
+        {
+          'productId': 'mk-1',
+          'variantIndex': 1,
+          'nameEn': 'Kacchi Biryani',
+          'nameBn': 'কাচ্চি বিরিয়ানি',
+          'variantEn': 'Large',
+          'variantBn': 'লার্জ',
+          'emoji': '🍛',
+          'unitPrice': 480,
+          'qty': 2,
+          'lineTotal': 960,
+        }
+      ],
+      'itemCount': 2,
+      'subtotal': 960,
+      'deliveryFee': 40,
+      'total': 1000,
+      'fare': 1000,
+      'distanceM': 1200,
+      'durationS': 480,
+      'km': 1.2,
+      'commission': 6,
+      'riderEarning': 34,
+      'note': 'No onion',
+      'customer': {'name': 'Rahim Uddin', 'phone': forOffer ? '' : '+8801812345678'},
+      'createdAt': 1798500000000,
+      'updatedAt': 1798500100000,
+      'expiresAt': 1798500120000,
+      'acceptedAt': status == 'searching' ? 0 : 1798500010000,
+      'arrivedAt': status == 'arrived' || status == 'picked_up' || status == 'delivered' ? 1798500020000 : 0,
+      'startedAt': status == 'picked_up' || status == 'delivered' ? 1798500030000 : 0,
+      'pickedUpAt': status == 'picked_up' || status == 'delivered' ? 1798500030000 : 0,
+      'completedAt': status == 'delivered' ? 1798500040000 : 0,
+      'deliveredAt': status == 'delivered' ? 1798500040000 : 0,
+      'cancelledAt': 0,
+      'cancelBy': '',
+      if (earning != null) 'earning': earning,
+    };
+
+http.Client _orderClient({String mode = 'offer'}) {
+  var delivered = false;
+  return MockClient((req) async {
+      final path = req.url.path;
+      Map<String, dynamic> body = const {};
+      if (req.body.isNotEmpty) {
+        try {
+          body = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+        } catch (_) {}
+      }
+      if (path == '/v1/rider/me') {
+        return _json({
+          'ok': true,
+          'rider': _riderJson(online: true, activeBooking: mode == 'active' && !delivered ? _orderJson(status: 'picked_up') : null),
+          'fees': _feesJson(),
+          'serverTime': 1798500200000,
+        });
+      }
+      if (path == '/v1/rider/requests') {
+        final active = mode == 'active' && !delivered ? _orderJson(status: 'picked_up') : null;
+        return _json({
+          'ok': true,
+          'online': true,
+          'serverTime': 1798500200000,
+          'booking': active,
+          'requests': mode == 'offer' ? [_orderJson(forOffer: true)] : const [],
+          'pollMs': 4000,
+        });
+      }
+      if (path == '/v1/rider/orders/OD-A1B2C3D4E5/accept') {
+        return _json({'ok': true, 'booking': _orderJson(status: 'accepted')});
+      }
+      if (path == '/v1/rider/orders/OD-A1B2C3D4E5/arrive') {
+        return _json({'ok': true, 'booking': _orderJson(status: 'arrived')});
+      }
+      if (path == '/v1/rider/orders/OD-A1B2C3D4E5/pickup') {
+        return _json({'ok': true, 'booking': _orderJson(status: 'picked_up')});
+      }
+      if (path == '/v1/rider/orders/OD-A1B2C3D4E5/deliver') {
+        if (body['otp'] != '4821') return _json({'ok': false, 'error': 'invalid_otp'}, 400);
+        delivered = true;
+        return _json({'ok': true, 'booking': _orderJson(status: 'delivered', earning: 34)});
+      }
+      if (path == '/v1/rider/orders/OD-A1B2C3D4E5/cancel') {
+        return _json({'ok': true, 'booking': null, 'searchingAgain': true});
+      }
+      if (path == '/v1/rider/orders/OD-A1B2C3D4E5/decline') return _json({'ok': true, 'declined': 'OD-A1B2C3D4E5'});
+      if (path == '/v1/route') {
+        return _json({
+          'ok': true,
+          'distanceM': 1000,
+          'durationS': 120,
+          'geometry': [
+            [23.7461, 90.3742],
+            [23.75, 90.38],
+          ],
+        });
+      }
+      if (path == '/v1/rider/location' || path == '/v1/rider/status') return _json({'ok': true});
+      return _json({'ok': false, 'error': 'not_found'}, 404);
+    });
+}
+
 void main() {
   test('Bangla and English strings both cover every key with non-empty copy', () {
     final table = MfStrings.table;
@@ -365,7 +497,7 @@ void main() {
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
     expect(release.version, '1.1.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.1.0');
+    expect(kAppVersion, '1.2.0');
     expect(mfIsNewerVersion('1.1.1', kAppVersion), isTrue);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
@@ -572,4 +704,215 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2200));
     expect(done, isTrue);
   });
+  test('order model parses store, items and order-specific statuses', () {
+    final offer = MfRideBooking.fromJson(_orderJson(forOffer: true));
+    expect(offer.isOrder, isTrue);
+    expect(offer.isActive, isFalse);
+    expect(offer.isSearching, isTrue);
+    expect(offer.store?.label(true), 'মীরা কিচেন');
+    expect(offer.storeName(false), 'Meera Kitchen');
+    expect(offer.accentService, 'food');
+    expect(offer.items.single.name(true), 'কাচ্চি বিরিয়ানি');
+    expect(offer.items.single.variant(true), 'লার্জ');
+    expect(offer.itemCount, 2);
+    expect(offer.total, 1000);
+    expect(offer.fare, 1000);
+    expect(offer.customer.phone, '');
+    final cached = MfRideBooking.tryParse(offer.toJson());
+    expect(cached!.isOrder, isTrue);
+    expect(cached.store!.id, 'meera-kitchen');
+    expect(cached.items.single.lineTotal, 960);
+
+    final accepted = MfRideBooking.fromJson(_orderJson(status: 'accepted'));
+    expect(accepted.isActive, isTrue);
+    expect(accepted.isPickedUp, isFalse);
+    expect(accepted.customer.phone, '+8801812345678');
+    final arrived = MfRideBooking.fromJson(_orderJson(status: 'arrived'));
+    expect(arrived.isActive, isTrue);
+    final picked = MfRideBooking.fromJson(_orderJson(status: 'picked_up'));
+    expect(picked.isActive, isTrue);
+    expect(picked.isPickedUp, isTrue);
+    expect(picked.isCompleted, isFalse);
+    final delivered = MfRideBooking.fromJson(_orderJson(status: 'delivered', earning: 34));
+    expect(delivered.isActive, isFalse);
+    expect(delivered.isCompleted, isTrue);
+    expect(delivered.isCancelled, isFalse);
+    expect(delivered.earning, 34);
+    expect(MfRideBooking.fromJson(_orderJson(status: 'expired')).isCancelled, isTrue);
+
+    final grocery = MfRideBooking.fromJson(_orderJson(service: 'grocery'));
+    expect(grocery.accentService, 'grocery');
+    expect(kindAccent('order', 'food'), MfColors.brand);
+    expect(kindAccent('order', 'grocery'), MfColors.grocery);
+    expect(kindAccent('order', 'shop'), MfColors.shops);
+    expect(kindAccent('order', 'pharmacy'), MfColors.grocery);
+    expect(kindAccent('parcel'), MfColors.parcel);
+  });
+
+  test('order UI helpers localise store, items and status labels', () async {
+    final state = await _state(_orderClient());
+    final offer = MfRideBooking.fromJson(_orderJson(forOffer: true));
+    expect(bookingTitle(state, offer), 'মীরা কিচেন');
+    final en = await _state(_orderClient(), prefs: {'mr.lang': 'en'});
+    expect(bookingTitle(en, offer), 'Meera Kitchen');
+    expect(kindLabel(state, 'order'), 'অর্ডার');
+    expect(kindLabel(en, 'order'), 'Order');
+    expect(statusLabel(state, offer), 'অর্ডারের অনুরোধ');
+    expect(statusLabel(state, MfRideBooking.fromJson(_orderJson(status: 'accepted'))), 'দোকানে যাচ্ছেন');
+    expect(statusLabel(state, MfRideBooking.fromJson(_orderJson(status: 'arrived'))), 'দোকানে পৌঁছেছেন');
+    expect(statusLabel(state, MfRideBooking.fromJson(_orderJson(status: 'picked_up'))), 'ডেলিভারির পথে');
+    expect(statusLabel(state, MfRideBooking.fromJson(_orderJson(status: 'delivered'))), 'ডেলিভারি সম্পন্ন');
+    expect(statusLabel(en, MfRideBooking.fromJson(_orderJson(status: 'picked_up'))), 'On the way');
+    expect(displayPickup(state, offer).name, 'মীরা কিচেন');
+    expect(displayPickup(en, offer).name, 'Meera Kitchen');
+    expect(orderItemLine(state, offer.items.single), '২× কাচ্চি বিরিয়ানি (লার্জ)');
+    expect(orderItemLine(en, offer.items.single), '2× Kacchi Biryani (Large)');
+    expect(serviceIcon('order', 'grocery'), Icons.local_grocery_store_rounded);
+    expect(serviceIcon('order', 'shop'), Icons.shopping_bag_rounded);
+    expect(serviceIcon('order', 'food'), Icons.restaurant_rounded);
+    state.tracker.stop();
+    en.tracker.stop();
+  });
+
+  test('rider API routes order calls to /v1/rider/orders and parses views', () async {
+    final api = RiderApi(client: _orderClient());
+    final offer = await api.requests('rider-token');
+    expect(offer.requests.single.isOrder, isTrue);
+    expect(offer.requests.single.store?.label(true), 'মীরা কিচেন');
+
+    final accepted = await api.accept('rider-token', 'OD-A1B2C3D4E5');
+    expect(accepted.status, 'accepted');
+    expect(accepted.isOrder, isTrue);
+    final arrived = await api.arrive('rider-token', 'OD-A1B2C3D4E5');
+    expect(arrived.status, 'arrived');
+    final picked = await api.pickupOrder('rider-token', 'OD-A1B2C3D4E5');
+    expect(picked.status, 'picked_up');
+    expect(picked.isPickedUp, isTrue);
+    await expectLater(
+      api.deliverOrder('rider-token', 'OD-A1B2C3D4E5', '0000'),
+      throwsA(isA<RiderApiException>().having((e) => e.code, 'code', 'invalid_otp')),
+    );
+    final delivered = await api.deliverOrder('rider-token', 'OD-A1B2C3D4E5', '4821');
+    expect(delivered.isCompleted, isTrue);
+    expect(delivered.earning, 34);
+    await api.decline('rider-token', 'OD-A1B2C3D4E5');
+    await api.cancelTrip('rider-token', 'OD-A1B2C3D4E5');
+    expect(RiderApi.isOrderId('OD-A1B2C3D4E5'), isTrue);
+    expect(RiderApi.isOrderId('RD-A1B2C3D4E5'), isFalse);
+  });
+
+  test('state runs the full order flow: accept, arrive, pickup, delivery PIN', () async {
+    final state = await _state(_orderClient(), prefs: {'mr.token': 'rider-token', 'mr.profile': jsonEncode(_riderJson())});
+    state.restore();
+    expect(await state.pollRequests(), isTrue);
+    expect(state.requests.single.isOrder, isTrue);
+
+    final accepted = await state.accept('OD-A1B2C3D4E5');
+    expect(accepted.status, 'accepted');
+    expect(state.active?.id, 'OD-A1B2C3D4E5');
+    expect(state.active?.isActive, isTrue);
+    expect(state.requests, isEmpty);
+
+    final arrived = await state.arrive();
+    expect(arrived.status, 'arrived');
+    final picked = await state.pickupOrder();
+    expect(picked.status, 'picked_up');
+    expect(state.active?.isPickedUp, isTrue);
+    expect(state.active?.isActive, isTrue);
+
+    await expectLater(state.deliverOrder('0000'), throwsA(isA<RiderApiException>().having((e) => e.code, 'code', 'invalid_otp')));
+    expect(state.active?.status, 'picked_up');
+    final done = await state.deliverOrder('4821');
+    expect(done.isCompleted, isTrue);
+    expect(done.earning, 34);
+    expect(state.active, isNull);
+    expect(state.requests, isEmpty);
+    state.tracker.stop();
+
+    // Giving up an accepted order clears the active card and bumps dataVersion.
+    final cancelState = await _state(_orderClient(), prefs: {'mr.token': 'rider-token', 'mr.profile': jsonEncode(_riderJson())});
+    cancelState.restore();
+    await cancelState.accept('OD-A1B2C3D4E5');
+    final v = cancelState.dataVersion;
+    await cancelState.cancelTrip();
+    expect(cancelState.active, isNull);
+    expect(cancelState.dataVersion, v + 1);
+    cancelState.tracker.stop();
+  });
+
+  test('order route stages: accepted -> rider to store, arrived / picked_up -> store to drop', () {
+    expect(riderRouteStage(hasActive: true, status: 'accepted', hasOffer: false), RiderRouteStage.toPickup);
+    expect(riderRouteStage(hasActive: true, status: 'arrived', hasOffer: false), RiderRouteStage.trip);
+    expect(riderRouteStage(hasActive: true, status: 'picked_up', hasOffer: false), RiderRouteStage.trip);
+  });
+
+  testWidgets('home screen shows an order offer and an active picked-up order without overflow', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final offerState = await _state(_orderClient(mode: 'offer'), prefs: {
+      'mr.token': 'rider-token',
+      'mr.profile': jsonEncode(_riderJson()),
+    });
+    offerState.restore();
+    await tester.pumpWidget(_wrap(
+      offerState,
+      HomeScreen(onPaused: (_) {}, onResumed: (_) {}),
+    ));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('নতুন অর্ডারের অনুরোধ'), findsOneWidget);
+    expect(find.text('মীরা কিচেন'), findsWidgets);
+    expect(find.text('অর্ডারের পণ্য'), findsOneWidget);
+    expect(find.text('২× কাচ্চি বিরিয়ানি (লার্জ)'), findsOneWidget);
+    expect(find.text('গ্রহণ করুন'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    offerState.tracker.stop();
+
+    final activeState = await _state(_orderClient(mode: 'active'), prefs: {
+      'mr.token': 'rider-token',
+      'mr.profile': jsonEncode(_riderJson(activeBooking: _orderJson(status: 'picked_up'))),
+    });
+    activeState.restore();
+    await tester.pumpWidget(_wrap(
+      activeState,
+      HomeScreen(onPaused: (_) {}, onResumed: (_) {}),
+    ));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('চলতি অর্ডার'), findsOneWidget);
+    expect(find.text('ডেলিভারির পথে'), findsOneWidget);
+    expect(find.text('ডেলিভারি সম্পন্ন করুন'), findsOneWidget);
+
+    // Complete delivery asks for the customer's 4-digit delivery PIN.
+    await tester.tap(find.text('ডেলিভারি সম্পন্ন করুন'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('গ্রাহকের ৪ সংখ্যার ডেলিভারি পিন'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '0000');
+    await tester.tap(find.text('ডেলিভারি সম্পন্ন করুন').last);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(find.text('পিনটি মেলেনি। গ্রাহকের কাছে আবার জিজ্ঞেস করুন।'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '4821');
+    await tester.tap(find.text('ডেলিভারি সম্পন্ন করুন').last);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('ডেলিভারি সম্পন্ন'), findsOneWidget);
+    expect(find.textContaining('৳৩৪'), findsWidgets);
+    expect(activeState.active, isNull);
+    await tester.pumpWidget(const SizedBox());
+    activeState.tracker.stop();
+  });
+
 }

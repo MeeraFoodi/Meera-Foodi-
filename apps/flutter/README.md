@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.3.0)
+# Meera Foodi — Flutter customer app (v2.4.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
@@ -42,12 +42,19 @@ are called; anything not built yet is shown as **শীঘ্রই আসছে
 - `GET /v1/route?from=lat,lng&to=lat,lng&profile=driving-car` — real road distance/time + polyline used by Ride and Parcel maps/estimates.
 - `GET /v1/geocode?q=&near=lat,lng` — place search across Bangladesh (shop, house, road, area, town) via Photon/Nominatim.
 - `GET /v1/geocode/reverse?at=lat,lng` — reverse-geocoded address for GPS and the map pin picker.
+- `POST /v1/bookings` · `GET /v1/bookings/<id>` · `POST /v1/bookings/<id>/cancel` · `POST /v1/bookings/<id>/rate` — live Ride & Parcel booking, tracking, cancel and rating.
+- `POST /v1/orders` · `GET /v1/orders/<id>` · `POST /v1/orders/list` · `POST /v1/orders/<id>/cancel` · `POST /v1/orders/<id>/rate` — real cash-on-delivery food / grocery / shop orders from the catalogue stores: server-priced items + variants, store delivery fee, 8-char `OD-…` id, delivery PIN for the customer, live rider GPS and stage-aware route, cancel before pickup and rating after delivery.
 - `GET /v1/app/latest` — latest published Android release (version, APK URL, size, SHA-256) for the in-app updater.
 
-Coming soon in-app (no Worker endpoint yet): online checkout/orders, ride and
-parcel booking/tracking/history, wallet, server-side notifications, support
-tickets. Cart, favourites, area and session are stored on the device with
-`shared_preferences` (including the saved `MfPlace`).
+Orders and bookings are stored on the device with `shared_preferences` (order
+history in `mf.orders`, active order pointer in `mf.order.active`, bookings in
+`mf.bookings`, cart keys with variants in the cart map) along with favourites,
+area, saved `MfPlace` and session.
+
+Coming soon in-app (no Worker endpoint yet): online payment / wallet top-up,
+server-side notifications/messages, support tickets and product reviews. Push
+notifications are not built — the order tracking screen polls every 3.6 s while
+open and the Orders tab refreshes from the server when opened.
 
 ## Develop
 
@@ -55,14 +62,14 @@ tickets. Cart, favourites, area and session are stored on the device with
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 127 tests: pure logic, place search/merge, Google flow, booking/tracking flow, per-screen layout (360/320 px, bn/en)
+flutter test        # 135 tests: pure logic, place search/merge, Google flow, booking/tracking, order checkout/tracking, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-uploads `MeeraFoodi-v2.3.0.apk` and publishes the `v2.3.0` GitHub Release).
+uploads `MeeraFoodi-v2.4.0.apk` and publishes the `v2.4.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.

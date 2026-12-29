@@ -1,13 +1,14 @@
-# Meera Foodi Rider (v1.1.0)
+# Meera Foodi Rider (v1.2.0)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
-live ride and parcel requests from the customer app, accept, navigate, collect
-the 4-digit pickup PIN, complete the trip and track earnings. Bangla by
-default, English toggle, light / dark / system theme, Meera Foodi logo, colours
-and header — original code and design.
+live ride, parcel and food/grocery/shop delivery order requests from the
+customer app, accept, navigate, collect the 4-digit pickup PIN (rides/parcels)
+or the customer's 4-digit delivery PIN (orders), complete the trip/delivery and
+track earnings. Bangla by default, English toggle, light / dark / system theme,
+Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.1.0+2`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.2.0+3`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - Shares the `meera_ui` design system with the customer app via a path
   dependency (`../flutter/packages/meera_ui`); brand assets and fonts are
   byte-identical copies.
@@ -42,10 +43,21 @@ and header — original code and design.
    - customer name, phone number and one-tap call (opens the phone dialer,
      revealed only after Accept), road route polyline via `/v1/route`,
      recenter button, multiple-request count,
+   - **delivery orders** (food / grocery / shop / pharmacy, id `OD-…`): offer
+     and active cards show the store name + area, item lines (name, variant,
+     qty, line total, up to 3 + more-count), item count, delivery fee and the
+     **cash total to collect** from the customer, plus your delivery earning
+     (delivery fee − commission). Accept → **I've arrived at store** → **I've
+     picked up the items** (no PIN at the store) → route to the customer →
+     **Complete delivery** with the customer's 4-digit delivery PIN. Giving up
+     before pickup re-queues the order with a 15-minute hide; after pickup it
+     cannot be cancelled. Accepted/arrived/picked_up use service-coloured
+     accents (food/grocery/shop/pharmacy) and the storefront pin,
    - **route + live ETA**: offer = pickup→drop preview; accepted = rider GPS→
      pickup (waits for the first fix, refetches on ≥60 m movement or 15 s,
-     straight-line fallback if routing fails); arrived/in_progress =
-     pickup→drop; map chip and panel show remaining km and minutes,
+     straight-line fallback if routing fails); arrived/in_progress/picked_up =
+     pickup→drop; map chip and panel show remaining km and minutes. For orders
+     pickup = the store and drop = the customer,
    - **nearby-first dispatch**: offer cards show pickup distance/ETA and a
      Nearby badge; offers are sent to online free riders within 3 km first
      (nearest first) and open to other matching online riders after 45 s,
@@ -85,14 +97,24 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
   is empty until accepted) + `pollMs`.
 - `POST /v1/rider/bookings/<id>/accept|decline|cancel|arrive|start|complete`
   (`start` requires `{otp}` 4 digits).
+- `POST /v1/rider/orders/<id>/accept|decline|cancel|arrive|pickup|deliver`
+  (`deliver` requires `{otp}` — the customer's 4-digit delivery PIN; `pickup`
+  needs no OTP). `GET /v1/rider/requests` merges booking and order offers and
+  returns the active booking or order; `GET /v1/rider/trips` and
+  `GET /v1/rider/earnings` include delivered orders (earning + delivery fee,
+  commission −).
 - `GET /v1/rider/trips`, `GET /v1/rider/earnings`.
 - `GET /v1/route`, `GET /v1/config`, `GET /v1/app/latest/rider`.
 
 ## Honest limits in this release
 
-- **Cash only.** Fares are collected in cash from the customer; the earnings
-  ledger records fare (+) and platform commission (−). In-app payout requests
-  are not built yet — the Profile / Earnings tabs show the rules instead.
+- **Cash only.** Fares and delivery orders are collected in cash from the
+  customer (for orders, the full items + delivery total shown on the card); the
+  earnings ledger records the fare / delivery fee (+) and platform commission
+  (−). In-app payout requests are not built yet — the Profile / Earnings tabs
+  show the rules instead.
+- **Orders after pickup cannot be cancelled** — complete the handoff with the
+  customer's 4-digit delivery PIN; before pickup you can give the order up.
 - **Foreground GPS only.** Location streams while the app is open
   (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`); no background location
   service is requested. If Android pauses the app, updates resume on return
@@ -110,10 +132,10 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
 cd apps/rider
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 12 tests: strings parity, models, API, state flow, layouts
+flutter test        # 18 tests: strings parity, models, API, state flow (ride/parcel + order delivery), layouts
 flutter run         # needs an attached Android device
 ```
 
 CI: `.github/workflows/rider-android.yml` builds, signs, tests and publishes
-`MeeraFoodiRider-v1.1.0.apk` on GitHub Release `rider-v1.1.0` (tag prefix
+`MeeraFoodiRider-v1.2.0.apk` on GitHub Release `rider-v1.2.0` (tag prefix
 `rider-v` keeps it separate from customer releases).

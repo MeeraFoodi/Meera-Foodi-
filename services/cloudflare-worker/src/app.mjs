@@ -17,6 +17,7 @@
 import { handleAdminRoute, adminOrigin } from "./admin.mjs";
 import { handlePartnerRoute } from "./partners.mjs";
 import { handleBookingRoute } from "./bookings.mjs";
+import { handleOrderRoute } from "./orders.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -830,6 +831,15 @@ async function route(req, env, fetchImpl, url, p, method) {
   if (p.startsWith("/v1/admin/")) {
     try {
       return (await handleAdminRoute(req, env, p, method)) || json({ ok: false, error: "not_found" }, 404);
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
+  /* Food / grocery / shop orders + rider delivery endpoints. */
+  if (p === "/v1/orders" || p.startsWith("/v1/orders/") || p.startsWith("/v1/rider/orders/")) {
+    try {
+      const res = await handleOrderRoute(req, env, p, method, url);
+      if (res) return res;
     } catch (e) {
       return json({ ok: false, error: "server_error" }, 500);
     }

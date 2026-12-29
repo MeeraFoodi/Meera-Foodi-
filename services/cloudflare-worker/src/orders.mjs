@@ -1,0 +1,624 @@
+/* Meera Foodi — food / grocery / shop orders + rider delivery dispatch (KV-backed).
+ *
+ * Customer app (capability = order id, same model as ride / parcel bookings):
+ *   POST /v1/orders                         place a cash-on-delivery order (status: searching)
+ *   GET  /v1/orders/<id>                    live order view + rider location
+ *   POST /v1/orders/list                    {ids:[...]} device order history lookup
+ *   POST /v1/orders/<id>/cancel             cancel before the rider picks up the items
+ *   POST /v1/orders/<id>/rate               rate a delivered order (1..5 stars)
+ *
+ * Meera Foodi Rider app (approved riders only):
+ *   POST /v1/rider/orders/<id>/accept       accept a searching order (first accept wins)
+ *   POST /v1/rider/orders/<id>/decline      hide an order offer for this rider
+ *   POST /v1/rider/orders/<id>/cancel       give up before pickup -> back to searching
+ *   POST /v1/rider/orders/<id>/arrive       rider reached the store (accepted -> arrived)
+ *   POST /v1/rider/orders/<id>/pickup       items collected from the store (arrived -> picked_up)
+ *   POST /v1/rider/orders/<id>/deliver      {otp} customer delivery PIN (picked_up -> delivered)
+ *
+ * Design notes (honest limits):
+ *  - Prices, delivery fee and variant deltas come from the server-side mirror of the bundled
+ *    catalog (`order_catalog.mjs`, generated from apps/flutter/assets/data/catalog.json).
+ *  - Payment is cash on delivery: the rider collects `total` from the customer. The rider ledger
+ *    credits the delivery fee and deducts platform commission on it; item value settlement with
+ *    the store is not automated yet.
+ *  - There is no merchant app yet, so preparation status is not simulated: the rider simply goes
+ *    to the store, confirms pickup and then delivers against the customer's 4-digit PIN.
+ */
+
+import { ORDER_STORES, ORDER_PRODUCTS } from "./order_catalog.mjs";
+import {
+  SEARCH_TTL_MS, DISPATCH_RADIUS_M, DISPATCH_FALLBACK_MS,
+  jres, kvGetJson, kvPutJson, kvList, randomHex, randomOtp, safeEqual, clientIp, cleanStr,
+  digits, normalizeBdPhone, readJsonLimited, bumpDaily, normPoint, estimatePickupEtaS, haversineM,
+  riderFees, riderAuth, riderRating, riderTripsCount, addLedger, clearActive, activeRecordFor
+} from "./bookings.mjs";
+
+const ORDER_ID_RE = /^OD-[A-F0-9]{10}$/;
+export const ORDER_ACTIVE_STATUSES = ["accepted", "arrived", "picked_up"];
+const ORDER_TRACK_TTL_SEC = 3600;
+
+export function isOrderId(id) { return ORDER_ID_RE.test(String(id || "")); }
+export function orderIsActive(status) { return ORDER_ACTIVE_STATUSES.includes(status); }
+
+function orderHistory(order, at, action, by, note) {
+  order.history = (order.history || []).concat([{ at, action, by, note: note || "" }]).slice(-40);
+}
+
+function publicPoint(p) {
+  return { name: p.name, label: p.label, lat: p.lat, lng: p.lng };
+}
+
+function publicStore(store) {
+  return {
+    id: store.id, service: store.service, en: store.en, bn: store.bn, emoji: store.emoji,
+    fee: store.fee, areaEn: store.areaEn, areaBn: store.areaBn, lat: store.lat, lng: store.lng
+  };
+}
+
+function orderRiderSummary(order) {
+  if (!order.rider) return null;
+  return {
+    id: order.riderId,
+    name: order.rider.name,
+    phone: order.rider.phone,
+    vehicleType: order.rider.vehicleType,
+    vehicleModel: order.rider.vehicleModel,
+    vehicleReg: order.rider.vehicleReg,
+    vehiclePhotoUrl: order.rider.vehiclePhotoUrl || null,
+    rating: order.rider.rating || 5,
+    trips: order.rider.trips || 0
+  };
+}
+
+export function customerOrderView(order, riderLocation) {
+  return {
+    id: order.id,
+    kind: "order",
+    service: order.store.service,
+    status: order.status,
+    payment: "cash",
+    store: publicStore(order.store),
+    pickup: publicPoint(order.pickup),
+    drop: publicPoint(order.drop),
+    items: order.items,
+    itemCount: order.itemCount,
+    subtotal: order.subtotal,
+    deliveryFee: order.deliveryFee,
+    total: order.total,
+    distanceM: order.distanceM,
+    durationS: order.durationS,
+    km: order.km,
+    deliveryOtp: order.deliveryOtp,
+    customer: { name: order.customer.name, phone: order.customer.phone },
+    note: order.note || "",
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    expiresAt: order.expiresAt || 0,
+    acceptedAt: order.acceptedAt || 0,
+    arrivedAt: order.arrivedAt || 0,
+    startedAt: order.pickedUpAt || 0,
+    pickedUpAt: order.pickedUpAt || 0,
+    completedAt: order.deliveredAt || 0,
+    deliveredAt: order.deliveredAt || 0,
+    cancelledAt: order.cancelledAt || 0,
+    cancelBy: order.cancelBy || "",
+    cancelReason: order.cancelReason || "",
+    rider: orderRiderSummary(order),
+    riderLocation: riderLocation || null,
+    rating: order.rating || null,
+    riderEarning: order.status === "delivered" ? order.riderEarning : undefined,
+    commission: order.status === "delivered" ? order.commission : undefined
+  };
+}
+
+export function riderOrderView(order, { forOffer = false } = {}) {
+  return {
+    id: order.id,
+    kind: "order",
+    service: order.store.service,
+    status: order.status,
+    payment: "cash",
+    store: publicStore(order.store),
+    pickup: publicPoint(order.pickup),
+    drop: publicPoint(order.drop),
+    items: order.items,
+    itemCount: order.itemCount,
+    subtotal: order.subtotal,
+    deliveryFee: order.deliveryFee,
+    total: order.total,
+    // `fare` is the cash the rider collects at the door (items + delivery fee).
+    fare: order.total,
+    distanceM: order.distanceM,
+    durationS: order.durationS,
+    km: order.km,
+    commission: order.commission,
+    riderEarning: order.riderEarning,
+    note: order.note || "",
+    customer: {
+      name: order.customer && order.customer.name ? order.customer.name : "",
+      // The customer phone is only shared after accepting the order.
+      phone: forOffer ? "" : (order.customer && order.customer.phone) || ""
+    },
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    expiresAt: order.expiresAt || 0,
+    acceptedAt: order.acceptedAt || 0,
+    arrivedAt: order.arrivedAt || 0,
+    startedAt: order.pickedUpAt || 0,
+    pickedUpAt: order.pickedUpAt || 0,
+    completedAt: order.deliveredAt || 0,
+    deliveredAt: order.deliveredAt || 0,
+    cancelledAt: order.cancelledAt || 0,
+    cancelBy: order.cancelBy || "",
+    rating: forOffer ? undefined : (order.rating || null)
+  };
+}
+
+async function expireOrderIfStale(env, order) {
+  if (order.status === "searching" && order.expiresAt && Date.now() > order.expiresAt) {
+    order.status = "expired";
+    order.cancelReason = "no_rider";
+    order.expiredAt = Date.now();
+    order.updatedAt = order.expiredAt;
+    orderHistory(order, order.expiredAt, "expired", "system", "no rider accepted in time");
+    await kvPutJson(env, "order:" + order.id, order);
+    return true;
+  }
+  return false;
+}
+
+async function orderRiderLocationFor(env, order) {
+  if (!order.riderId || !ORDER_ACTIVE_STATUSES.includes(order.status)) return null;
+  const loc = await kvGetJson(env, "rloc:" + order.riderId);
+  if (!loc || !Number.isFinite(loc.lat) || !Number.isFinite(loc.lng)) return null;
+  const ageMs = Math.max(0, Date.now() - (loc.at || 0));
+  return {
+    lat: loc.lat, lng: loc.lng, heading: loc.heading ?? null, speed: loc.speed ?? null,
+    accuracy: loc.accuracy ?? null, at: loc.at || 0, ageMs, stale: ageMs > 45000
+  };
+}
+
+/* --------------------------- order creation ------------------------------ */
+function buildOrderItems(rawItems, store) {
+  if (!Array.isArray(rawItems) || rawItems.length < 1 || rawItems.length > 25) {
+    return { error: "invalid_items" };
+  }
+  const merged = new Map();
+  for (const raw of rawItems) {
+    if (!raw || typeof raw !== "object") return { error: "invalid_items" };
+    const productId = cleanStr(raw.productId, 40);
+    const product = ORDER_PRODUCTS[productId];
+    if (!product || product.storeId !== store.id) return { error: "invalid_item" };
+    const qty = Number(raw.qty);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 20) return { error: "invalid_qty" };
+    let variantIndex = raw.variant === undefined || raw.variant === null || raw.variant === "" ? 0 : Number(raw.variant);
+    if (!Number.isInteger(variantIndex) || variantIndex < 0) return { error: "invalid_variant" };
+    if (product.variants.length === 0) {
+      if (variantIndex !== 0) return { error: "invalid_variant" };
+    } else if (variantIndex >= product.variants.length) {
+      return { error: "invalid_variant" };
+    }
+    const key = productId + ":" + variantIndex;
+    const prev = merged.get(key);
+    const nextQty = (prev ? prev.qty : 0) + qty;
+    if (nextQty > 20) return { error: "invalid_qty" };
+    merged.set(key, { productId, product, variantIndex, qty: nextQty });
+  }
+  const items = [];
+  let subtotal = 0, itemCount = 0;
+  for (const { product, variantIndex, qty } of merged.values()) {
+    const variant = product.variants.length ? product.variants[variantIndex] : null;
+    const unitPrice = product.price + (variant ? variant[0] : 0);
+    const lineTotal = unitPrice * qty;
+    subtotal += lineTotal;
+    itemCount += qty;
+    items.push({
+      productId: product.id,
+      variantIndex,
+      nameEn: product.en,
+      nameBn: product.bn,
+      variantEn: variant ? variant[1] : "",
+      variantBn: variant ? variant[2] : "",
+      emoji: product.emoji,
+      unitPrice,
+      qty,
+      lineTotal
+    });
+  }
+  if (subtotal < 1 || subtotal > 200000) return { error: "order_too_large" };
+  return { items, subtotal, itemCount };
+}
+
+async function createOrder(env, req) {
+  const ip = clientIp(req);
+  const day = new Date().toISOString().slice(0, 10);
+  if (await bumpDaily(env, "cnt:ip:" + ip + ":" + day + ":order", 30)) {
+    return jres({ ok: false, error: "rate_limited" }, 429);
+  }
+  const parsed = await readJsonLimited(req, 16 * 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
+  const body = parsed.data;
+  const storeId = cleanStr(body.storeId, 40);
+  const store = ORDER_STORES[storeId];
+  if (!store) return jres({ ok: false, error: "invalid_store", field: "storeId" }, 400);
+
+  const built = buildOrderItems(body.items, store);
+  if (built.error) return jres({ ok: false, error: built.error, field: "items" }, 400);
+
+  const drop = normPoint(body.delivery || body.drop, "delivery");
+  if (drop.error) return jres({ ok: false, error: drop.error, field: "delivery" }, 400);
+  const c = body.customer && typeof body.customer === "object" ? body.customer : {};
+  const name = cleanStr(c.name, 60);
+  const phone = normalizeBdPhone(c.phone);
+  if (name.length < 2) return jres({ ok: false, error: "invalid_customer_name", field: "name" }, 400);
+  if (!phone) return jres({ ok: false, error: "invalid_phone", field: "phone" }, 400);
+  const note = cleanStr(body.note, 240);
+
+  const fees = await riderFees(env);
+  const commissionPct = fees.deliveryCommissionPct;
+  const deliveryFee = store.fee;
+  const commission = Math.round((deliveryFee * commissionPct) / 100);
+  const riderEarning = deliveryFee - commission;
+  const total = built.subtotal + deliveryFee;
+  const pickup = { name: store.en, label: `${store.en}, ${store.areaEn}`, lat: store.lat, lng: store.lng };
+  const distanceM = Math.max(1, Math.round(haversineM(pickup, drop)));
+  const durationS = estimatePickupEtaS(distanceM, "parcel", "food");
+  const km = Math.round((distanceM / 1000) * 10) / 10;
+  const now = Date.now();
+  const id = "OD-" + randomHex(5).toUpperCase();
+  const order = {
+    id, kind: "order", status: "searching", payment: "cash",
+    storeId: store.id,
+    store: publicStore(store),
+    pickup, drop,
+    items: built.items, itemCount: built.itemCount,
+    subtotal: built.subtotal, deliveryFee, total,
+    distanceM, durationS, km,
+    commissionPct, commission, riderEarning,
+    deliveryOtp: randomOtp(),
+    customer: { name, phone },
+    note,
+    createdAt: now, updatedAt: now, expiresAt: now + SEARCH_TTL_MS,
+    history: [{ at: now, action: "created", by: "customer", note: "order:" + store.id }]
+  };
+  await kvPutJson(env, "order:" + id, order);
+  await kvPutJson(env, "oidx:" + String(now).padStart(14, "0") + "-" + id, {
+    id, storeId: store.id, service: store.service, status: order.status, total, createdAt: now
+  }, { expirationTtl: 60 * 86400 });
+  return jres({
+    ok: true,
+    order: customerOrderView(order, null),
+    tracking: { pollMs: 3500, searchTtlSec: Math.round(SEARCH_TTL_MS / 1000) }
+  });
+}
+
+/* ---------------------------- customer API ------------------------------- */
+async function getOrder(env, id) {
+  if (!ORDER_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const order = await kvGetJson(env, "order:" + id);
+  if (!order) return jres({ ok: false, error: "not_found" }, 404);
+  await expireOrderIfStale(env, order);
+  return jres({ ok: true, order: customerOrderView(order, await orderRiderLocationFor(env, order)) });
+}
+
+async function listOrders(env, req) {
+  const ip = clientIp(req);
+  const day = new Date().toISOString().slice(0, 10);
+  if (await bumpDaily(env, "cnt:ip:" + ip + ":" + day + ":olist", 120)) {
+    return jres({ ok: false, error: "rate_limited" }, 429);
+  }
+  const parsed = await readJsonLimited(req, 4 * 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const raw = Array.isArray(parsed.data.ids) ? parsed.data.ids.slice(0, 40) : [];
+  const seen = new Set();
+  const orders = [];
+  for (const item of raw) {
+    const id = String(item || "").trim().toUpperCase();
+    if (!ORDER_ID_RE.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const order = await kvGetJson(env, "order:" + id);
+    if (!order) continue;
+    await expireOrderIfStale(env, order);
+    orders.push(customerOrderView(order, await orderRiderLocationFor(env, order)));
+  }
+  orders.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return jres({ ok: true, orders });
+}
+
+async function customerCancelOrder(env, req, id) {
+  if (!ORDER_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const order = await kvGetJson(env, "order:" + id);
+  if (!order) return jres({ ok: false, error: "not_found" }, 404);
+  await expireOrderIfStale(env, order);
+  if (["delivered", "cancelled", "expired"].includes(order.status)) {
+    return jres({ ok: false, error: "already_finished", status: order.status }, 409);
+  }
+  if (order.status === "picked_up") return jres({ ok: false, error: "order_picked_up" }, 409);
+  let reason = "customer_cancelled";
+  try {
+    const parsed = await readJsonLimited(req, 1024);
+    if (!parsed.error && parsed.data.reason) reason = parsed.data.reason === "changed_plan" ? "changed_plan" : "customer_cancelled";
+  } catch (e) { /* optional body */ }
+  const now = Date.now();
+  order.status = "cancelled";
+  order.cancelBy = "customer";
+  order.cancelReason = reason;
+  order.cancelledAt = now;
+  order.updatedAt = now;
+  orderHistory(order, now, "cancelled", "customer", reason);
+  await kvPutJson(env, "order:" + order.id, order);
+  await clearActive(env, order.riderId, order.id);
+  try { await env.KV.delete("trk:" + order.id); } catch (e) {}
+  return jres({ ok: true, order: customerOrderView(order, null) });
+}
+
+async function rateOrder(env, req, id) {
+  if (!ORDER_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const order = await kvGetJson(env, "order:" + id);
+  if (!order) return jres({ ok: false, error: "not_found" }, 404);
+  if (order.status !== "delivered") return jres({ ok: false, error: "not_completed" }, 409);
+  if (order.rating) return jres({ ok: false, error: "already_rated" }, 409);
+  const parsed = await readJsonLimited(req, 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const stars = Number(parsed.data.stars);
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) return jres({ ok: false, error: "invalid_rating" }, 400);
+  const now = Date.now();
+  order.rating = { stars, at: now };
+  order.updatedAt = now;
+  await kvPutJson(env, "order:" + id, order);
+  if (order.riderId) {
+    const agg = (await kvGetJson(env, "rider:rating:" + order.riderId)) || { sum: 0, count: 0 };
+    agg.sum = Number(agg.sum) + stars;
+    agg.count = Number(agg.count) + 1;
+    await kvPutJson(env, "rider:rating:" + order.riderId, agg);
+  }
+  return jres({ ok: true, order: customerOrderView(order, await orderRiderLocationFor(env, order)) });
+}
+
+/* ------------------------- rider dispatch / flow ------------------------- */
+/** Delivery offers for online riders; shares the nearby-first dispatch rules. */
+export async function orderOffersFor(env, app, { onlineRiders, now, fees }) {
+  const keys = await kvList(env, "order:", 300);
+  const offers = [];
+  const pct = fees && Number.isFinite(Number(fees.deliveryCommissionPct)) ? Number(fees.deliveryCommissionPct) : 15;
+  const ownLoc = onlineRiders.find((r) => r.id === app.id) || null;
+  for (const k of keys) {
+    const o = await kvGetJson(env, k);
+    if (!o || o.id !== k.slice(6)) continue;
+    if (o.status !== "searching") continue;
+    if (await expireOrderIfStale(env, o)) continue;
+    if (await env.KV.get("decline:" + o.id + ":" + app.id)) continue;
+    const pickup = { lat: o.pickup.lat, lng: o.pickup.lng };
+    const dist = ownLoc ? Math.round(haversineM(ownLoc, pickup)) : null;
+    const nearby = [];
+    for (const r of onlineRiders) {
+      if (await env.KV.get("decline:" + o.id + ":" + r.id)) continue;
+      if (haversineM(r, pickup) <= DISPATCH_RADIUS_M) nearby.push({ id: r.id });
+    }
+    const inFallbackWindow = now - (o.createdAt || 0) >= DISPATCH_FALLBACK_MS;
+    if (!inFallbackWindow && nearby.length > 0 && !nearby.some((r) => r.id === app.id)) continue;
+    const view = riderOrderView(o, { forOffer: true });
+    const commission = Math.round((o.deliveryFee * pct) / 100);
+    view.commission = commission;
+    view.riderEarning = o.deliveryFee - commission;
+    view.pickupDistanceM = dist;
+    view.pickupEtaS = dist == null ? null : estimatePickupEtaS(dist, "parcel", "food");
+    view.nearby = dist != null && dist <= DISPATCH_RADIUS_M;
+    offers.push(view);
+  }
+  return offers;
+}
+
+async function loadOwnedOrder(env, id, app) {
+  if (!ORDER_ID_RE.test(id)) return { error: jres({ ok: false, error: "not_found" }, 404) };
+  const order = await kvGetJson(env, "order:" + id);
+  if (!order) return { error: jres({ ok: false, error: "not_found" }, 404) };
+  if (order.riderId !== app.id) return { error: jres({ ok: false, error: "not_your_booking" }, 403) };
+  return { order };
+}
+
+async function riderAcceptOrder(env, id, app, origin) {
+  if (!ORDER_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const order = await kvGetJson(env, "order:" + id);
+  if (!order) return jres({ ok: false, error: "not_found" }, 404);
+  await expireOrderIfStale(env, order);
+  if (order.status !== "searching") return jres({ ok: false, error: "not_available", status: order.status }, 409);
+  if (await env.KV.get("decline:" + order.id + ":" + app.id)) return jres({ ok: false, error: "not_available", status: order.status }, 409);
+  const cur = await activeRecordFor(env, app.id);
+  if (cur && cur.record.id !== order.id) {
+    return jres({ ok: false, error: "already_on_trip", bookingId: cur.record.id }, 409);
+  }
+  const fees = await riderFees(env);
+  const pct = fees.deliveryCommissionPct;
+  const commission = Math.round((order.deliveryFee * pct) / 100);
+  const now = Date.now();
+  const rating = await riderRating(env, app.id);
+  const trips = await riderTripsCount(env, app.id);
+  order.status = "accepted";
+  order.riderId = app.id;
+  order.rider = {
+    name: (app.data && app.data.fullName) || "Rider",
+    phone: (app.data && app.data.phone) || "",
+    vehicleType: (app.data && app.data.vehicleType) || "",
+    vehicleModel: (app.data && app.data.vehicleModel) || "",
+    vehicleReg: (app.data && app.data.vehicleReg) || "",
+    vehiclePhotoUrl: app.data && app.data.vehiclePhoto ? origin + "/v1/media/" + app.data.vehiclePhoto : null,
+    rating: rating.rating,
+    trips
+  };
+  order.commissionPct = pct;
+  order.commission = commission;
+  order.riderEarning = order.deliveryFee - commission;
+  order.acceptedAt = now;
+  order.updatedAt = now;
+  orderHistory(order, now, "accepted", "rider", app.id);
+  await kvPutJson(env, "order:" + order.id, order);
+  await env.KV.put("rider:active:" + app.id, order.id);
+  await kvPutJson(env, "rtrip:" + app.id + ":" + String(order.createdAt).padStart(14, "0") + "-" + order.id, order.id);
+  return jres({ ok: true, booking: riderOrderView(order) });
+}
+
+async function riderDeclineOrder(env, id, app) {
+  if (!ORDER_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const order = await kvGetJson(env, "order:" + id);
+  if (!order) return jres({ ok: false, error: "not_found" }, 404);
+  if (order.riderId === app.id) return jres({ ok: false, error: "already_assigned" }, 409);
+  await env.KV.put("decline:" + id + ":" + app.id, "1", { expirationTtl: 900 });
+  return jres({ ok: true, declined: id });
+}
+
+async function riderArriveOrder(env, id, app) {
+  const loaded = await loadOwnedOrder(env, id, app);
+  if (loaded.error) return loaded.error;
+  const order = loaded.order;
+  if (order.status === "arrived") return jres({ ok: true, booking: riderOrderView(order) });
+  if (order.status !== "accepted") return jres({ ok: false, error: "invalid_status", status: order.status }, 409);
+  const now = Date.now();
+  order.status = "arrived";
+  order.arrivedAt = now;
+  order.updatedAt = now;
+  orderHistory(order, now, "arrived_store", "rider", "");
+  await kvPutJson(env, "order:" + order.id, order);
+  return jres({ ok: true, booking: riderOrderView(order) });
+}
+
+async function riderPickupOrder(env, id, app) {
+  const loaded = await loadOwnedOrder(env, id, app);
+  if (loaded.error) return loaded.error;
+  const order = loaded.order;
+  if (order.status === "picked_up") return jres({ ok: true, booking: riderOrderView(order) });
+  if (order.status !== "arrived") return jres({ ok: false, error: "invalid_status", status: order.status }, 409);
+  const now = Date.now();
+  order.status = "picked_up";
+  order.pickedUpAt = now;
+  order.updatedAt = now;
+  orderHistory(order, now, "picked_up", "rider", "");
+  await kvPutJson(env, "order:" + order.id, order);
+  return jres({ ok: true, booking: riderOrderView(order) });
+}
+
+async function riderDeliverOrder(env, req, id, app) {
+  const loaded = await loadOwnedOrder(env, id, app);
+  if (loaded.error) return loaded.error;
+  const order = loaded.order;
+  if (order.status !== "picked_up") return jres({ ok: false, error: "invalid_status", status: order.status }, 409);
+  const parsed = await readJsonLimited(req, 512);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const otp = digits(parsed.data.otp);
+  if (!/^\d{4}$/.test(otp) || !safeEqual(otp, order.deliveryOtp || "")) {
+    return jres({ ok: false, error: "invalid_otp" }, 400);
+  }
+  const now = Date.now();
+  order.status = "delivered";
+  order.deliveredAt = now;
+  order.updatedAt = now;
+  const earning = Number(order.deliveryFee) - Number(order.commission || 0);
+  order.riderEarning = earning;
+  orderHistory(order, now, "delivered", "rider", "otp_verified");
+  await kvPutJson(env, "order:" + order.id, order);
+  await clearActive(env, app.id, order.id);
+  try { await env.KV.delete("trk:" + order.id); } catch (e) {}
+  if (order.deliveryFee > 0) {
+    await addLedger(env, app.id, {
+      type: "earning", amount: order.deliveryFee, title: "Delivery fee " + order.id,
+      note: "Cash collected " + order.total + " (items " + order.subtotal + " + delivery " + order.deliveryFee + ")", ref: order.id
+    });
+    if (order.commission > 0) {
+      await addLedger(env, app.id, {
+        type: "commission", amount: -order.commission, title: "Commission " + order.id,
+        note: order.commissionPct + "% platform commission", ref: order.id
+      });
+    }
+  }
+  const view = riderOrderView(order);
+  view.earning = earning;
+  return jres({ ok: true, booking: view });
+}
+
+async function riderCancelOrder(env, id, app) {
+  const loaded = await loadOwnedOrder(env, id, app);
+  if (loaded.error) return loaded.error;
+  const order = loaded.order;
+  if (!["accepted", "arrived"].includes(order.status)) return jres({ ok: false, error: "invalid_status", status: order.status }, 409);
+  const now = Date.now();
+  order.status = "searching";
+  order.riderId = "";
+  order.rider = null;
+  order.acceptedAt = 0;
+  order.arrivedAt = 0;
+  order.expiresAt = now + SEARCH_TTL_MS;
+  order.updatedAt = now;
+  orderHistory(order, now, "rider_cancelled", "rider", app.id);
+  await kvPutJson(env, "order:" + order.id, order);
+  await clearActive(env, app.id, order.id);
+  await env.KV.put("decline:" + order.id + ":" + app.id, "1", { expirationTtl: 900 });
+  try { await env.KV.delete("trk:" + order.id); } catch (e) {}
+  return jres({ ok: true, booking: null, searchingAgain: true });
+}
+
+/* ------------------------------ admin list ------------------------------- */
+export async function adminOrders(env, url) {
+  const status = cleanStr(url.searchParams.get("status"), 20);
+  const keys = await kvList(env, "order:", 400);
+  const orders = [];
+  const stats = {
+    total: 0, searching: 0, accepted: 0, arrived: 0, picked_up: 0, delivered: 0,
+    cancelled: 0, expired: 0, deliveredTotal: 0, riderEarning: 0
+  };
+  for (const k of keys) {
+    const o = await kvGetJson(env, k);
+    if (!o) continue;
+    stats.total += 1;
+    if (o.status in stats) stats[o.status] += 1;
+    if (o.status === "delivered") {
+      stats.deliveredTotal += Number(o.total) || 0;
+      stats.riderEarning += Number(o.riderEarning) || 0;
+    }
+    if (status && o.status !== status) continue;
+    orders.push(o);
+  }
+  orders.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const out = orders.slice(0, 120).map((o) => {
+    const v = customerOrderView(o, null);
+    delete v.deliveryOtp;
+    return Object.assign(v, { riderId: o.riderId || "", commissionPct: o.commissionPct || 0, history: o.history || [] });
+  });
+  return jres({ ok: true, orders: out, total: out.length, stats });
+}
+
+/* ------------------------------- routing --------------------------------- */
+export async function handleOrderRoute(req, env, p, method, url) {
+  if (!env || !env.KV) return jres({ ok: false, error: "server_not_configured" }, 503);
+
+  /* ---- customer routes ---- */
+  if (method === "POST" && p === "/v1/orders") return createOrder(env, req);
+  if (method === "POST" && p === "/v1/orders/list") return listOrders(env, req);
+  let m = /^\/v1\/orders\/([A-Za-z0-9-]{4,40})$/.exec(p);
+  if (m && method === "GET") return getOrder(env, m[1].toUpperCase());
+  m = /^\/v1\/orders\/([A-Za-z0-9-]{4,40})\/cancel$/.exec(p);
+  if (m && method === "POST") return customerCancelOrder(env, req, m[1].toUpperCase());
+  m = /^\/v1\/orders\/([A-Za-z0-9-]{4,40})\/rate$/.exec(p);
+  if (m && method === "POST") return rateOrder(env, req, m[1].toUpperCase());
+
+  /* ---- rider order routes (approved rider token required) ---- */
+  if (p.startsWith("/v1/rider/orders/")) {
+    const auth = await riderAuth(env, req);
+    if (auth.error) return auth.error;
+    const app = auth.app;
+    const origin = new URL(req.url).origin;
+    let r = /^\/v1\/rider\/orders\/([A-Za-z0-9-]{4,40})\/accept$/.exec(p);
+    if (r && method === "POST") return riderAcceptOrder(env, r[1].toUpperCase(), app, origin);
+    r = /^\/v1\/rider\/orders\/([A-Za-z0-9-]{4,40})\/decline$/.exec(p);
+    if (r && method === "POST") return riderDeclineOrder(env, r[1].toUpperCase(), app);
+    r = /^\/v1\/rider\/orders\/([A-Za-z0-9-]{4,40})\/cancel$/.exec(p);
+    if (r && method === "POST") return riderCancelOrder(env, r[1].toUpperCase(), app);
+    r = /^\/v1\/rider\/orders\/([A-Za-z0-9-]{4,40})\/arrive$/.exec(p);
+    if (r && method === "POST") return riderArriveOrder(env, r[1].toUpperCase(), app);
+    r = /^\/v1\/rider\/orders\/([A-Za-z0-9-]{4,40})\/pickup$/.exec(p);
+    if (r && method === "POST") return riderPickupOrder(env, r[1].toUpperCase(), app);
+    r = /^\/v1\/rider\/orders\/([A-Za-z0-9-]{4,40})\/deliver$/.exec(p);
+    if (r && method === "POST") return riderDeliverOrder(env, req, r[1].toUpperCase(), app);
+    return jres({ ok: false, error: "not_found" }, 404);
+  }
+  return null;
+}

@@ -30,6 +30,7 @@
  */
 
 import { adminBookings } from "./bookings.mjs";
+import { adminOrders } from "./orders.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -747,6 +748,7 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
 
   /* Live ride & parcel bookings (read-only list + stats for the admin console). */
   if (method === "GET" && p === "/v1/admin/ops/bookings") return adminBookings(env, url);
+  if (method === "GET" && p === "/v1/admin/ops/orders") return adminOrders(env, url);
 
   if (method === "GET" && p === "/v1/admin/ops/fees") return jres({ ok: true, fees: await getFees(env) });
   if (method === "PUT" && p === "/v1/admin/ops/fees") {

@@ -8,6 +8,7 @@ import 'app_release.dart';
 import 'booking.dart';
 import 'catalog.dart';
 import 'images.dart';
+import 'order.dart';
 import 'place.dart';
 import 'strings.dart';
 import 'updater.dart';
@@ -111,6 +112,8 @@ class AppState extends ChangeNotifier {
   static const _kFavs = 'mf.favs';
   static const _kBookingActivePrefix = 'mf.booking.active.';
   static const _kBookingHistory = 'mf.bookings';
+  static const _kOrders = 'mf.orders';
+  static const _kOrderActive = 'mf.order.active';
 
   bool get onboarded => _prefs.getBool(_kOnboarded) ?? false;
 
@@ -302,8 +305,60 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ----------------------- Orders (food / grocery / shop) -----------------------
+
+  /// Device-local order history (newest first, capped at 30).
+  List<MfOrder> get orderHistory {
+    final raw = _prefs.getString(_kOrders);
+    if (raw == null || raw.isEmpty) return const <MfOrder>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const <MfOrder>[];
+      final out = <MfOrder>[];
+      for (final item in decoded) {
+        final o = MfOrder.tryParse(item);
+        if (o != null) out.add(o);
+      }
+      out.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return out;
+    } catch (_) {
+      return const <MfOrder>[];
+    }
+  }
+
+  /// Id of the unfinished order on this device, used by the Orders tab to
+  /// resume live tracking after the app is reopened.
+  String? get activeOrderId {
+    final id = _prefs.getString(_kOrderActive);
+    return (id == null || id.isEmpty) ? null : id;
+  }
+
+  /// Saves the latest server view of [order] locally. Active orders become the
+  /// resume pointer; finished ones clear it (when it still matches).
+  Future<void> saveOrder(MfOrder order) async {
+    final list = orderHistory.toList();
+    list.removeWhere((o) => o.id == order.id);
+    if (order.id.isNotEmpty) list.insert(0, order);
+    await _prefs.setString(
+      _kOrders,
+      jsonEncode(list.take(30).map((o) => o.toJson()).toList()),
+    );
+    if (order.isActive) {
+      await _prefs.setString(_kOrderActive, order.id);
+    } else if (_prefs.getString(_kOrderActive) == order.id) {
+      await _prefs.remove(_kOrderActive);
+    }
+    notifyListeners();
+  }
+
+  Future<void> clearActiveOrder() async {
+    await _prefs.remove(_kOrderActive);
+    notifyListeners();
+  }
+
   // ----------------------------- Cart -----------------------------
 
+  /// Raw cart map of cart key ([mfCartKey]) → quantity.
   Map<String, int> get cart {
     final raw = _prefs.getString(_kCart);
     if (raw == null || raw.isEmpty) return const {};
@@ -325,35 +380,72 @@ class AppState extends ChangeNotifier {
 
   int get cartCount => cart.values.fold(0, (sum, qty) => sum + qty);
 
-  int qtyOf(String productId) => cart[productId] ?? 0;
+  /// Resolved cart lines (product + variant + quantity), dropping entries whose
+  /// product no longer exists in the bundled catalog.
+  List<MfCartLine> get cartLines {
+    final out = <MfCartLine>[];
+    cart.forEach((key, qty) {
+      final p = catalog.product(mfCartBaseId(key));
+      if (p == null) return;
+      final idx = p.variants.isEmpty ? 0 : mfCartVariantIndex(key).clamp(0, p.variants.length - 1);
+      out.add(MfCartLine(key: key, product: p, variantIndex: idx, qty: qty));
+    });
+    return List<MfCartLine>.unmodifiable(out);
+  }
 
-  int get cartSubtotal {
+  /// Quantity of a product variant currently in the cart (variant 0 default).
+  int qtyOf(String productId, {int variant = 0}) => cart[mfCartKey(productId, variant)] ?? 0;
+
+  /// Total quantity of [productId] across all its variants.
+  int totalQtyOf(String productId) {
     var total = 0;
-    cart.forEach((id, qty) {
-      final p = catalog.product(id);
-      if (p != null) total += p.price * qty;
+    cart.forEach((key, qty) {
+      if (mfCartBaseId(key) == productId) total += qty;
     });
     return total;
   }
 
+  int get cartSubtotal {
+    var total = 0;
+    for (final line in cartLines) {
+      total += line.lineTotal;
+    }
+    return total;
+  }
+
+  /// Distinct store ids present in the cart (orders are single-store).
+  List<String> get cartStoreIds {
+    final ids = <String>[];
+    for (final line in cartLines) {
+      if (!ids.contains(line.product.storeId)) ids.add(line.product.storeId);
+    }
+    return ids;
+  }
+
+  /// Store service of the single store in the cart (`food`, `grocery`, `shop`
+  /// or `pharmacy`), or null when the cart is empty.
+  String? get cartService {
+    final lines = cartLines;
+    if (lines.isEmpty) return null;
+    return catalog.store(lines.first.product.storeId)?.service ?? 'food';
+  }
+
   int get cartDelivery {
-    final c = cart;
-    if (c.isEmpty) return 0;
+    final lines = cartLines;
+    if (lines.isEmpty) return 0;
     var maxFee = 0;
-    c.forEach((id, _) {
-      final p = catalog.product(id);
-      if (p == null) return;
-      final s = catalog.store(p.storeId);
+    for (final line in lines) {
+      final s = catalog.store(line.product.storeId);
       if (s != null && s.fee > maxFee) maxFee = s.fee;
-    });
+    }
     return maxFee;
   }
 
+  /// Product lookup keyed by base product id (all variants collapse to one).
   Map<String, MfProduct> get cartProducts {
     final out = <String, MfProduct>{};
-    for (final id in cart.keys) {
-      final p = catalog.product(id);
-      if (p != null) out[id] = p;
+    for (final line in cartLines) {
+      out[line.product.id] = line.product;
     }
     return out;
   }
@@ -367,26 +459,48 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addToCart(String productId) async {
-    if (catalog.product(productId) == null) return;
+  Future<void> addToCart(String productId, {int variant = 0}) async {
+    final p = catalog.product(productId);
+    if (p == null) return;
+    final idx = p.variants.isEmpty ? 0 : variant.clamp(0, p.variants.length - 1);
+    final key = mfCartKey(productId, idx);
     final next = Map<String, int>.from(cart);
-    next[productId] = (next[productId] ?? 0) + 1;
+    next[key] = (next[key] ?? 0) + 1;
     await _saveCart(next);
   }
 
-  Future<void> removeFromCart(String productId) async {
+  Future<void> removeFromCart(String productId, {int variant = 0}) async {
+    final p = catalog.product(productId);
+    final idx = p != null && p.variants.isNotEmpty ? variant.clamp(0, p.variants.length - 1) : variant;
+    final key = mfCartKey(productId, idx);
     final next = Map<String, int>.from(cart);
-    final qty = (next[productId] ?? 0) - 1;
+    final qty = (next[key] ?? 0) - 1;
     if (qty <= 0) {
-      next.remove(productId);
+      next.remove(key);
     } else {
-      next[productId] = qty;
+      next[key] = qty;
     }
     await _saveCart(next);
   }
 
+  Future<void> removeLineFromCart(String key) async {
+    final next = Map<String, int>.from(cart)..remove(key);
+    await _saveCart(next);
+  }
+
   Future<void> removeProductFromCart(String productId) async {
-    final next = Map<String, int>.from(cart)..remove(productId);
+    final next = Map<String, int>.from(cart)
+      ..removeWhere((key, _) => mfCartBaseId(key) == productId);
+    await _saveCart(next);
+  }
+
+  /// Removes every cart line that does not belong to [storeId] so the cart
+  /// holds a single store before checkout.
+  Future<void> keepOnlyCartStore(String storeId) async {
+    final next = <String, int>{};
+    for (final line in cartLines) {
+      if (line.product.storeId == storeId) next[line.key] = line.qty;
+    }
     await _saveCart(next);
   }
 
@@ -411,4 +525,46 @@ class AppState extends ChangeNotifier {
     await _prefs.setStringList(_kFavs, list);
     notifyListeners();
   }
+}
+
+/// A resolved cart line: product + chosen variant + quantity.
+class MfCartLine {
+  const MfCartLine({required this.key, required this.product, required this.variantIndex, required this.qty});
+
+  /// Cart map key (`productId` for the base variant, `productId#idx` otherwise).
+  final String key;
+  final MfProduct product;
+  final int variantIndex;
+  final int qty;
+
+  int get unitPrice {
+    final vars = product.variants;
+    if (vars.isEmpty) return product.price;
+    return product.price + vars[variantIndex.clamp(0, vars.length - 1)].delta;
+  }
+
+  int get lineTotal => unitPrice * qty;
+
+  MfVariant? get variant {
+    final vars = product.variants;
+    if (vars.isEmpty) return null;
+    return vars[variantIndex.clamp(0, vars.length - 1)];
+  }
+
+  String variantLabel(bool isBn) => variant?.label(isBn) ?? '';
+}
+
+/// Cart storage key for a product variant. The base variant keeps the plain
+/// product id so carts saved by older app versions stay valid.
+String mfCartKey(String productId, int variant) => variant <= 0 ? productId : '$productId#$variant';
+
+String mfCartBaseId(String key) {
+  final i = key.indexOf('#');
+  return i < 0 ? key : key.substring(0, i);
+}
+
+int mfCartVariantIndex(String key) {
+  final i = key.indexOf('#');
+  if (i < 0) return 0;
+  return int.tryParse(key.substring(i + 1)) ?? 0;
 }
