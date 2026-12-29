@@ -5,7 +5,7 @@ import { pick } from "@/lib/hooks";
 import { apiBase } from "@/lib/livemap";
 import type { Locale } from "@/lib/types";
 
-export const RIDER_VERSION = "1.3.0";
+export const RIDER_VERSION = "1.4.0";
 export const RIDER_APK_NAME = `MeeraFoodiRider-v${RIDER_VERSION}.apk`;
 export const RIDER_APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v${RIDER_VERSION}/${RIDER_APK_NAME}`;
 export const RIDER_RELEASES_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases";
@@ -17,7 +17,7 @@ interface RiderRelease {
   sha256: string;
 }
 
-const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 55844177, sha256: "10c167fca202a45a4bb40f360a1ceede2da4c307405a757ddd9119243069d787" };
+const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 56234110, sha256: "fe1632fe5dce38a636dbeeb76b9f5f1b4169064dbf23e169bdcd7cf1e986b308" };
 
 function sizeLabel(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
@@ -26,7 +26,7 @@ function sizeLabel(bytes: number): string {
 
 /** Download card for the Meera Foodi Rider Android app. Reads the latest
  * published rider APK from the Worker (`/v1/app/latest/rider`) and falls back
- * to the v1.3.0 GitHub release link when the request fails. */
+ * to the v1.4.0 GitHub release link when the request fails. */
 export function RiderDownload({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [rel, setRel] = useState<RiderRelease>(FALLBACK);
@@ -95,8 +95,8 @@ export function RiderDownload({ locale, compact = false }: { locale: Locale; com
       </p>
       <p className="hint mt-1">
         {t(
-          "v1.3.0 brings a new Rider-only blue/violet palette with cream (light) and navy (dark) backgrounds, a prominent Navigate button that opens your phone's map app for driving directions to pickup/store or drop, and in-app turn-by-turn road instructions (next-turn card + upcoming steps list in Bangla/English). Pickup and drop pins always show name labels; after Accept the map shows the route even before the first GPS fix and refits when your location arrives. It keeps food/grocery/shop delivery orders (store, items, cash total, delivery PIN), the original looping request ringtone with vibration, nearby-first dispatch and one-tap calling. Limits: cash payment only (no in-app payout yet); GPS is shared while the Rider app is open in the foreground; orders cannot be cancelled after pickup; external navigation needs a map app that accepts Google Maps/geo links; in-app updates download new Rider APKs inside the app.",
-          "v1.3.0-এ আছে রাইডারের জন্য নতুন নীল/ভায়োলেট রূপ (লাইটে ক্রিম, ডার্কে নেভি ব্যাকগ্রাউন্ড), পিকআপ/দোকান বা গন্তব্যের দিকে ফোনের ম্যাপ অ্যাপে সরাসরি ড্রাইভিং নেভিগেশনের বড় Navigate বোতাম, আর অ্যাপের ভেতরে বাংলা/ইংরেজিতে রাস্তার দিকনির্দেশনা (পরের মোড়ের কার্ড ও সামনের ধাপের তালিকা)। পিকআপ ও গন্তব্য পিনে সবসময় নাম দেখা যায়; গ্রহণের পর প্রথম GPS ফিক্স আসার আগেও ম্যাপে রুট থাকে এবং লোকেশন এলে ক্যামেরা সবকিছু ফ্রেম করে। আগের মতোই আছে খাবার/গ্রোসারি/শপ ডেলিভারি অর্ডার (দোকান, পণ্য, মোট নগদ, ডেলিভারি পিন), নিজস্ব লুপিং রিকোয়েস্ট রিংটোন ও ভাইব্রেশন, কাছের রাইডারকে আগে ডিসপ্যাচ আর এক ট্যাপে কল। সীমাবদ্ধতা: শুধু ক্যাশ পেমেন্ট (অ্যাপ থেকে পেআউট এখনো নেই); রাইডার অ্যাপ ফোরগ্রাউন্ডে খোলা থাকলে GPS শেয়ার হয়; পণ্য তোলার পর অর্ডার বাতিল করা যায় না; বাইরের নেভিগেশনের জন্য Google Maps/geo লিংক নেয় এমন ম্যাপ অ্যাপ লাগে; অ্যাপের ভেতর থেকেই নতুন রাইডার APK আপডেট ডাউনলোড হয়।",
+          "v1.4.0 adds background push notifications for new ride (matching vehicle type), parcel and delivery order requests on the `meera_updates` channel to online riders who allowed notifications. After sign-in the Rider app registers its Firebase Cloud Messaging token for that approved rider; tapping a notification opens the app, while foreground polling and the original looping request ringtone with vibration stay. It keeps the Rider-only blue/violet palette with cream (light) and navy (dark) backgrounds, one-tap Navigate to pickup/store or drop, in-app turn-by-turn road instructions, labelled pickup/drop pins with live route/ETA, food/grocery/shop delivery orders (store, items, cash total, delivery PIN), nearby-first dispatch and one-tap calling. Limits: cash payment only (no in-app payout yet); GPS is shared while the Rider app is open in the foreground; push only reaches riders whose online state is fresh; orders cannot be cancelled after pickup; external navigation needs a map app that accepts Google Maps/geo links; in-app updates download new Rider APKs inside the app.",
+          "v1.4.0-এ নতুন রাইড (মিলিয়ে যানবাহন), পার্সেল ও ডেলিভারি অর্ডারের অনুরোধের ব্যাকগ্রাউন্ড পুশ নোটিফিকেশন যোগ হয়েছে — `meera_updates` চ্যানেলে, অনলাইন ও নোটিফিকেশনের অনুমতি দেওয়া রাইডারদের কাছে। লগইনের পর রাইডার অ্যাপ Firebase Cloud Messaging টোকেনটি ওই অনুমোদিত রাইডারের জন্য নিবন্ধন করে; নোটিফিকেশনে ট্যাপ করলে অ্যাপ খোলে, আর ফোরগ্রাউন্ড পোলিং ও নিজস্ব লুপিং রিকোয়েস্ট রিংটোন-ভাইব্রেশন আগের মতোই থাকে। আগের মতোই আছে রাইডারের নীল/ভায়োলেট রূপ (লাইটে ক্রিম, ডার্কে নেভি), পিকআপ/দোকান বা গন্তব্যে এক ট্যাপে Navigate, অ্যাপের ভেতরে রাস্তার দিকনির্দেশনা, নামলেখা পিন ও লাইভ রুট/ইটিএ, খাবার/গ্রোসারি/শপ ডেলিভারি অর্ডার (দোকান, পণ্য, মোট নগদ, ডেলিভারি পিন), কাছের রাইডারকে আগে ডিসপ্যাচ আর এক ট্যাপে কল। সীমাবদ্ধতা: শুধু ক্যাশ পেমেন্ট (অ্যাপ থেকে পেআউট এখনো নেই); রাইডার অ্যাপ ফোরগ্রাউন্ডে খোলা থাকলে GPS শেয়ার হয়; পুশ শুধু অনলাইন অবস্থা তাজা থাকা রাইডারদের কাছে যায়; পণ্য তোলার পর অর্ডার বাতিল করা যায় না; বাইরের নেভিগেশনের জন্য Google Maps/geo লিংক নেয় এমন ম্যাপ অ্যাপ লাগে; অ্যাপের ভেতর থেকেই নতুন রাইডার APK আপডেট ডাউনলোড হয়।",
         )}
       </p>
       {rel.sha256 ? (

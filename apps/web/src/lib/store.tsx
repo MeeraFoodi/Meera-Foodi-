@@ -390,7 +390,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!store) return { ok: false, message: "দোকান পাওয়া যায়নি" };
       if (!store.open) return { ok: false, message: "দোকানটি এখন বন্ধ" };
       if (details.paymentMethod === "bkash" || details.paymentMethod === "nagad" || details.paymentMethod === "sslcommerz") {
-        return { ok: false, message: "মোবাইল ব্যাংকিং/কার্ড পেমেন্ট এখনো চালু হয়নি — ক্যাশ অন ডেলিভারি বা ওয়ালেট ব্যবহার করুন" };
+        return { ok: false, message: "অনলাইন পেমেন্ট এখনো চালু হয়নি — শুধু ক্যাশ অন ডেলিভারি চালু আছে" };
       }
       const totals = totalsFor(store.id, details.couponCode);
       if (details.paymentMethod === "wallet" && state.walletBalance < totals.total) {
@@ -602,7 +602,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       paymentMethod: PaymentMethod;
     }): Result => {
       if (input.paymentMethod === "bkash" || input.paymentMethod === "nagad" || input.paymentMethod === "sslcommerz") {
-        return { ok: false, message: "মোবাইল ব্যাংকিং/কার্ড পেমেন্ট এখনো চালু হয়নি — ক্যাশ বা ওয়ালেট ব্যবহার করুন" };
+        return { ok: false, message: "অনলাইন পেমেন্ট এখনো চালু হয়নি — শুধু ক্যাশ চালু আছে" };
       }
       const fare = Math.round((input.distanceKm * (input.vehicle === "car" ? 30 : input.vehicle === "cng" ? 18 : 12) + (input.vehicle === "car" ? 100 : input.vehicle === "cng" ? 60 : 40)) / 5) * 5;
       if (input.paymentMethod === "wallet" && state.walletBalance < fare) {
@@ -677,7 +677,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       paymentMethod: PaymentMethod;
     }): Result => {
       if (input.paymentMethod === "bkash" || input.paymentMethod === "nagad" || input.paymentMethod === "sslcommerz") {
-        return { ok: false, message: "মোবাইল ব্যাংকিং/কার্ড পেমেন্ট এখনো চালু হয়নি — ক্যাশ বা ওয়ালেট ব্যবহার করুন" };
+        return { ok: false, message: "অনলাইন পেমেন্ট এখনো চালু হয়নি — শুধু ক্যাশ চালু আছে" };
       }
       if (input.paymentMethod === "wallet" && state.walletBalance < input.fee) {
         return { ok: false, message: "ওয়ালেট ব্যালেন্স যথেষ্ট নয়" };

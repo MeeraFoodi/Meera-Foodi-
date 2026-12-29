@@ -39,7 +39,7 @@ export default function NotificationsPage() {
 
         {state.notifications.length === 0 ? (
           <div className="card">
-            <EmptyState emoji="🔔" title={t("No notifications yet", "এখনো কোনো নোটিফিকেশন নেই")} text={t("Order updates, wallet activity and offers will show up here.", "অর্ডারের আপডেট, ওয়ালেটের খবর ও অফার এখানে দেখাবে।")} action={<Link href="/stores/" className="btn btn-primary">{t("Start ordering", "অর্ডার শুরু করুন")}</Link>} />
+            <EmptyState emoji="🔔" title={t("No notifications yet", "এখনো কোনো নোটিফিকেশন নেই")} text={t("Order, ride, parcel and support updates for this device will show up here.", "এই ডিভাইসের অর্ডার, রাইড, পার্সেল ও সাপোর্টের আপডেট এখানে দেখাবে।")} action={<Link href="/stores/" className="btn btn-primary">{t("Start ordering", "অর্ডার শুরু করুন")}</Link>} />
           </div>
         ) : (
           <div className="list-card">
