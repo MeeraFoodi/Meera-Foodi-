@@ -343,9 +343,7 @@ public class MainActivity extends Activity {
         refresh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                try {
-                    if (webView != null) webView.reload();
-                } catch (Throwable ignored) {}
+                reloadPortal();
             }
         });
         bar.addView(refresh);
@@ -533,6 +531,31 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             logCrash("rebuildWebView", t);
             showWebUnavailable();
+        }
+    }
+
+    private String portalUrl() {
+        try {
+            if (webView != null) {
+                String u = webView.getUrl();
+                if (u != null && u.startsWith("https://meerafoodi.xyz/")) return u;
+            }
+        } catch (Throwable ignored) {}
+        if (currentUrl != null && currentUrl.startsWith("https://meerafoodi.xyz/")) return currentUrl;
+        return SITE_URL;
+    }
+
+    private void reloadPortal() {
+        try {
+            if (webView == null) {
+                rebuildWebView();
+                return;
+            }
+            String target = portalUrl();
+            setTopProgress(10);
+            webView.loadUrl(target);
+        } catch (Throwable t) {
+            showOfflinePage();
         }
     }
 
@@ -921,7 +944,9 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            if (webView.canGoBack()) {
+            String current = webView.getUrl();
+            boolean onOfflinePage = current != null && current.startsWith(ASSET_BASE);
+            if (!onOfflinePage && webView.canGoBack()) {
                 webView.goBack();
                 return;
             }
@@ -1257,9 +1282,7 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    try {
-                        if (webView != null) webView.reload();
-                    } catch (Throwable ignored) {}
+                    reloadPortal();
                 }
             });
         }
