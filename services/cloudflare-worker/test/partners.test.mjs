@@ -51,7 +51,7 @@ async function call(env, method, path, body, opts = {}) {
   Object.assign(headers, opts.headers || {});
   const res = await handleRequest(new Request("https://api.meerafoodi.xyz" + path, {
     method, headers, body: body === undefined || body === null ? undefined : JSON.stringify(body)
-  }), env);
+  }), env, opts.fetchImpl);
   return res;
 }
 async function j(env, method, path, body, opts) { return (await call(env, method, path, body, opts)).json(); }
@@ -429,4 +429,91 @@ test("admin catalogue rebuild restores legacy partner/product indexes and report
   env.KV.list = realList;
   const audit = await adminCall(env, "GET", "/v1/admin/ops/audit");
   assert.ok(audit.entries.some(e => e.action === "catalog.rebuilt"));
+});
+
+test("merchant login: phone OTP and Google ticket issue partner tokens (legacy index repair included)", async () => {
+  const env = await makeEnv();
+  env.SMSGATE_USERNAME = "user1";
+  env.SMSGATE_PASSWORD = "pass1";
+  env.SMSGATE_STATUS_WAIT_MS = "0";
+  const ids = [];
+  for (let i = 0; i < 6; i++) ids.push(await upload(env, null));
+  const applied = await j(env, "POST", "/v1/partner/apply", {
+    type: "merchant",
+    data: {
+      ownerName: "Rahima Begum", shopName: "Rahima Store", category: "toy", phone: "01812345678", email: "Rahima@Example.com",
+      nidNumber: "1995123456789", nidFront: ids[0], nidBack: ids[1], shopPhotos: [ids[2], ids[3]],
+      selfiePhoto: ids[5], faceReadyAt: "2026-12-29T18:00",
+      presentAddress: { areaId: "mirpur", line: "Shop 3, Mirpur 10 Circle" },
+      permanentAddress: { areaId: "mirpur", line: "House 9, Block B, Mirpur" },
+      account: { method: "bank", name: "Rahima Begum", number: "1234567890123", bankName: "Sonali Bank" },
+      agreeTerms: true
+    }
+  });
+  assert.equal(applied.ok, true, JSON.stringify(applied));
+  assert.equal(applied.application.data.email, "rahima@example.com");
+  const appId = applied.application.id;
+
+  /* Simulate a legacy application without phone/email indexes: login must still find it. */
+  await env.KV.delete("pidx:phone:merchant:+8801812345678");
+  await env.KV.delete("pidx:email:merchant:rahima@example.com");
+
+  /* unknown phone is honestly not found and sends no SMS */
+  const unknown = await call(env, "POST", "/v1/partner/auth/otp/request", { phone: "01700000000" }, {});
+  assert.equal(unknown.status, 404);
+  assert.equal((await unknown.json()).error, "not_found");
+  assert.equal((await call(env, "POST", "/v1/partner/auth/otp/request", { phone: "123" }, {})).status, 400);
+
+  /* phone OTP: send → wrong code → right code → partner token */
+  let smsText = "";
+  const smsFetch = async (url, init) => {
+    if (String(url).includes("api.sms-gate.app")) {
+      const b = JSON.parse(init.body);
+      smsText = b.textMessage.text;
+      return new Response(JSON.stringify({ id: "sms-1", state: "Sent" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  const sent = await j(env, "POST", "/v1/partner/auth/otp/request", { phone: "01812345678" }, { fetchImpl: smsFetch });
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  assert.equal(sent.channel, "sms");
+  const code = (smsText.match(/\b(\d{6})\b/) || [])[1];
+  assert.match(code || "", /^\d{6}$/);
+  const bad = await j(env, "POST", "/v1/partner/auth/otp/verify", { phone: "01812345678", code: "000000" });
+  assert.equal(bad.ok, false);
+  assert.equal(bad.error, "code_invalid");
+  const verified = await j(env, "POST", "/v1/partner/auth/otp/verify", { phone: "01812345678", code });
+  assert.equal(verified.ok, true, JSON.stringify(verified));
+  assert.equal(verified.application.id, appId);
+  assert.ok(verified.token);
+  const me = await j(env, "GET", "/v1/partner/me", null, { token: verified.token });
+  assert.equal(me.ok, true);
+  assert.equal(me.application.id, appId);
+
+  /* Google ticket login matches the application email (case-insensitive) */
+  const ticket = "a".repeat(40);
+  await env.KV.put("gticket:" + ticket, JSON.stringify({ sub: "g-1", email: "RAHIMA@example.com", name: "Rahima", emailVerified: true }), { expirationTtl: 300 });
+  const google = await j(env, "POST", "/v1/partner/auth/google", { ticket });
+  assert.equal(google.ok, true, JSON.stringify(google));
+  assert.equal(google.application.id, appId);
+  assert.ok(google.token);
+  const me2 = await j(env, "GET", "/v1/partner/me", null, { token: google.token });
+  assert.equal(me2.ok, true);
+  assert.equal(me2.application.id, appId);
+  /* ticket is single-use */
+  assert.equal((await j(env, "POST", "/v1/partner/auth/google", { ticket })).error, "ticket_expired");
+  /* Google account with no merchant application */
+  const other = "b".repeat(40);
+  await env.KV.put("gticket:" + other, JSON.stringify({ sub: "g-2", email: "other@example.com", name: "Other" }), { expirationTtl: 300 });
+  const none = await call(env, "POST", "/v1/partner/auth/google", { ticket: other });
+  assert.equal(none.status, 404);
+  assert.equal((await none.json()).error, "no_application");
+  assert.equal((await call(env, "POST", "/v1/partner/auth/google", { ticket: "short" })).status, 400);
+
+  /* the same email on a rider application is not a merchant login */
+  const rider = await j(env, "POST", "/v1/partner/apply", await validRider(env, null));
+  assert.equal(rider.ok, true, JSON.stringify(rider));
+  const rt = "c".repeat(40);
+  await env.KV.put("gticket:" + rt, JSON.stringify({ sub: "g-3", email: "rider@example.com", name: "Rider" }), { expirationTtl: 300 });
+  assert.equal((await call(env, "POST", "/v1/partner/auth/google", { ticket: rt })).status, 404);
 });

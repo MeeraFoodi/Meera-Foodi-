@@ -15,7 +15,7 @@
  */
 
 import { handleAdminRoute, adminOrigin } from "./admin.mjs";
-import { handlePartnerRoute } from "./partners.mjs";
+import { handlePartnerRoute, findPartnerByPhone, findPartnerByEmail, partnerLoginPayload } from "./partners.mjs";
 import { handleBookingRoute } from "./bookings.mjs";
 import { handleOrderRoute } from "./orders.mjs";
 import { handleCustomOrderRoute } from "./custom_orders.mjs";
@@ -32,6 +32,7 @@ const DEFAULTS = {
   PUBLIC_SITE_URL: "https://meerafoodi.xyz",
   APP_SCHEME: "meerafoodi",
   APP_RIDER_SCHEME: "meerafoodirider",
+  APP_MERCHANT_SCHEME: "meerafoodimerchant",
   ALLOWED_ORIGINS: "https://appassets.androidplatform.net,https://meerafoodi.xyz,https://www.meerafoodi.xyz,http://127.0.0.1:4175,http://localhost:4175",
   OTP_TTL: "300",
   EMAIL_TTL: "600",
@@ -599,10 +600,11 @@ function googleStartUrl(env, origin, state) {
   return u.toString();
 }
 
-function errorPage(title, message, scheme = "meerafoodi", appLabel = "Meera Foodi") {
+function errorPage(title, message, scheme = "meerafoodi", appLabel = "Meera Foodi", backUrl = "") {
+  const href = backUrl || (scheme + "://oauth?error=access_denied");
   return '<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<title>' + escHtml(title) + '</title><style>body{margin:0;background:#FFF9F4;font-family:system-ui,sans-serif;color:#15241E;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}main{max-width:420px;background:#fff;border:1px solid #F1E5DA;border-radius:20px;padding:28px;text-align:center}h1{font-size:20px;margin:0 0 10px}p{color:#4E5D56;line-height:1.6;margin:0 0 18px}a{display:inline-block;background:#D62839;color:#fff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:700}</style></head>' +
-    '<body><main><h1>' + escHtml(title) + '</h1><p>' + escHtml(message) + '</p><a href="' + escHtml(scheme) + '://oauth?error=access_denied">' + escHtml(appLabel) + '-তে ফিরুন</a></main></body></html>';
+    '<body><main><h1>' + escHtml(title) + '</h1><p>' + escHtml(message) + '</p><a href="' + escHtml(href) + '">' + escHtml(appLabel) + '-তে ফিরুন</a></main></body></html>';
 }
 
 async function handleGoogleCallback(ctx) {
@@ -616,12 +618,18 @@ async function handleGoogleCallback(ctx) {
   if (!stateRecRaw) return html(errorPage("লিংকটির মেয়াদ শেষ", "আবার Google দিয়ে সাইন-ইন করার চেষ্টা করুন।"), 400);
   const stateRec = JSON.parse(stateRecRaw);
   await env.KV.delete("goauth:" + state);
-  // Rider app sign-in returns to its own URL scheme so Android does not have
-  // to disambiguate between the customer app and Meera Foodi Rider.
+  // Each app returns to its own URL scheme so Android does not have to
+  // disambiguate between the customer, Rider and Merchant apps. The merchant
+  // website flow returns to the /merchant page with a one-time ticket.
   const isRiderApp = stateRec && stateRec.app === "rider";
-  const replyScheme = isRiderApp ? cfg(env, "APP_RIDER_SCHEME") : cfg(env, "APP_SCHEME");
-  const replyLabel = isRiderApp ? "Meera Foodi Rider" : "Meera Foodi";
-  if (oauthErr || !code) return html(errorPage("সাইন-ইন বাতিল হয়েছে", "Google অনুমতি দেওয়া হয়নি। আবার চেষ্টা করুন।", replyScheme, replyLabel), 400);
+  const isMerchantApp = stateRec && stateRec.app === "merchant";
+  const isMerchantWeb = stateRec && stateRec.app === "merchant_web";
+  const site = String(cfg(env, "PUBLIC_SITE_URL") || "https://meerafoodi.xyz").replace(/\/$/, "");
+  const replyScheme = isRiderApp ? cfg(env, "APP_RIDER_SCHEME") : isMerchantApp ? cfg(env, "APP_MERCHANT_SCHEME") : cfg(env, "APP_SCHEME");
+  const replyLabel = isRiderApp ? "Meera Foodi Rider" : isMerchantApp ? "Meera Foodi Merchant" : isMerchantWeb ? "মার্চেন্ট পোর্টাল" : "Meera Foodi";
+  const backUrl = isMerchantWeb ? site + "/merchant/?google_error=access_denied" : "";
+  const fail = (title, message, status) => html(errorPage(title, message, replyScheme, replyLabel, backUrl), status);
+  if (oauthErr || !code) return fail("সাইন-ইন বাতিল হয়েছে", "Google অনুমতি দেওয়া হয়নি। আবার চেষ্টা করুন।", 400);
   const redirectUri = env.GOOGLE_REDIRECT_URI || (origin + "/v1/auth/google/callback");
   const form = new URLSearchParams({
     code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
@@ -633,18 +641,18 @@ async function handleGoogleCallback(ctx) {
   let tokenData = null;
   try { tokenData = await tokenRes.json(); } catch (e) {}
   if (!tokenRes.ok || !tokenData || !tokenData.id_token) {
-    return html(errorPage("Google যাচাই ব্যর্থ", "Google-এর সাথে কথা বলে লগইন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।", replyScheme, replyLabel), 502);
+    return fail("Google যাচাই ব্যর্থ", "Google-এর সাথে কথা বলে লগইন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।", 502);
   }
   const infoRes = await fetchImpl("https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(tokenData.id_token));
   let info = null;
   try { info = await infoRes.json(); } catch (e) {}
   if (!infoRes.ok || !info || info.aud !== env.GOOGLE_CLIENT_ID || !info.sub) {
-    return html(errorPage("Google যাচাই ব্যর্থ", "টোকেনটি যাচাই করা যায়নি।", replyScheme, replyLabel), 401);
+    return fail("Google যাচাই ব্যর্থ", "টোকেনটি যাচাই করা যায়নি।", 401);
   }
   const issOk = info.iss === "https://accounts.google.com" || info.iss === "accounts.google.com";
-  if (!issOk) return html(errorPage("Google যাচাই ব্যর্থ", "ভুল ইস্যুয়ার।", replyScheme, replyLabel), 401);
+  if (!issOk) return fail("Google যাচাই ব্যর্থ", "ভুল ইস্যুয়ার।", 401);
   if (String(info.email_verified) !== "true") {
-    return html(errorPage("ইমেইল যাচাই হয়নি", "আপনার Google অ্যাকাউন্টের ইমেইল যাচাই করা নেই।", replyScheme, replyLabel), 403);
+    return fail("ইমেইল যাচাই হয়নি", "আপনার Google অ্যাকাউন্টের ইমেইল যাচাই করা নেই।", 403);
   }
   const ticket = randomHex(24);
   const profile = {
@@ -653,6 +661,9 @@ async function handleGoogleCallback(ctx) {
   };
   await env.KV.put("gticket:" + ticket, JSON.stringify(profile), { expirationTtl: 300 });
   await env.KV.put("guser:" + profile.sub, JSON.stringify({ profile, updatedAt: Date.now() }), { expirationTtl: 60 * 60 * 24 * 365 * 2 });
+  if (isMerchantWeb) {
+    return new Response(null, { status: 302, headers: { "Location": site + "/merchant/?google_ticket=" + ticket, "Cache-Control": "no-store" } });
+  }
   return new Response(null, { status: 302, headers: { "Location": replyScheme + "://oauth?ticket=" + ticket + "&state=" + encodeURIComponent(state), "Cache-Control": "no-store" } });
 }
 
@@ -793,8 +804,10 @@ async function edgeCached(req, compute) {
 /* ---------------------- app release lookup ------------------------------ */
 const APP_RELEASE_ASSET = {
   customer: /^MeeraFoodi-v(.+)\.apk$/i,
-  rider: /^MeeraFoodiRider-v(.+)\.apk$/i
+  rider: /^MeeraFoodiRider-v(.+)\.apk$/i,
+  merchant: /^MeeraFoodiMerchant-v(.+)\.apk$/i
 };
+const APP_RELEASE_TAG_PREFIX = { rider: "rider-v", merchant: "merchant-v" };
 function appReleaseInfo(release, kind) {
   if (!release || typeof release !== "object" || release.draft || release.prerelease) return null;
   const assets = Array.isArray(release.assets) ? release.assets : [];
@@ -814,7 +827,7 @@ function appReleaseInfo(release, kind) {
   const size = Number(apk.size);
   const info = {
     version,
-    tag: kind === "rider" ? "rider-v" + version : (tagRaw.startsWith("v") ? tagRaw : "v" + version),
+    tag: APP_RELEASE_TAG_PREFIX[kind] ? APP_RELEASE_TAG_PREFIX[kind] + version : (tagRaw.startsWith("v") ? tagRaw : "v" + version),
     platform: "android",
     apkUrl,
     size: isFinite(size) && size > 0 ? Math.round(size) : 0,
@@ -823,11 +836,11 @@ function appReleaseInfo(release, kind) {
     publishedAt: release.published_at || release.created_at || null,
     releaseUrl: release.html_url || null
   };
-  if (kind === "rider") info.app = "rider";
+  if (kind === "rider" || kind === "merchant") info.app = kind;
   return info;
 }
 async function appLatestRelease(env, fetchImpl, kind) {
-  const cacheKey = kind === "rider" ? "app:latest:android:rider" : "app:latest:android";
+  const cacheKey = kind === "rider" ? "app:latest:android:rider" : kind === "merchant" ? "app:latest:android:merchant" : "app:latest:android";
   const staleKey = cacheKey + ":stale";
   const cachedRaw = await env.KV.get(cacheKey);
   if (cachedRaw) {
@@ -901,6 +914,50 @@ export async function handleRequest(req, env, fetchImpl = fetch) {
   return withCors(res, req, env);
 }
 
+/* Partner login for the merchant portal / Merchant app: phone OTP and Google.
+ * Only merchant applications can sign in here. The issued token is the same
+ * partner token the application-number restore flow returns. */
+async function handlePartnerAuthRoute(req, env, fetchImpl, p, method) {
+  const ip = req.headers.get("CF-Connecting-IP") || "local";
+  if (method === "POST" && p === "/v1/partner/auth/otp/request") {
+    const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
+    const phone = normalizeBdPhone(body.phone || body.phoneNumber);
+    if (!phone) return json({ ok: false, error: "invalid_phone" }, 400);
+    if (await bumpDaily(env, "cnt:ip:" + ip + ":" + new Date().toISOString().slice(0, 10) + ":pauth", 30)) {
+      return json({ ok: false, error: "rate_limited" }, 429);
+    }
+    const app = await findPartnerByPhone(env, "merchant", phone);
+    if (!app) return json({ ok: false, error: "not_found" }, 404);
+    return sendChallenge(env, fetchImpl, "sms", phone, "login");
+  }
+  if (method === "POST" && p === "/v1/partner/auth/otp/verify") {
+    const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
+    const phone = normalizeBdPhone(body.phone || body.phoneNumber);
+    if (!phone) return json({ ok: false, error: "invalid_phone" }, 400);
+    if (!/^\d{6}$/.test(String(body.code || "").trim())) return json({ ok: false, error: "code_invalid" }, 400);
+    const vr = await verifyChallenge(env, "sms", phone, body.code);
+    if (!vr.ok) return vr;
+    const app = await findPartnerByPhone(env, "merchant", phone);
+    if (!app) return json({ ok: false, error: "not_found" }, 404);
+    return json(await partnerLoginPayload(env, app));
+  }
+  if (method === "POST" && p === "/v1/partner/auth/google") {
+    const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
+    const ticket = String(body.ticket || "");
+    if (!/^[a-f0-9]{32,64}$/i.test(ticket)) return json({ ok: false, error: "invalid_ticket" }, 400);
+    const raw = await env.KV.get("gticket:" + ticket);
+    if (!raw) return json({ ok: false, error: "ticket_expired" }, 400);
+    await env.KV.delete("gticket:" + ticket);
+    let profile;
+    try { profile = JSON.parse(raw); } catch (e) { return json({ ok: false, error: "ticket_expired" }, 400); }
+    const email = String((profile && profile.email) || "").toLowerCase();
+    const app = await findPartnerByEmail(env, "merchant", email);
+    if (!app) return json({ ok: false, error: "no_application" }, 404);
+    return json(await partnerLoginPayload(env, app));
+  }
+  return json({ ok: false, error: "not_found" }, 404);
+}
+
 async function route(req, env, fetchImpl, url, p, method) {
   if (p.startsWith("/v1/admin/")) {
     try {
@@ -963,6 +1020,14 @@ async function route(req, env, fetchImpl, url, p, method) {
       return json({ ok: false, error: "server_error" }, 500);
     }
   }
+  /* Partner login: phone OTP + Google for the merchant portal / Merchant app. */
+  if (p.startsWith("/v1/partner/auth/")) {
+    try {
+      return await handlePartnerAuthRoute(req, env, fetchImpl, p, method);
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
   /* Partner platform: rider/merchant applications, uploaded media, catalogue, earnings (KV-backed). */
   if (p.startsWith("/v1/partner/") || p.startsWith("/v1/media/") || p === "/v1/catalog/products" || p === "/v1/catalog/stores") {
     try {
@@ -1002,9 +1067,11 @@ async function route(req, env, fetchImpl, url, p, method) {
     });
   }
 
-  /* ---- Latest Android app releases for the in-app updaters (customer + Rider) ---- */
-  if (method === "GET" && (p === "/v1/app/latest" || p === "/v1/app/latest/rider")) {
-    const kind = (p === "/v1/app/latest/rider" || url.searchParams.get("app") === "rider") ? "rider" : "customer";
+  /* ---- Latest Android app releases for the in-app updaters (customer + Rider + Merchant) ---- */
+  if (method === "GET" && (p === "/v1/app/latest" || p === "/v1/app/latest/rider" || p === "/v1/app/latest/merchant")) {
+    const qApp = url.searchParams.get("app");
+    const kind = p === "/v1/app/latest/rider" || qApp === "rider" ? "rider"
+      : p === "/v1/app/latest/merchant" || qApp === "merchant" ? "merchant" : "customer";
     return appLatestRelease(env, fetchImpl, kind);
   }
 
@@ -1156,7 +1223,8 @@ async function route(req, env, fetchImpl, url, p, method) {
     if (!capabilities(env).google) return json({ ok: false, error: "google_not_configured" }, 503);
     let state = url.searchParams.get("state") || "";
     if (!/^[a-f0-9]{16,64}$/i.test(state)) state = randomHex(16);
-    const app = url.searchParams.get("app") === "rider" ? "rider" : "";
+    const appParam = url.searchParams.get("app") || "";
+    const app = appParam === "rider" ? "rider" : appParam === "merchant" ? "merchant" : appParam === "merchant_web" ? "merchant_web" : "";
     await env.KV.put("goauth:" + state, JSON.stringify({ createdAt: Date.now(), origin: new URL(req.url).origin, app }), { expirationTtl: 600 });
     const target = googleStartUrl(env, new URL(req.url).origin, state);
     // Browser navigation gets a redirect; fetch callers asking for JSON get the URL.

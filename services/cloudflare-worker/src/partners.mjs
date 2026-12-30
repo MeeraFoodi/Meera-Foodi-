@@ -485,6 +485,56 @@ async function submitApplication(env, req, existing) {
   return jres({ ok: true, application: publicApplication(app), token, reviewSlaHours: 24 });
 }
 
+/* ------------------------ partner login lookup ------------------------- */
+/* Login by phone (OTP) or Google email needs to find the partner's
+ * application without the application number. The indexes written on submit
+ * are checked first; a bounded scan repairs legacy applications. */
+async function partnerLoginScan(env, type) {
+  const ids = new Set();
+  const indexed = await kvIndexRead(env, "papps:all");
+  for (const id of indexed || []) ids.add(String(id));
+  const listed = await kvListSafe(env, "papp:", 500);
+  for (const k of listed || []) ids.add(String(k).slice(5));
+  const out = [];
+  for (const id of ids) {
+    const a = await kvGetJson(env, "papp:" + id);
+    if (a && a.type === type) out.push(a);
+  }
+  return out;
+}
+export async function findPartnerByPhone(env, type, phone) {
+  if (!phone) return null;
+  try {
+    const id = await env.KV.get("pidx:phone:" + type + ":" + phone);
+    if (id) {
+      const app = await kvGetJson(env, "papp:" + id);
+      if (app && app.type === type && app.data && app.data.phone === phone) return app;
+    }
+  } catch (e) {}
+  const hit = (await partnerLoginScan(env, type)).find((a) => a.data && a.data.phone === phone);
+  if (hit) { try { await ensurePartnerIndexes(env, hit); } catch (e) {} }
+  return hit || null;
+}
+export async function findPartnerByEmail(env, type, email) {
+  const e = String(email || "").trim().toLowerCase();
+  if (!e) return null;
+  try {
+    const id = await env.KV.get("pidx:email:" + type + ":" + e);
+    if (id) {
+      const app = await kvGetJson(env, "papp:" + id);
+      if (app && app.type === type && String((app.data && app.data.email) || "").trim().toLowerCase() === e) return app;
+    }
+  } catch (e) {}
+  const hit = (await partnerLoginScan(env, type)).find((a) => String((a.data && a.data.email) || "").trim().toLowerCase() === e);
+  if (hit) { try { await ensurePartnerIndexes(env, hit); } catch (e) {} }
+  return hit || null;
+}
+export async function partnerLoginPayload(env, app) {
+  const now = Math.floor(Date.now() / 1000);
+  const token = await signPartnerToken(env, { kind: "partner", sub: app.id, typ: app.type, iat: now, exp: now + PARTNER_TOKEN_TTL_SEC });
+  return { ok: true, application: publicApplication(app), token, reviewSlaHours: 24 };
+}
+
 async function partnerAuth(env, req) {
   const h = req.headers.get("Authorization") || "";
   const m = /^Bearer\s+([A-Za-z0-9_\-.]+)$/.exec(h);

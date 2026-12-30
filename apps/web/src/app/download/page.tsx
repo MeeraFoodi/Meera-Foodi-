@@ -4,6 +4,7 @@ import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { LegalPage } from "@/components/LegalPage";
 import { RiderDownload } from "@/components/RiderDownload";
+import { MerchantDownload } from "@/components/MerchantDownload";
 
 const APK_VERSION = "2.12.0";
 const APK_NAME = "MeeraFoodi-v2.12.0.apk";
@@ -86,6 +87,7 @@ export default function DownloadPage() {
           {t("After installing, open Profile → Settings to manage your area, language, theme, merchant or rider portal, or delete your account. Profile → App update checks for a newer version and installs it inside the app.", "ইনস্টলের পর Profile → Settings খুলে এলাকা, ভাষা, থিম, মার্চেন্ট বা রাইডার পোর্টাল ম্যানেজ করুন, অথবা অ্যাকাউন্ট মুছে ফেলুন। Profile → App update থেকে নতুন সংস্করণ চেক ও অ্যাপের ভেতরেই ইনস্টল করা যায়।")}
         </p>
       </section>
+      <MerchantDownload locale={locale} />
       <RiderDownload locale={locale} />
     </LegalPage>
   );

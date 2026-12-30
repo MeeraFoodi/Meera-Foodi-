@@ -24,6 +24,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Smartphone,
   Store,
   Trash2,
   Wallet,
@@ -32,6 +33,7 @@ import {
 import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import * as PA from "@/lib/partner";
+import { MerchantDownload } from "@/components/MerchantDownload";
 import { RiderDownload } from "@/components/RiderDownload";
 import MerchantWorkspace from "@/components/MerchantWorkspace";
 import PartnerPayoutsCard from "@/components/PartnerPayouts";
@@ -325,6 +327,32 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
   /* restore */
   const [restore, setRestore] = useState({ id: "", phone: "", busy: false, err: "" });
 
+  /* merchant login (phone OTP + Google) */
+  const [otp, setOtp] = useState<{ phone: string; code: string; step: "phone" | "code"; busy: boolean; err: string; msg: string }>({
+    phone: "",
+    code: "",
+    step: "phone",
+    busy: false,
+    err: "",
+    msg: "",
+  });
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [nativeBridge, setNativeBridge] = useState(false);
+
+  /* Merchant Android app: expose the native JS bridge + app-mode layout. */
+  useEffect(() => {
+    if (kind !== "merchant" || typeof window === "undefined") return;
+    const bridge = (window as unknown as { AndroidMerchant?: { openGoogleAuth?: unknown; checkForUpdate?: unknown } }).AndroidMerchant;
+    setNativeBridge(typeof bridge?.openGoogleAuth === "function" || typeof bridge?.checkForUpdate === "function");
+    if (typeof navigator === "undefined" || !/MeeraFoodiMerchant/i.test(navigator.userAgent)) return;
+    document.documentElement.classList.add("m-app-native");
+    document.body.classList.add("m-app-native");
+    return () => {
+      document.documentElement.classList.remove("m-app-native");
+      document.body.classList.remove("m-app-native");
+    };
+  }, [kind]);
+
   /* submitted confirmation */
   const [submitted, setSubmitted] = useState<PA.PartnerApplication | null>(null);
   const [signedOut, setSignedOut] = useState(false);
@@ -425,6 +453,71 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
       setSession(PA.getPartnerSession(kind));
     });
   }, [kind, loadFees]);
+
+  /* merchant Android app Google sign-in returns to /merchant/?google_ticket=... */
+  const googleTicketDone = useRef(false);
+  useEffect(() => {
+    if (kind !== "merchant" || typeof window === "undefined" || googleTicketDone.current) return;
+    const sp = new URLSearchParams(window.location.search);
+    const ticket = sp.get("google_ticket") || "";
+    const gerr = sp.get("google_error") || "";
+    if (!ticket && !gerr) return;
+    googleTicketDone.current = true;
+    try {
+      sp.delete("google_ticket");
+      sp.delete("google_error");
+      const qs = sp.toString();
+      window.history.replaceState({}, "", window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash);
+    } catch {
+      // ignore history errors
+    }
+    if (gerr) {
+      setOtp((o) => ({ ...o, step: "phone", err: t("Google সাইন-ইন বাতিল হয়েছে। আবার চেষ্টা করুন।", "Google sign-in was cancelled. Please try again.") }));
+      return;
+    }
+    setGoogleBusy(true);
+    void (async () => {
+      const r = await PA.partnerGoogleLogin(ticket);
+      setGoogleBusy(false);
+      if (!r.ok || !r.data) {
+        const code = r.error || "server_error";
+        setOtp((o) => ({
+          ...o,
+          step: "phone",
+          err:
+            code === "no_application"
+              ? t(
+                  "এই Gmail দিয়ে কোনো মার্চেন্ট আবেদন পাওয়া যায়নি। আবেদনে দেওয়া ইমেইল দিয়ে Google সাইন-ইন করুন, অথবা ফোন নম্বর দিয়ে OTP লগইন করুন।",
+                  "No merchant application uses this Gmail. Use the email on your application for Google sign-in, or log in with your phone number OTP.",
+                )
+              : PA.partnerErrText(code, locale),
+        }));
+        return;
+      }
+      const nextSession: PA.PartnerSession = { token: r.data.token, id: r.data.application.id };
+      PA.setPartnerSession("merchant", nextSession);
+      PA.notifyPartnerSession();
+      setSignedOut(false);
+      setSubmitted(null);
+      setSession(nextSession);
+      setMe(null);
+      setEarnings(null);
+      setView("intro");
+      setRefreshKey((k) => k + 1);
+    })();
+  }, [kind, locale, t]);
+
+  /* re-enable the Google button when the browser tab returns to the page */
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onFocus = () => setGoogleBusy(false);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, []);
 
   /* when token changes / refresh requested: load /me */
   const token = session && session.token ? session.token : "";
@@ -644,6 +737,85 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
     setEarnings(null);
     setView("intro");
     setRefreshKey((k) => k + 1);
+  };
+
+  const finishPartnerLogin = (loginToken: string, id: string) => {
+    const nextSession: PA.PartnerSession = { token: loginToken, id };
+    PA.setPartnerSession(kind, nextSession);
+    PA.notifyPartnerSession();
+    setRestore({ id: "", phone: "", busy: false, err: "" });
+    setSignedOut(false);
+    setSubmitted(null);
+    setSession(nextSession);
+    setMe(null);
+    setEarnings(null);
+    setOtp({ phone: "", code: "", step: "phone", busy: false, err: "", msg: "" });
+    setView("intro");
+    setRefreshKey((k) => k + 1);
+  };
+
+  const requestPartnerOtp = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    if (otp.busy) return;
+    const digits = otp.phone.replace(/\D/g, "");
+    if (!PA.isValidBdMobile(digits)) {
+      setOtp((o) => ({ ...o, err: t("সঠিক ১১ সংখ্যার ফোন নম্বর দিন (01XXXXXXXXX)।", "Enter the valid 11-digit phone number (01XXXXXXXXX).") }));
+      return;
+    }
+    setOtp((o) => ({ ...o, busy: true, err: "", msg: "" }));
+    const r = await PA.partnerOtpRequest(digits);
+    if (!r.ok || !r.data) {
+      const code = r.error || "server_error";
+      setOtp((o) => ({
+        ...o,
+        busy: false,
+        err:
+          code === "not_found"
+            ? t(
+                "এই নম্বরে কোনো মার্চেন্ট আবেদন পাওয়া যায়নি। আগে আবেদন করুন, অথবা আবেদন নম্বর দিয়ে লগইন করুন।",
+                "No merchant application was found for this number. Apply first, or log in with your application number.",
+              )
+            : PA.partnerErrText(code, locale),
+      }));
+      return;
+    }
+    setOtp((o) => ({
+      ...o,
+      busy: false,
+      step: "code",
+      code: "",
+      msg: t("OTP পাঠানো হয়েছে। আপনার ফোনে আসা ৬ সংখ্যার কোডটি দিন।", "OTP sent. Enter the 6-digit code sent to your phone."),
+    }));
+  };
+
+  const verifyPartnerOtp = async (e?: FormEvent) => {
+    if (e) e.preventDefault();
+    if (otp.busy) return;
+    if (!/^\d{6}$/.test(otp.code.trim())) {
+      setOtp((o) => ({ ...o, err: t("৬ সংখ্যার কোড লিখুন।", "Enter the 6-digit code.") }));
+      return;
+    }
+    setOtp((o) => ({ ...o, busy: true, err: "" }));
+    const r = await PA.partnerOtpVerify(otp.phone.replace(/\D/g, ""), otp.code.trim());
+    if (!r.ok || !r.data) {
+      setOtp((o) => ({ ...o, busy: false, err: PA.partnerErrText(r.error || "server_error", locale) }));
+      return;
+    }
+    finishPartnerLogin(r.data.token, r.data.application.id);
+  };
+
+  const startPartnerGoogle = () => {
+    if (googleBusy) return;
+    setOtp((o) => ({ ...o, err: "" }));
+    const bridge = (window as unknown as { AndroidMerchant?: { openGoogleAuth?: (url: string) => void } }).AndroidMerchant;
+    const inApp = typeof bridge?.openGoogleAuth === "function";
+    const url = PA.merchantAppGoogleStartUrl(inApp);
+    if (inApp && bridge?.openGoogleAuth) {
+      setGoogleBusy(true);
+      bridge.openGoogleAuth(url);
+      return;
+    }
+    window.location.href = url;
   };
 
   const exitPortal = () => {
@@ -1488,32 +1660,40 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             ) : null}
 
             {products.length ? (
-              <div className="pp-prod-list">
+              <div className="pp-pgrid">
                 {products.map((p) => {
                   const badgeCls = p.status === "approved" ? "badge-green" : p.status === "rejected" ? "badge-red" : "badge-amber";
                   const badgeText = p.status === "approved" ? t("Approved", "অনুমোদিত") : p.status === "rejected" ? t("Rejected", "প্রত্যাখ্যাত") : t("In moderation", "মডারেশনে");
+                  const outOfStock = p.stock !== null && p.stock !== undefined && Number(p.stock) <= 0;
                   return (
-                    <div className="pp-prod-row" key={p.id}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={p.imageUrl} alt={p.name} loading="lazy" />
-                      <div className="grow">
-                        <div className="pp-prod-name">
-                          {p.name}
-                          {p.nameBn ? ` · ${p.nameBn}` : ""}
+                    <article className="pp-pcard" key={p.id}>
+                      <div className="pp-pcard-media">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={p.imageUrl} alt={p.name} loading="lazy" />
+                        <span className={`badge pp-pcard-badge ${badgeCls}`}>{badgeText}</span>
+                      </div>
+                      <div className="pp-pcard-body">
+                        <div className="pp-pcard-price">
+                          {PA.partnerMoney(p.price, locale)}
+                          {p.unit ? <small> / {p.unit}</small> : null}
                         </div>
-                        <div className="hint">
-                          {[catName(p.category), PA.partnerMoney(p.price, locale), p.unit, p.stock !== null && p.stock !== undefined ? `${t("stock", "স্টক")} ${p.stock}` : ""]
-                            .filter(Boolean)
-                            .join(" · ")}
+                        <h4 className="pp-pcard-name">{p.name}</h4>
+                        {p.nameBn ? <div className="pp-pcard-bn">{p.nameBn}</div> : null}
+                        <div className="pp-pcard-meta">
+                          <span>{catName(p.category)}</span>
+                          {p.stock !== null && p.stock !== undefined ? (
+                            <span className={outOfStock ? "pp-pcard-out" : ""}>
+                              {t("Stock", "স্টক")}: {p.stock}
+                            </span>
+                          ) : null}
                         </div>
                         {p.status === "rejected" && p.rejectReason ? (
-                          <div className="error-text">
+                          <div className="error-text pp-pcard-err">
                             {t("Reason: ", "কারণ: ")}
                             {p.rejectReason}
                           </div>
                         ) : null}
-                        <div className="row-wrap mt-1">
-                          <span className={`badge ${badgeCls}`}>{badgeText}</span>
+                        <div className="pp-pcard-actions">
                           <button type="button" className="btn btn-sm" onClick={() => openEditProduct(p)}>
                             <Pencil size={14} aria-hidden /> {t("Edit", "সম্পাদনা")}
                           </button>
@@ -1522,7 +1702,7 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
                           </button>
                         </div>
                       </div>
-                    </div>
+                    </article>
                   );
                 })}
               </div>
@@ -1637,6 +1817,18 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
               ))}
             </nav>
             <div className="mp-side-foot">
+              {nativeBridge ? (
+                <button
+                  type="button"
+                  className="btn btn-sm mp-exit"
+                  onClick={() => {
+                    const bridge = (window as unknown as { AndroidMerchant?: { checkForUpdate?: () => void } }).AndroidMerchant;
+                    bridge?.checkForUpdate?.();
+                  }}
+                >
+                  <Smartphone size={15} aria-hidden /> {t("App update", "অ্যাপ আপডেট")}
+                </button>
+              ) : null}
               <button type="button" className="btn btn-sm mp-exit" onClick={exitPortal}>
                 <LogOut size={15} aria-hidden /> {t("Exit", "বেরোন")}
               </button>
@@ -1653,6 +1845,18 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
                 <button type="button" className="btn btn-sm" onClick={refreshAll} disabled={meLoading || earnLoading}>
                   <RefreshCw size={15} aria-hidden /> {meLoading || earnLoading ? t("Refreshing…", "রিফ্রেশ হচ্ছে…") : t("Refresh", "রিফ্রেশ")}
                 </button>
+                {nativeBridge ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      const bridge = (window as unknown as { AndroidMerchant?: { checkForUpdate?: () => void } }).AndroidMerchant;
+                      bridge?.checkForUpdate?.();
+                    }}
+                  >
+                    <Smartphone size={15} aria-hidden /> {t("App update", "অ্যাপ আপডেট")}
+                  </button>
+                ) : null}
                 <button type="button" className="btn btn-sm mp-exit-mobile" onClick={exitPortal}>
                   <LogOut size={15} aria-hidden /> {t("Exit", "বেরোন")}
                 </button>
@@ -1947,19 +2151,96 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             <h3>{t("Log in to your merchant portal", "মার্চেন্ট পোর্টালে লগইন করুন")}</h3>
             <p className="hint">
               {t(
-                "Already applied? Open your portal with your application number and phone — application status, orders, products and earnings are all inside.",
-                "আগে আবেদন করেছেন? আবেদন নম্বর ও ফোন দিয়ে পোর্টাল খুলুন — আবেদনের অবস্থা, অর্ডার, পণ্য ও আয় সব এখানেই।",
+                "Log in the same way as the Meera Foodi app — with your phone number OTP or Google account. Application status, orders, products and earnings are all inside.",
+                "Meera Foodi অ্যাপের মতোই লগইন করুন — ফোন নম্বরের OTP অথবা Google অ্যাকাউন্ট দিয়ে। আবেদনের অবস্থা, অর্ডার, পণ্য ও আয় সব ভেতরে।",
               )}
             </p>
+            {otp.step === "phone" ? (
+              <form className="stack-sm mt-2" onSubmit={requestPartnerOtp} noValidate>
+                <div className="field">
+                  <label htmlFor="pp-otp-phone">{t("Mobile number", "মোবাইল নম্বর")}</label>
+                  <input
+                    id="pp-otp-phone"
+                    className="input"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    value={otp.phone}
+                    maxLength={16}
+                    placeholder="01XXXXXXXXX"
+                    onChange={(e) => setOtp((o) => ({ ...o, phone: e.target.value.replace(/[^\d+]/g, ""), err: "", msg: "" }))}
+                  />
+                </div>
+                {otp.err ? (
+                  <div className="alert alert-danger" role="alert">
+                    <AlertTriangle size={16} aria-hidden />
+                    <span>{otp.err}</span>
+                  </div>
+                ) : null}
+                <button type="submit" className="btn btn-primary btn-block" disabled={otp.busy}>
+                  {otp.busy ? <LoaderCircle size={16} className="pp-spin" aria-hidden /> : <Smartphone size={16} aria-hidden />}{" "}
+                  {otp.busy ? t("Sending OTP…", "OTP পাঠানো হচ্ছে…") : t("Send OTP", "OTP পাঠান")}
+                </button>
+              </form>
+            ) : (
+              <form className="stack-sm mt-2" onSubmit={verifyPartnerOtp} noValidate>
+                <div className="hint">
+                  {otp.phone} ·{" "}
+                  <button
+                    type="button"
+                    className="pp-link-btn"
+                    onClick={() => setOtp((o) => ({ ...o, step: "phone", code: "", err: "", msg: "" }))}
+                  >
+                    {t("Change number", "নম্বর বদলান")}
+                  </button>
+                </div>
+                {otp.msg ? <div className="alert alert-info">{otp.msg}</div> : null}
+                <div className="field">
+                  <label htmlFor="pp-otp-code">{t("6-digit OTP code", "৬ সংখ্যার OTP কোড")}</label>
+                  <input
+                    id="pp-otp-code"
+                    className="input pp-otp-input"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={otp.code}
+                    maxLength={6}
+                    placeholder="••••••"
+                    onChange={(e) => setOtp((o) => ({ ...o, code: e.target.value.replace(/\D/g, "").slice(0, 6), err: "" }))}
+                  />
+                </div>
+                {otp.err ? (
+                  <div className="alert alert-danger" role="alert">
+                    <AlertTriangle size={16} aria-hidden />
+                    <span>{otp.err}</span>
+                  </div>
+                ) : null}
+                <button type="submit" className="btn btn-primary btn-block" disabled={otp.busy}>
+                  {otp.busy ? <LoaderCircle size={16} className="pp-spin" aria-hidden /> : <ArrowRight size={16} aria-hidden />}{" "}
+                  {otp.busy ? t("Verifying…", "যাচাই হচ্ছে…") : t("Verify & log in", "যাচাই করে লগইন")}
+                </button>
+                <button type="button" className="btn btn-ghost btn-block" onClick={() => void requestPartnerOtp()} disabled={otp.busy}>
+                  <RefreshCw size={15} aria-hidden /> {t("Resend OTP", "আবার OTP পাঠান")}
+                </button>
+              </form>
+            )}
+            {otp.step === "phone" && otp.msg ? <div className="alert alert-info mt-2">{otp.msg}</div> : null}
+            <div className="pp-entry-sep">
+              <span>{t("or continue with", "অথবা")}</span>
+            </div>
+            <button type="button" className="btn btn-block pp-google-btn" onClick={startPartnerGoogle} disabled={googleBusy}>
+              <span className="pp-google-g" aria-hidden>
+                G
+              </span>{" "}
+              {googleBusy ? t("Opening Google…", "Google খুলছে…") : t("Continue with Google", "Google দিয়ে সাইন ইন করুন")}
+            </button>
             <button
               type="button"
-              className="btn btn-primary btn-block mt-2"
+              className="btn btn-ghost btn-block mt-1 pp-link-row"
               onClick={() => {
                 setView("restore");
                 setRestore({ id: "", phone: "", busy: false, err: "" });
               }}
             >
-              <ArrowRight size={16} aria-hidden /> {t("Log in with application number", "আবেদন নম্বর দিয়ে লগইন")}
+              <FileText size={15} aria-hidden /> {t("Log in with application number", "আবেদন নম্বর দিয়ে লগইন")}
             </button>
             <div className="pp-entry-sep">
               <span>{t("New to Meera Foodi?", "Meera Foodi-তে নতুন দোকানদার?")}</span>
@@ -1968,7 +2249,10 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
               <Pencil size={16} aria-hidden /> {t("Start new application", "নতুন আবেদন শুরু করুন")}
             </button>
             <p className="hint">
-              {t("No application fee. Your shop goes live only after admin approval.", "আবেদনের কোনো ফি নেই। অ্যাডমিন অনুমোদনের পরই দোকান চালু হবে।")}
+              {t(
+                "Use the phone number or email (or Google account) from your merchant application. No application fee — your shop goes live only after admin approval.",
+                "আপনার মার্চেন্ট আবেদনে দেওয়া ফোন নম্বর বা ইমেইল (অথবা Google অ্যাকাউন্ট) ব্যবহার করুন। আবেদনের কোনো ফি নেই — অ্যাডমিন অনুমোদনের পরই দোকান চালু হবে।",
+              )}
             </p>
           </div>
           {howCard}
@@ -1977,6 +2261,7 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
           {readyCard}
           {feeCard}
         </div>
+        <MerchantDownload locale={locale} />
       </div>
     ) : (
       <div className="stack-lg">

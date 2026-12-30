@@ -714,3 +714,67 @@ test("geocode: Photon search normalised to BD places, Nominatim fallback, revers
   res = await call(env, "GET", "/v1/geocode?q=gulshan", null, {}, down);
   assert.equal(res.status, 502);
 });
+
+test("merchant app release + Google OAuth redirect targets (merchant app scheme vs merchant website ticket)", async () => {
+  const kv = makeKV();
+  const env = { KV: kv, ...BASE_ENV };
+  const msha = "d".repeat(64);
+  const merchantRel = {
+    tag_name: "merchant-v1.0.0",
+    draft: false,
+    body: "Merchant app notes",
+    published_at: "2026-03-01T00:00:00Z",
+    html_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/tag/merchant-v1.0.0",
+    assets: [
+      { name: "MeeraFoodiMerchant-v1.0.0.apk", size: 2500000, browser_download_url: "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/merchant-v1.0.0/MeeraFoodiMerchant-v1.0.0.apk", digest: "sha256:" + msha }
+    ]
+  };
+  const githubFetch = fakeFetch([], [["api.github.com", () => new Response(JSON.stringify([merchantRel]), { status: 200, headers: { "Content-Type": "application/json" } })]]);
+  let res = await call(env, "GET", "/v1/app/latest/merchant", null, {}, githubFetch);
+  let data = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(data.app, "merchant");
+  assert.equal(data.version, "1.0.0");
+  assert.equal(data.tag, "merchant-v1.0.0");
+  assert.equal(data.apkUrl, "https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/merchant-v1.0.0/MeeraFoodiMerchant-v1.0.0.apk");
+  assert.equal(data.size, 2500000);
+  assert.equal(data.sha256, msha);
+  res = await call(env, "GET", "/v1/app/latest?app=merchant", null, {}, githubFetch);
+  data = await res.json();
+  assert.equal(data.cached, true);
+  assert.equal(data.app, "merchant");
+
+  const googleFetch = fakeFetch([], [
+    ["oauth2.googleapis.com/tokeninfo", () => new Response(JSON.stringify({ aud: BASE_ENV.GOOGLE_CLIENT_ID, sub: "g-m1", email: "Shop@Example.com", email_verified: "true", iss: "https://accounts.google.com" }), { status: 200, headers: { "Content-Type": "application/json" } })],
+    ["oauth2.googleapis.com/token", () => new Response(JSON.stringify({ id_token: "a.b.c" }), { status: 200, headers: { "Content-Type": "application/json" } })]
+  ]);
+
+  /* merchant app: start stores app=merchant, callback returns to meerafoodimerchant:// */
+  res = await call(env, "GET", "/v1/auth/google/start?app=merchant&state=aaaa1111bbbb2222", null, {}, googleFetch);
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get("Location"), /accounts\.google\.com/);
+  const st = JSON.parse(kv._map.get("goauth:aaaa1111bbbb2222").val);
+  assert.equal(st.app, "merchant");
+  res = await call(env, "GET", "/v1/auth/google/callback?state=aaaa1111bbbb2222&code=ok", null, {}, googleFetch);
+  assert.equal(res.status, 302);
+  const loc = res.headers.get("Location") || "";
+  assert.match(loc, /^meerafoodimerchant:\/\/oauth\?ticket=[a-f0-9]+/);
+
+  /* merchant website: callback returns to /merchant/?google_ticket=... */
+  res = await call(env, "GET", "/v1/auth/google/start?app=merchant_web&state=cccc3333dddd4444", null, {}, googleFetch);
+  assert.equal(JSON.parse(kv._map.get("goauth:cccc3333dddd4444").val).app, "merchant_web");
+  res = await call(env, "GET", "/v1/auth/google/callback?state=cccc3333dddd4444&code=ok", null, {}, googleFetch);
+  assert.equal(res.status, 302);
+  const webLoc = res.headers.get("Location") || "";
+  assert.match(webLoc, /^https:\/\/meerafoodi\.xyz\/merchant\/\?google_ticket=[a-f0-9]+$/);
+  const ticket = webLoc.split("google_ticket=")[1];
+  const data2 = JSON.parse(kv._map.get("gticket:" + ticket).val);
+  assert.equal(data2.email, "shop@example.com");
+
+  /* cancelled web login returns to the merchant page with google_error */
+  res = await call(env, "GET", "/v1/auth/google/start?app=merchant_web&state=eeee5555ffff6666", null, {}, googleFetch);
+  res = await call(env, "GET", "/v1/auth/google/callback?state=eeee5555ffff6666&error=access_denied", null, {}, googleFetch);
+  assert.equal(res.status, 400);
+  const body = await res.text();
+  assert.ok(body.includes("https://meerafoodi.xyz/merchant/?google_error=access_denied"));
+});

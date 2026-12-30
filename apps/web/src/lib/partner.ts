@@ -402,7 +402,42 @@ const ERRORS: Record<string, [string, string]> = {
   account_missing: ["আগে পেআউট অ্যাকাউন্ট সেভ করুন।", "Save a payout account first."],
   not_a_rider: ["এই সুবিধাটি শুধু রাইডার অ্যাকাউন্টের জন্য।", "This feature is only for rider accounts."],
   store_paused: ["দোকান এখন অর্ডার নিচ্ছে না।", "The store is not taking orders right now."],
+  no_application: ["এই তথ্য দিয়ে কোনো মার্চেন্ট আবেদন পাওয়া যায়নি।", "No merchant application was found for these details."],
+  invalid_phone: ["সঠিক ১১ সংখ্যার ফোন নম্বর দিন (01XXXXXXXXX)।", "Enter the valid 11-digit phone number (01XXXXXXXXX)."],
+  code_invalid: ["কোডটি সঠিক নয়। আবার দেখে দিন।", "That code is not correct. Please check and try again."],
+  code_expired: ["কোডের মেয়াদ শেষ। আবার OTP পাঠান।", "The code has expired. Send a new OTP."],
+  too_many_attempts: ["অনেকবার ভুল কোড দেওয়া হয়েছে। আবার OTP পাঠান।", "Too many wrong attempts. Send a new OTP."],
+  too_soon: ["কিছুক্ষণ আগেই OTP পাঠানো হয়েছে। একটু পরে আবার চেষ্টা করুন।", "An OTP was sent moments ago. Please wait a little and try again."],
+  daily_limit: ["আজকের OTP সীমা শেষ। কাল আবার চেষ্টা করুন।", "Today's OTP limit is reached. Try again tomorrow."],
+  sms_not_configured: ["SMS OTP এখনো চালু নেই। ফোন নম্বর দিয়ে আবেদন নম্বর লগইন ব্যবহার করুন।", "SMS OTP is not enabled yet. Use the application-number login instead."],
+  google_not_configured: ["Google সাইন-ইন এখনো চালু নেই। ফোন নম্বর দিয়ে লগইন করুন।", "Google sign-in is not enabled yet. Log in with your phone number."],
+  invalid_ticket: ["Google সাইন-ইন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।", "Google sign-in could not be completed. Please try again."],
+  ticket_expired: ["Google সাইন-ইন লিংকের মেয়াদ শেষ। আবার চেষ্টা করুন।", "The Google sign-in link has expired. Please try again."],
 };
+
+/* ------------------------------ login ------------------------------- */
+export interface PartnerLoginResponse {
+  ok: true;
+  application: PartnerApplication;
+  token: string;
+  reviewSlaHours: number;
+}
+
+export async function partnerOtpRequest(phone: string): Promise<ApiResult<{ ok: true; channel: string; expiresIn: number; resendIn: number }>> {
+  return partnerApi("/v1/partner/auth/otp/request", { method: "POST", body: { phone }, timeoutMs: 25000 });
+}
+
+export async function partnerOtpVerify(phone: string, code: string): Promise<ApiResult<PartnerLoginResponse>> {
+  return partnerApi<PartnerLoginResponse>("/v1/partner/auth/otp/verify", { method: "POST", body: { phone, code } });
+}
+
+export async function partnerGoogleLogin(ticket: string): Promise<ApiResult<PartnerLoginResponse>> {
+  return partnerApi<PartnerLoginResponse>("/v1/partner/auth/google", { method: "POST", body: { ticket } });
+}
+
+export function merchantAppGoogleStartUrl(app: boolean): string {
+  return `${apiBase()}/v1/auth/google/start?app=${app ? "merchant" : "merchant_web"}`;
+}
 
 /* ------------------------- merchant workspace ------------------------- */
 export interface StoreState {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Meera Foodi Merchant</string>
+    <string name="brand_title">Meera Foodi</string>
+    <string name="brand_sub">Merchant app</string>
+    <string name="refresh">রিফ্রেশ</string>
+    <string name="no_app">কোনো অ্যাপ পাওয়া যায়নি</string>
+    <string name="no_browser">Google সাইন-ইনের জন্য ব্রাউজার পাওয়া যায়নি</string>
+    <string name="back_again">প্রস্থান করতে আরেকবার চাপুন</string>
+</resources>
