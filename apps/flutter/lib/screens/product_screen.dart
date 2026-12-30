@@ -91,6 +91,11 @@ class _ProductScreenState extends State<ProductScreen> {
     final state = AppScope.read(context);
     final product = state.catalog.product(widget.productId);
     if (product == null || product.outOfStock) return;
+    final store = state.catalog.store(product.storeId);
+    if (store != null && !store.isOpen) {
+      showMfToast(context, state.t('orderStorePaused'), tone: MfToastTone.error);
+      return;
+    }
     await state.addToCart(widget.productId, variant: _variantIndexFor(state));
     if (!context.mounted) return;
     showMfToast(context, state.t('itemAdded'), tone: MfToastTone.success);
@@ -454,6 +459,13 @@ class _ProductScreenState extends State<ProductScreen> {
                     ? MfButton(
                         label: state.t('stockOut'),
                         icon: Icons.remove_shopping_cart_rounded,
+                        color: MfColors.muted,
+                        onPressed: null,
+                      )
+                    : !(state.catalog.store(product.storeId)?.isOpen ?? true) && qty == 0
+                    ? MfButton(
+                        label: state.t('storeClosedTitle'),
+                        icon: Icons.storefront_rounded,
                         color: MfColors.muted,
                         onPressed: null,
                       )

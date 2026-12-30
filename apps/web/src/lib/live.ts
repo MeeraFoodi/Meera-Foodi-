@@ -516,10 +516,41 @@ export interface LiveCatalogStore {
   productCount?: number;
   rating?: number;
   reviewCount?: number;
+  open?: boolean;
+  status?: "open" | "paused" | "busy" | "closed" | string;
+  acceptingOrders?: boolean;
+  pausedUntil?: number;
+  busyUntil?: number;
+  prepMinutes?: number;
+  notice?: string;
+  noticeBn?: string;
+  openHours?: string;
+}
+export interface LiveCoupon {
+  code: string;
+  kind: "percent" | "flat" | "delivery" | string;
+  value: number;
+  cap: number;
+  min: number;
+  c1: string;
+  c2: string;
+  emoji: string;
+  titleEn: string;
+  titleBn: string;
+  descEn: string;
+  descBn: string;
 }
 export interface LiveCatalog {
   products: LiveCatalogProduct[];
   stores: LiveCatalogStore[];
+}
+/** Live active coupons managed from the admin console (falls back to bundled defaults on failure). */
+export async function fetchPublicCoupons(): Promise<LiveResult<{ coupons: LiveCoupon[]; total: number }>> {
+  const r = await request<Json>("GET", "/v1/coupons");
+  if (!r.ok || !r.data) return { ok: false, error: r.error, status: r.status };
+  const raw = (r.data as unknown as { coupons?: unknown }).coupons;
+  const list = Array.isArray(raw) ? (raw as LiveCoupon[]).filter((c) => c && typeof c.code === "string" && c.code) : [];
+  return { ok: true, status: r.status, data: { coupons: list, total: list.length } };
 }
 export async function fetchPublicCatalog(): Promise<LiveResult<LiveCatalog>> {
   const r = await request<{ products?: LiveCatalogProduct[]; stores?: LiveCatalogStore[] }>("GET", "/v1/catalog/products?limit=120");
@@ -588,6 +619,7 @@ export const LIVE_ERROR_TEXT: Record<string, { bn: string; en: string }> = {
   invalid_phone: { bn: "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন।", en: "Enter a valid 11-digit mobile number." },
   outside_bd: { bn: "ঠিকানাটি বাংলাদেশের বাইরে মনে হচ্ছে — এলাকা ঠিক করুন।", en: "That address looks outside Bangladesh — check the area." },
   invalid_delivery: { bn: "ডেলিভারি ঠিকানার অবস্থান সঠিক নয়।", en: "Delivery address location is invalid." },
+  store_paused: { bn: "দোকানটি এখন অর্ডার নিচ্ছে না — একটু পরে আবার চেষ্টা করুন।", en: "This store is not taking orders right now — please try again later." },
   invalid_coupon: { bn: "কুপন কোডটি সঠিক নয়।", en: "This coupon code is invalid." },
   coupon_min_order: { bn: "এই কুপনের জন্য ন্যূনতম অর্ডার পূরণ হয়নি।", en: "Your order does not meet this coupon's minimum." },
   invalid_kind: { bn: "বুকিংয়ের ধরন সঠিক নয়।", en: "Invalid booking type." },

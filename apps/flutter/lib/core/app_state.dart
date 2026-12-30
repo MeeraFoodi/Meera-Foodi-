@@ -62,6 +62,31 @@ class AppState extends ChangeNotifier {
 
   bool _catalogRefreshing = false;
 
+  // Live coupons managed by the admin console (`GET /v1/coupons`). When the
+  // fetch has succeeded the live list is authoritative (an empty list means
+  // no offers); before that (or offline) the bundled catalogue list is shown.
+  List<MfOffer> _liveOffers = const <MfOffer>[];
+  bool _offersLoaded = false;
+  bool _offersRefreshing = false;
+
+  List<MfOffer> get offers => _offersLoaded ? _liveOffers : catalog.offers;
+  bool get offersLoaded => _offersLoaded;
+
+  Future<void> refreshOffers() async {
+    if (_offersRefreshing) return;
+    _offersRefreshing = true;
+    try {
+      final live = await api.publicCoupons();
+      _liveOffers = live;
+      _offersLoaded = true;
+      notifyListeners();
+    } catch (_) {
+      // Offline or server issue: keep the bundled / previous offer list.
+    } finally {
+      _offersRefreshing = false;
+    }
+  }
+
   /// Pulls approved merchant stores and products (`/v1/catalog/products`) and
   /// merges them into [catalog]. Failures are silent: the bundled catalogue
   /// (and any earlier live result) keeps working offline.

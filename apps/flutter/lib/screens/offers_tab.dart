@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:meera_screens/meera_screens.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
+import '../core/catalog.dart';
 import '../core/screens_repo.dart';
 import '../core/ui.dart';
 
@@ -27,8 +30,59 @@ class _OffersScreenState extends State<OffersScreen> {
     _future = MfScreensRepo.load('page.offers');
   }
 
+  bool _offersRequested = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_offersRequested) return;
+    _offersRequested = true;
+    final state = AppScope.read(context);
+    if (!state.offersLoaded) unawaited(state.refreshOffers());
+  }
+
   void _reload() {
+    final state = AppScope.read(context);
+    unawaited(state.refreshOffers());
     setState(() => _future = MfScreensRepo.load('page.offers'));
+  }
+
+  Map<String, dynamic> _offerItem(MfOffer o) => <String, dynamic>{
+        'code': o.code,
+        'kind': o.kind,
+        'value': o.value,
+        'cap': o.cap,
+        'min': o.min,
+        'c1': o.c1,
+        'c2': o.c2,
+        'emoji': o.emoji,
+        'title': {'bn': o.titleBn, 'en': o.titleEn},
+        'desc': {'bn': o.descBn, 'en': o.descEn},
+        'action': {'type': 'offers.apply', 'ref': o.code},
+      };
+
+  /// Replaces the bundled voucher items with the live coupon list when the
+  /// Worker returned it (an empty live list means no offers right now).
+  MfScreenSpec _withOffers(MfScreenSpec spec, List<MfOffer> offers) {
+    final sections = spec.sections.map((s) {
+      if (s.type != 'voucher_list') return s;
+      return MfSectionSpec(
+        id: s.id,
+        type: s.type,
+        variant: s.variant,
+        appearance: s.appearance,
+        seeAll: s.seeAll,
+        lazy: s.lazy,
+        data: {...s.data, 'items': [for (final o in offers) _offerItem(o)]},
+      );
+    }).toList(growable: false);
+    return MfScreenSpec(
+      screen: spec.screen,
+      version: spec.version,
+      schema: spec.schema,
+      preview: spec.preview,
+      sections: sections,
+    );
   }
 
   MfScreenSpec _withBack(MfScreenSpec spec) {
@@ -73,7 +127,7 @@ class _OffersScreenState extends State<OffersScreen> {
         if (raw == null) {
           return const SafeArea(child: MfListSkeleton(count: 3));
         }
-        final spec = widget.standalone ? _withBack(raw) : raw;
+        final spec = _withOffers(widget.standalone ? _withBack(raw) : raw, state.offers);
         final ctx = mfSectionContext(context);
         return SingleChildScrollView(
           padding: EdgeInsets.zero,

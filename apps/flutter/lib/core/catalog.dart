@@ -32,6 +32,12 @@ class MfStore {
     required this.promoEn,
     required this.promoBn,
     required this.featured,
+    this.isOpen = true,
+    this.status = '',
+    this.prepMinutes = 0,
+    this.noticeEn = '',
+    this.noticeBn = '',
+    this.openHours = '',
   });
 
   final String id;
@@ -52,7 +58,22 @@ class MfStore {
   final String promoBn;
   final bool featured;
 
+  /// Live availability from the merchant portal (`open`/`paused`/`busy`/
+  /// `closed`). Bundled stores default to open.
+  final bool isOpen;
+  final String status;
+
+  /// Merchant preparation time in minutes (0 when unknown).
+  final int prepMinutes;
+  final String noticeEn;
+  final String noticeBn;
+  final String openHours;
+
   String label(bool isBn) => isBn ? bn : en;
+  String notice(bool isBn) {
+    if (isBn) return noticeBn.isNotEmpty ? noticeBn : noticeEn;
+    return noticeEn.isNotEmpty ? noticeEn : noticeBn;
+  }
   String get promo => promoBn.isNotEmpty && promoEn.isEmpty ? promoBn : promoEn;
   List<String> tags(bool isBn) => isBn ? tagsBn : tagsEn;
 
@@ -76,8 +97,22 @@ class MfStore {
       promoEn: (j['promoEn'] ?? '').toString(),
       promoBn: (j['promoBn'] ?? '').toString(),
       featured: j['featured'] == true,
+      isOpen: _openFlag(j),
+      status: (j['status'] ?? '').toString(),
+      prepMinutes: (j['prepMinutes'] as num?)?.toInt() ?? 0,
+      noticeEn: (j['notice'] ?? '').toString(),
+      noticeBn: (j['noticeBn'] ?? '').toString(),
+      openHours: (j['openHours'] ?? '').toString(),
     );
   }
+}
+
+bool _openFlag(Map<String, dynamic> j) {
+  if (j['acceptingOrders'] is bool) return j['acceptingOrders'] as bool;
+  if (j['open'] is bool) return j['open'] as bool;
+  final status = (j['status'] ?? '').toString();
+  if (status.isNotEmpty) return status == 'open';
+  return true;
 }
 
 class MfProduct {
@@ -421,7 +456,10 @@ class MfCatalog {
   /// products replaced by [stores]/[products] while keeping the bundled
   /// catalogue untouched.
   MfCatalog mergedWith({required List<MfStore> stores, required List<MfProduct> products}) {
-    final liveStores = stores.where((s) => s.service != 'shop').toList(growable: false);
+    // Bundled legacy shop stores are already removed in `fromJson`; live
+    // approved merchant storefronts in every category (including toys,
+    // gadgets and fashion which use the `shop` service accent) stay visible.
+    final liveStores = stores;
     final liveIds = liveStores.map((s) => s.id).toSet();
     final liveProducts = products.where((p) => liveIds.contains(p.storeId)).toList(growable: false);
     final keepStores = this.stores.where((s) => !s.id.startsWith('M-') && s.service != 'shop').toList(growable: false);
@@ -499,6 +537,12 @@ MfStore? mfLiveStoreFromJson(Map<String, dynamic> j) {
     promoEn: '',
     promoBn: '',
     featured: false,
+    isOpen: _openFlag(j),
+    status: (j['status'] ?? '').toString(),
+    prepMinutes: (j['prepMinutes'] as num?)?.toInt() ?? 0,
+    noticeEn: (j['notice'] ?? '').toString(),
+    noticeBn: (j['noticeBn'] ?? '').toString(),
+    openHours: (j['openHours'] ?? '').toString(),
   );
 }
 

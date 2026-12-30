@@ -1,4 +1,4 @@
-# Meera Foodi Rider (v1.7.0)
+# Meera Foodi Rider (v1.8.0)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
 live ride, parcel, catalog delivery order and **Custom Order** requests from
@@ -10,7 +10,7 @@ higher than the customer's quoted price. Bangla by default, English toggle, ligh
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.7.0+8`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.8.0+9`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - **Rider-only palette** (`lib/core/theme.dart`): primary blue `#1D4ED8`,
   secondary violet `#6D28D9`, light cream background `#FEF6E5`, dark navy
   background `#0E1626` (injected into `meera_ui` via `MfThemeColors`; the
@@ -101,6 +101,17 @@ Meera Foodi logo, colours and header — original code and design.
      quoted price — the Worker updates the total and pushes the customer's
      app live. Giving up resets any extra charge so the next rider starts
      from the quoted total.
+   - **store preparation stage (v1.8.0)**: partner-store orders parsed from the
+     Worker include `merchantStatus` (`new` / `accepted` / `preparing` /
+     `ready` / `rejected`) and `merchantRejectReason` from the Merchant portal
+     (`MfRideBooking` in `core/models.dart`). While heading to the store and
+     before pickup, the active trip panel shows the localized hint
+     (`merchantStatusHint` in `core/ui.dart`): not confirmed yet, accepted,
+     preparing, or packed and ready for pickup. If the store rejects the order
+     the Worker cancels it, clears the rider's active booking and pushes a
+     notification, so the order disappears from the active panel on the next
+     poll. The website rider portal also exposes payout requests
+     (`/v1/partner/payouts`) and shows the admin payout schedule.
    - **route + live ETA**: offer = pickup→drop preview; accepted = rider GPS→
      pickup (waits for the first fix, refetches on ≥60 m movement or 15 s,
      straight-line fallback if routing fails); arrived/in_progress/picked_up =

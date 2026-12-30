@@ -152,6 +152,71 @@ class StoreScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (!store.isOpen || store.status == 'paused' || store.status == 'busy' || store.status == 'closed')
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: MfColors.danger.withValues(alpha: context.isDark ? 0.2 : 0.08),
+                    borderRadius: BorderRadius.circular(MfRadii.m),
+                    border: Border.all(color: MfColors.danger.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.storefront_rounded, size: 20, color: MfColors.danger),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              state.t(store.status == 'busy' ? 'storeBusyTitle' : (store.status == 'paused' ? 'storePausedTitle' : 'storeClosedTitle')),
+                              style: context.mfText.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w800, color: MfColors.danger),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              state.t(store.status == 'busy' ? 'storeBusyMsg' : 'storeClosedMsg'),
+                              style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, height: 1.4, color: context.mfInkSoft),
+                            ),
+                            if (store.notice(isBn).isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                store.notice(isBn),
+                                style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            if (store.notice(isBn).isNotEmpty && store.isOpen && store.status != 'busy')
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: c1.withValues(alpha: context.isDark ? 0.22 : 0.09),
+                    borderRadius: BorderRadius.circular(MfRadii.m),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.campaign_rounded, size: 18, color: c1),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          store.notice(isBn),
+                          style: context.mfText.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (store.promoBn.isNotEmpty || store.promoEn.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -228,6 +293,18 @@ class StoreScreen extends StatelessWidget {
                       label: state.t('timeLabel'),
                       value: '${digitsFor(isBn, store.etaMin)}–${digitsFor(isBn, store.etaMax)} ${isBn ? 'মিনিট' : 'min'}',
                     ),
+                    if (store.prepMinutes > 0)
+                      _InfoRow(
+                        icon: Icons.soup_kitchen_rounded,
+                        label: state.t('storePrepTime'),
+                        value: '${digitsFor(isBn, store.prepMinutes)} ${isBn ? 'মিনিট' : 'min'}',
+                      ),
+                    if (store.openHours.isNotEmpty)
+                      _InfoRow(
+                        icon: Icons.access_time_rounded,
+                        label: state.t('storeOpenHours'),
+                        value: store.openHours,
+                      ),
                     _InfoRow(
                       icon: Icons.star_rounded,
                       label: state.t('storeProducts'),

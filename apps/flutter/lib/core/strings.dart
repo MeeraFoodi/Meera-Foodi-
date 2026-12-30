@@ -373,7 +373,7 @@ class MfStrings {
       'Meera Foodi is a super app — food, grocery, ride, custom order, parcel and pharmacy together.',
     ],
     'aboutNote': [
-      'এটি মীরা ফুডির রিলিজ ২.১১.০। কিছু সেবা ধাপে ধাপে চালু হচ্ছে।',
+      'এটি মীরা ফুডির রিলিজ ২.১২.০। কিছু সেবা ধাপে ধাপে চালু হচ্ছে।',
       'This is Meera Foodi release 2.11.0. Some services are being switched on step by step.',
     ],
     'partnerLoadError': ['পোর্টাল লোড করা যায়নি। ইন্টারনেট দেখুন বা ব্রাউজারে খুলুন।', 'Could not load the portal. Check your connection or open in browser.'],
@@ -720,6 +720,22 @@ class MfStrings {
     ],
     'productReviewsRetry': ['আবার চেষ্টা করুন', 'Retry'],
     'productReviewsCount': ['{n} রিভিউ', '{n} reviews'],
+
+    // Merchant order stage + store availability (from the Admin / Merchant portal)
+    'orderStatusMerchantRejected': ['দোকান অর্ডারটি নিতে পারেনি', 'Store could not accept the order'],
+    'orderMerchantNew': ['দোকান আপনার অর্ডারটি দেখছে…', 'The store is reviewing your order…'],
+    'orderMerchantAccepted': ['দোকান অর্ডারটি গ্রহণ করেছে।', 'The store accepted your order.'],
+    'orderMerchantPreparing': ['দোকান আপনার অর্ডার তৈরি করছে।', 'The store is preparing your order.'],
+    'orderMerchantReady': ['অর্ডার প্যাক করা হয়েছে — রাইডারের জন্য প্রস্তুত।', 'Your order is packed and ready for the rider.'],
+    'merchantRejectReasonLabel': ['দোকানের কারণ', 'Store reason'],
+    'orderStorePaused': ['দোকানটি এখন অর্ডার নিচ্ছে না — একটু পরে আবার চেষ্টা করুন।', 'This store is not taking orders right now — please try again later.'],
+    'storePausedTitle': ['দোকানটি সাময়িক বন্ধ', 'Store temporarily paused'],
+    'storeBusyTitle': ['দোকানটি এখন ব্যস্ত', 'Store is busy right now'],
+    'storeClosedTitle': ['দোকানটি এখন বন্ধ', 'Store is closed now'],
+    'storeClosedMsg': ['এই মুহূর্তে নতুন অর্ডার নেওয়া হচ্ছে না। মেনু দেখতে পারবেন, দোকান আবার খুললে অর্ডার করা যাবে।', 'New orders are not being taken right now. You can browse the menu, and order once the store reopens.'],
+    'storeBusyMsg': ['এখন নতুন অর্ডার নেওয়া হচ্ছে না — কিছুক্ষণ পরে আবার চেষ্টা করুন।', 'New orders are paused for a short while — please try again soon.'],
+    'storePrepTime': ['প্রস্তুতির সময়', 'Preparation time'],
+    'storeOpenHours': ['খোলার সময়', 'Opening hours'],
   };
 
   /// Returns the localised value for [key]; falls back to the key itself so

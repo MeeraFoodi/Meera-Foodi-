@@ -201,6 +201,8 @@ class MfOrder {
     this.cancelledAt = 0,
     this.cancelBy = '',
     this.cancelReason = '',
+    this.merchantStatus = '',
+    this.merchantRejectReason = '',
     this.rider,
     this.riderLocation,
     this.ratingStars,
@@ -251,6 +253,14 @@ class MfOrder {
   final int cancelledAt;
   final String cancelBy;
   final String cancelReason;
+
+  /// Partner-store preparation stage set by the merchant portal
+  /// (`new` → `accepted` → `preparing` → `ready`, or `rejected`). Empty for
+  /// Custom Orders and older records.
+  final String merchantStatus;
+
+  /// Why the store rejected the order (shown to the customer when rejected).
+  final String merchantRejectReason;
   final MfRiderInfo? rider;
   final MfRiderLocation? riderLocation;
   final int? ratingStars;
@@ -265,6 +275,10 @@ class MfOrder {
   }
 
   bool get isCustom => service == 'custom' || id.startsWith('CO-');
+
+  /// True when the store rejected the order (cancelled with a reason).
+  bool get isMerchantRejected =>
+      merchantStatus == 'rejected' || cancelReason == 'merchant_rejected';
 
   bool get isActive =>
       status == 'searching' || status == 'accepted' || status == 'arrived' || status == 'picked_up';
@@ -336,6 +350,8 @@ class MfOrder {
       cancelledAt: (j['cancelledAt'] as num?)?.toInt() ?? 0,
       cancelBy: (j['cancelBy'] ?? '').toString(),
       cancelReason: (j['cancelReason'] ?? '').toString(),
+      merchantStatus: (j['merchantStatus'] ?? '').toString(),
+      merchantRejectReason: (j['merchantRejectReason'] ?? '').toString(),
       rider: riderRaw is Map ? MfRiderInfo.fromJson(riderRaw.cast<String, dynamic>()) : null,
       riderLocation: locRaw is Map ? MfRiderLocation.fromJson(locRaw.cast<String, dynamic>()) : null,
       ratingStars: rating is Map ? (rating['stars'] as num?)?.toInt() : (j['ratingStars'] as num?)?.toInt(),
@@ -379,6 +395,8 @@ class MfOrder {
         'cancelledAt': cancelledAt,
         'cancelBy': cancelBy,
         'cancelReason': cancelReason,
+        if (merchantStatus.isNotEmpty) 'merchantStatus': merchantStatus,
+        if (merchantRejectReason.isNotEmpty) 'merchantRejectReason': merchantRejectReason,
         if (rider != null) 'rider': rider!.toJson(),
         if (riderLocation != null) 'riderLocation': riderLocation!.toJson(),
         if (ratingStars != null) 'rating': {'stars': ratingStars},

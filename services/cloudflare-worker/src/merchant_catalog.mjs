@@ -45,6 +45,21 @@ export function merchantDeliveryFee(category) {
   return merchantCategoryInfo(category).fee;
 }
 
+/* Category commission % used for partner-store item sales. The live schedule
+ * is admin-managed (`fees:v1`); these defaults mirror DEFAULT_FEES in
+ * partners.mjs so pricing works before an admin ever saves the fees form. */
+const DEFAULT_MERCHANT_PCT = {
+  food: 18, grocery: 12, toy: 10, gadget: 10, fashion: 12, pharmacy: 10, home: 12, other: 12
+};
+export function merchantCommissionPctFor(feesRaw, category) {
+  const id = String(category || "other").toLowerCase();
+  const cats = feesRaw && feesRaw.merchant && Array.isArray(feesRaw.merchant.categories)
+    ? feesRaw.merchant.categories : [];
+  const found = cats.find((c) => c && c.id === id);
+  if (found && Number.isFinite(Number(found.pct))) return Number(found.pct);
+  return Object.prototype.hasOwnProperty.call(DEFAULT_MERCHANT_PCT, id) ? DEFAULT_MERCHANT_PCT[id] : 12;
+}
+
 /** Stable storefront record for an approved merchant application. */
 export function merchantStoreFromApp(app) {
   if (!app || app.type !== "merchant" || app.status !== "approved" || !app.data) return null;

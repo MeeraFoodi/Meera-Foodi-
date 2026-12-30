@@ -110,6 +110,9 @@ function StorePageInner() {
             <div>
               <b>{t("This shop is currently closed.", "দোকানটি এখন বন্ধ আছে।")}</b>{" "}
               {t("You can browse the menu, but ordering is disabled until the merchant reopens.", "মেনু দেখতে পারবেন, তবে দোকান আবার খুললে অর্ডার করা যাবে।")}
+              {pick(locale, store.notice || "", store.noticeBn || "") ? (
+                <> — {pick(locale, store.notice || "", store.noticeBn || "")}</>
+              ) : null}
             </div>
           </div>
         ) : null}

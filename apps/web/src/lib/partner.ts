@@ -393,7 +393,234 @@ const ERRORS: Record<string, [string, string]> = {
   payload_invalid: ["তথ্যটি সঠিক নয়। আবার দেখে নিন।", "The data is invalid. Please check again."],
   invalid_type: ["আবেদনের ধরন সঠিক নয়।", "Invalid application type."],
   product_limit: ["দোকানে পণ্যের সর্বোচ্চ সীমা পূর্ণ হয়েছে।", "Your shop has reached the maximum number of products."],
+  invalid_action: ["এই কাজটি করা যাচ্ছে না।", "That action is not allowed."],
+  invalid_status: ["অবস্থা বদলে গেছে — তালিকা রিফ্রেশ করে আবার চেষ্টা করুন।", "The status changed — refresh the list and try again."],
+  reason_required: ["কারণ লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a reason (at least 2 characters)."],
+  invalid_amount: ["টাকার পরিমাণ সঠিক নয় (পূর্ণসংখ্যা দিন)।", "That amount is not valid (whole taka only)."],
+  below_minimum: ["সর্বনিম্ন উত্তোলনের চেয়ে কম টাকা।", "Less than the minimum payout amount."],
+  insufficient_balance: ["পর্যাপ্ত ব্যালেন্স নেই (অপেক্ষমাণ অনুরোধের টাকা বাদে)।", "Not enough available balance (pending requests are reserved)."],
+  account_missing: ["আগে পেআউট অ্যাকাউন্ট সেভ করুন।", "Save a payout account first."],
+  not_a_rider: ["এই সুবিধাটি শুধু রাইডার অ্যাকাউন্টের জন্য।", "This feature is only for rider accounts."],
+  store_paused: ["দোকান এখন অর্ডার নিচ্ছে না।", "The store is not taking orders right now."],
 };
+
+/* ------------------------- merchant workspace ------------------------- */
+export interface StoreState {
+  open: boolean;
+  status: "open" | "paused" | "busy" | "closed" | string;
+  pausedUntil: number;
+  busyUntil: number;
+  closed: boolean;
+  prepMinutes: number;
+  note: string;
+  noteBn: string;
+  openHours: string;
+  updatedAt: number;
+}
+
+export interface MerchantOrder {
+  id: string;
+  kind: string;
+  service: string;
+  status: string;
+  merchantStatus: "new" | "accepted" | "preparing" | "ready" | "rejected" | string;
+  merchantRejectReason: string;
+  payment: string;
+  items: Array<{
+    productId?: string;
+    nameEn?: string;
+    nameBn?: string;
+    variantEn?: string;
+    variantBn?: string;
+    emoji?: string;
+    qty: number;
+    unitPrice?: number;
+    lineTotal?: number;
+  }>;
+  itemCount: number;
+  subtotal: number;
+  deliveryFee: number;
+  discount: number;
+  couponCode: string;
+  total: number;
+  note: string;
+  customer: { name: string; phone: string };
+  drop: { name?: string; label?: string; lat?: number; lng?: number } | null;
+  km: number;
+  riderId: string;
+  rider: { name: string; phone: string; vehicleType: string; vehicleModel: string; vehicleReg: string } | null;
+  createdAt: number;
+  updatedAt: number;
+  acceptedAt: number;
+  pickedUpAt: number;
+  deliveredAt: number;
+  cancelledAt: number;
+  cancelBy: string;
+  cancelReason: string;
+  merchantAcceptedAt: number;
+  merchantReadyAt: number;
+}
+
+export interface MerchantOrderStats {
+  total: number;
+  new: number;
+  accepted: number;
+  preparing: number;
+  ready: number;
+  rejected: number;
+  delivered: number;
+  cancelled: number;
+  active: number;
+}
+
+export interface MerchantOrdersResponse {
+  ok: true;
+  orders: MerchantOrder[];
+  total: number;
+  stats: MerchantOrderStats;
+  store: StoreState;
+  limited: boolean;
+}
+
+export interface MerchantInsights {
+  ok: true;
+  days: number;
+  from: number;
+  to: number;
+  limited: boolean;
+  commissionPct: number;
+  stats: {
+    ordersPlaced: number;
+    deliveredOrders: number;
+    cancelledOrders: number;
+    grossSales: number;
+    commissionEstimate: number;
+    netEstimate: number;
+    avgOrderValue: number;
+    itemsSold: number;
+    deliveryFees: number;
+    discounts: number;
+  };
+  byDay: Array<{ date: string; orders: number; sales: number }>;
+  busyHours: number[];
+  topItems: Array<{ productId: string; nameEn: string; nameBn: string; qty: number; sales: number }>;
+}
+
+export interface PartnerPayout {
+  id: string;
+  partnerId: string;
+  partnerType: string;
+  partnerName: string;
+  partnerPhone: string;
+  amount: number;
+  fee: number;
+  netAmount: number;
+  method: string;
+  accountName: string;
+  accountNumber: string;
+  bankName: string;
+  status: "pending" | "approved" | "paid" | "rejected" | string;
+  requestedAt: number;
+  decidedAt: number;
+  decidedBy: string;
+  adminNote: string;
+  paidAt: number;
+}
+
+export interface PartnerPayoutsResponse {
+  ok: true;
+  balance: number;
+  reserved: number;
+  available: number;
+  payouts: PartnerPayout[];
+  config: {
+    payoutFeeBdt: number;
+    payoutFeePct: number;
+    minPayoutBdt: number;
+    scheduleEn: string;
+    scheduleBn: string;
+  };
+  account: PartnerAccount | null;
+  feesUpdatedAt: number;
+}
+
+type PartnerResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; error: string };
+
+async function partnerCall<T>(path: string, opts: { method?: string; body?: unknown; token: string }): Promise<PartnerResult<T>> {
+  const r = await partnerApi<T>(path, opts);
+  if (!r.ok || !r.data) return { ok: false, status: r.status, error: r.error || "server_error" };
+  return { ok: true, status: r.status, data: r.data };
+}
+
+export async function fetchStoreState(token: string): Promise<PartnerResult<StoreState>> {
+  const r = await partnerCall<{ store?: StoreState }>("/v1/partner/store", { token });
+  if (!r.ok) return r;
+  if (!r.data.store) return { ok: false, status: r.status, error: "server_error" };
+  return { ok: true, status: r.status, data: r.data.store };
+}
+
+export async function updateStoreState(
+  token: string,
+  body: { action: "open" | "pause" | "busy" | "tomorrow" | "closed" | "update"; minutes?: number; prepMinutes?: number; note?: string; noteBn?: string; openHours?: string },
+): Promise<PartnerResult<StoreState>> {
+  const r = await partnerCall<{ store?: StoreState }>("/v1/partner/store", { method: "PUT", token, body });
+  if (!r.ok) return r;
+  if (!r.data.store) return { ok: false, status: r.status, error: "server_error" };
+  return { ok: true, status: r.status, data: r.data.store };
+}
+
+export async function fetchMerchantOrders(token: string, status = ""): Promise<PartnerResult<MerchantOrdersResponse>> {
+  const r = await partnerCall<MerchantOrdersResponse>(`/v1/partner/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`, { token });
+  if (!r.ok) return r;
+  const orders = Array.isArray(r.data.orders) ? r.data.orders : [];
+  return {
+    ok: true,
+    status: r.status,
+    data: {
+      ok: true,
+      orders,
+      total: Number(r.data.total) || orders.length,
+      stats: r.data.stats,
+      store: r.data.store,
+      limited: !!r.data.limited,
+    },
+  };
+}
+
+export async function merchantOrderAction(
+  token: string,
+  id: string,
+  action: "accept" | "reject" | "preparing" | "ready",
+  reason = "",
+): Promise<PartnerResult<{ order: MerchantOrder }>> {
+  const body: Record<string, unknown> = { action };
+  if (action === "reject") body.reason = reason;
+  return partnerCall<{ order: MerchantOrder }>(`/v1/partner/orders/${encodeURIComponent(id)}/action`, { method: "POST", token, body });
+}
+
+export async function fetchMerchantInsights(token: string, days: number): Promise<PartnerResult<MerchantInsights>> {
+  const r = await partnerCall<MerchantInsights>(`/v1/partner/insights?days=${encodeURIComponent(String(days))}`, { token });
+  if (!r.ok) return r;
+  return {
+    ok: true,
+    status: r.status,
+    data: {
+      ...r.data,
+      stats: r.data.stats,
+      byDay: Array.isArray(r.data.byDay) ? r.data.byDay : [],
+      busyHours: Array.isArray(r.data.busyHours) ? r.data.busyHours : new Array(24).fill(0),
+      topItems: Array.isArray(r.data.topItems) ? r.data.topItems : [],
+    },
+  };
+}
+
+export async function fetchPartnerPayouts(token: string): Promise<PartnerResult<PartnerPayoutsResponse>> {
+  return partnerCall<PartnerPayoutsResponse>("/v1/partner/payouts", { token });
+}
+
+export async function requestPartnerPayout(token: string, amount: number): Promise<PartnerResult<PartnerPayoutsResponse & { payout: PartnerPayout }>> {
+  return partnerCall<PartnerPayoutsResponse & { payout: PartnerPayout }>("/v1/partner/payouts", { method: "POST", token, body: { amount } });
+}
 
 export function partnerErrText(code: string | undefined, locale: "bn" | "en"): string {
   const m = ERRORS[code || "server_error"] || ERRORS.server_error;

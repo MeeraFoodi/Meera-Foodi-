@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import 'app_release.dart';
 import 'booking.dart';
+import 'catalog.dart';
 import 'engagement.dart';
 import 'order.dart';
 import 'place.dart';
@@ -461,6 +462,19 @@ class MeeraApi {
 
   /// Approved merchant storefronts + products from `/v1/catalog/products`.
   Future<Map<String, dynamic>> publicCatalog() => _get('/v1/catalog/products?limit=120');
+
+  /// Live coupon codes managed by the admin console (`GET /v1/coupons`).
+  Future<List<MfOffer>> publicCoupons() async {
+    final json = await _get('/v1/coupons');
+    final raw = json['coupons'];
+    final out = <MfOffer>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) out.add(MfOffer.fromJson(item.cast<String, dynamic>()));
+      }
+    }
+    return out;
+  }
 
   /* ------------------- notifications + support tickets ------------------- */
 

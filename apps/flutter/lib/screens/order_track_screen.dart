@@ -690,6 +690,10 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
       'expired' => state.t('orderExpiredHint'),
       _ => '',
     };
+    final merchantHint = mfOrderMerchantHint(state, o);
+    final rejectNote = !o.isCustom && o.isMerchantRejected && o.merchantRejectReason.isNotEmpty
+        ? '${state.t('merchantRejectReasonLabel')}: ${o.merchantRejectReason}'
+        : '';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -720,6 +724,34 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
                   Text(
                     hint,
                     style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, height: 1.35, color: context.mfInkSoft),
+                  ),
+                ],
+                if (merchantHint.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.storefront_rounded, size: 14, color: color),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          merchantHint,
+                          style: context.mfText.bodySmall?.copyWith(
+                            fontSize: 12.5,
+                            height: 1.35,
+                            fontWeight: FontWeight.w600,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (rejectNote.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    rejectNote,
+                    style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, height: 1.35, color: MfColors.danger),
                   ),
                 ],
               ],

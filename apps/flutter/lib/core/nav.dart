@@ -110,6 +110,12 @@ Future<void> handleMfAction(BuildContext context, MfActionSpec action) async {
     case 'search':
       _push(context, SearchScreen(initialQuery: action.ref == 'open' ? '' : action.ref));
     case 'cart.add':
+      final product = state.catalog.product(action.ref);
+      final productStore = product == null ? null : state.catalog.store(product.storeId);
+      if (productStore != null && !productStore.isOpen) {
+        showMfToast(context, state.t('orderStorePaused'), tone: MfToastTone.error);
+        break;
+      }
       await state.addToCart(action.ref);
       if (context.mounted) {
         showMfToast(context, state.t('itemAdded'), tone: MfToastTone.success);

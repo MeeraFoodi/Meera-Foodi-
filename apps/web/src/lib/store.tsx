@@ -12,7 +12,7 @@ import {
 } from "react";
 import { createInitialState } from "./seed";
 import { makeId } from "./format";
-import { BOOKING_ID_RE, ORDER_ID_RE, deviceNotifyKey, fetchPublicCatalog, listLiveNotifications } from "./live";
+import { BOOKING_ID_RE, ORDER_ID_RE, deviceNotifyKey, fetchPublicCatalog, fetchPublicCoupons, listLiveNotifications, type LiveCoupon } from "./live";
 import type {
   Address,
   AppNotification,
@@ -73,6 +73,10 @@ interface AppContextValue {
   syncNotifications: () => Promise<void>;
   /** Merge approved merchant storefronts/products from the Worker into the catalogue. */
   syncCatalog: () => Promise<void>;
+  /** Active coupons managed by the admin console (bundled defaults until the live list loads). */
+  coupons: CouponInfo[];
+  /** Re-fetch the live coupon list from the Worker. */
+  syncCoupons: () => Promise<void>;
   // profile & saved items
   updateProfile: (patch: { name?: string; phone?: string; email?: string }) => void;
   saveAddress: (address: Omit<Address, "id"> & { id?: string }) => void;
@@ -122,29 +126,83 @@ function loadState(): AppState {
   }
 }
 
+export interface CouponInfo {
+  code: string;
+  kind: "percent" | "flat" | "delivery";
+  value: number;
+  cap: number;
+  min: number;
+  c1: string;
+  c2: string;
+  emoji: string;
+  titleEn: string;
+  titleBn: string;
+  descEn: string;
+  descBn: string;
+}
+
+/** Bundled defaults matching the Worker's DEFAULT_COUPONS; used until the live list loads or if it fails. */
+export const COUPONS: CouponInfo[] = [
+  {
+    code: "MEERA20", kind: "percent", value: 20, cap: 120, min: 300, c1: "#C8440B", c2: "#F4A300", emoji: "🎉",
+    titleEn: "20% off your order", titleBn: "২০% ছাড় সব অর্ডারে",
+    descEn: "20% off up to ৳120, min order ৳300", descBn: "২০% ছাড় (সর্বোচ্চ ৳১২০), ন্যূনতম অর্ডার ৳৩০০",
+  },
+  {
+    code: "FREEDEL", kind: "delivery", value: 0, cap: 0, min: 499, c1: "#15803D", c2: "#1E8A68", emoji: "🛵",
+    titleEn: "Free delivery", titleBn: "ফ্রি ডেলিভারি",
+    descEn: "Free delivery, min order ৳499", descBn: "ফ্রি ডেলিভারি, ন্যূনতম অর্ডার ৳৪৯৯",
+  },
+  {
+    code: "FLAT50", kind: "flat", value: 50, cap: 0, min: 400, c1: "#6D28D9", c2: "#A78BFA", emoji: "💸",
+    titleEn: "Flat ৳50 off", titleBn: "সরাসরি ৳৫০ ছাড়",
+    descEn: "৳50 off, min order ৳400", descBn: "৳৫০ ছাড়, ন্যূনতম অর্ডার ৳৪০০",
+  },
+];
+
+function normalizeCoupon(c: LiveCoupon): CouponInfo | null {
+  const code = String(c.code || "").trim().toUpperCase();
+  const kind = c.kind === "percent" || c.kind === "flat" || c.kind === "delivery" ? c.kind : null;
+  if (!code || !kind) return null;
+  return {
+    code, kind,
+    value: Number(c.value) || 0,
+    cap: Number(c.cap) || 0,
+    min: Number(c.min) || 0,
+    c1: /^#[0-9a-fA-F]{6}$/.test(String(c.c1 || "")) ? String(c.c1) : "#C8440B",
+    c2: /^#[0-9a-fA-F]{6}$/.test(String(c.c2 || "")) ? String(c.c2) : "#F4A300",
+    emoji: String(c.emoji || "🎟️"),
+    titleEn: String(c.titleEn || code),
+    titleBn: String(c.titleBn || c.titleEn || code),
+    descEn: String(c.descEn || ""),
+    descBn: String(c.descBn || ""),
+  };
+}
+
+/** Module-level live list so pure totals helpers (cart/checkout) stay in sync after syncCoupons(). */
+let LIVE_COUPONS: CouponInfo[] | null = null;
+export function activeCouponList(): CouponInfo[] {
+  return LIVE_COUPONS !== null ? LIVE_COUPONS : COUPONS;
+}
+
 export function couponDiscount(codeRaw: string | undefined, subtotal: number, deliveryFee: number) {
   const code = (codeRaw ?? "").trim().toUpperCase();
   if (!code) return { discount: 0, label: "" };
-  if (code === "MEERA20") {
-    if (subtotal < 300) return { discount: 0, label: "" };
-    return { discount: Math.min(120, Math.round(subtotal * 0.2)), label: "MEERA20" };
+  const c = activeCouponList().find((x) => x.code === code);
+  if (!c) return { discount: 0, label: "" };
+  if (subtotal < c.min) return { discount: 0, label: "" };
+  let discount = 0;
+  if (c.kind === "percent") {
+    discount = Math.round((subtotal * c.value) / 100);
+    if (c.cap > 0 && discount > c.cap) discount = c.cap;
+  } else if (c.kind === "flat") {
+    discount = Math.min(c.value, subtotal);
+  } else if (c.kind === "delivery") {
+    discount = deliveryFee;
   }
-  if (code === "FREEDEL") {
-    if (subtotal < 499) return { discount: 0, label: "" };
-    return { discount: deliveryFee, label: "FREEDEL" };
-  }
-  if (code === "FLAT50") {
-    if (subtotal < 400) return { discount: 0, label: "" };
-    return { discount: 50, label: "FLAT50" };
-  }
-  return { discount: 0, label: "" };
+  discount = Math.max(0, Math.min(Math.round(discount), subtotal + deliveryFee));
+  return { discount, label: code };
 }
-
-export const COUPONS = [
-  { code: "MEERA20", descBn: "২০% ছাড় (সর্বোচ্চ ৳120), ন্যূনতম অর্ডার ৳300", descEn: "20% off up to ৳120, min order ৳300" },
-  { code: "FREEDEL", descBn: "ফ্রি ডেলিভারি, ন্যূনতম অর্ডার ৳499", descEn: "Free delivery, min order ৳499" },
-  { code: "FLAT50", descBn: "৳50 ছাড়, ন্যূনতম অর্ডার ৳400", descEn: "৳50 off, min order ৳400" },
-];
 
 export interface CartStoreGroup {
   storeId: string;
@@ -200,6 +258,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [catalogReady, setCatalogReady] = useState(false);
   const [authed, setAuthed] = useState(false);
+  const [coupons, setCoupons] = useState<CouponInfo[]>(COUPONS);
   const [toast, setToast] = useState<Toast | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -284,7 +343,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (codeRaw: string): Result => {
       const code = codeRaw.trim().toUpperCase();
       if (!code) return { ok: false, message: "কুপন কোড লিখুন" };
-      if (!["MEERA20", "FREEDEL", "FLAT50"].includes(code)) {
+      if (!activeCouponList().some((c) => c.code === code)) {
         return { ok: false, message: "এই কুপনটি আপনার অর্ডারে প্রযোজ্য নয় বা মেয়াদ শেষ" };
       }
       // A multi-store checkout applies the coupon to each eligible store order.
@@ -407,7 +466,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         tagsBn: [cat[1]],
         area: st.area || "Dhaka",
         areaBn: st.areaBn || "ঢাকা",
-        open: true,
+        open: st.status ? st.status === "open" : st.open !== false,
+        notice: st.notice || undefined,
+        noticeBn: st.noticeBn || undefined,
         ownerApplicationId: st.id,
       }];
     });
@@ -444,10 +505,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCatalogReady(true);
   }, []);
 
+  const syncCoupons = useCallback(async () => {
+    const res = await fetchPublicCoupons();
+    if (!res.ok || !res.data) return;
+    const list = res.data.coupons.map(normalizeCoupon).filter((c): c is CouponInfo => !!c);
+    LIVE_COUPONS = list;
+    setCoupons(list);
+  }, []);
+
   useEffect(() => {
     if (!hydrated) return;
     void syncCatalog();
-  }, [hydrated, syncCatalog]);
+    void syncCoupons();
+  }, [hydrated, syncCatalog, syncCoupons]);
 
   const updateProfile = useCallback((patch: { name?: string; phone?: string; email?: string }) => {
     setState((s) => ({ ...s, profile: { ...s.profile, ...patch } }));
@@ -535,6 +605,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveLiveParcel,
       syncNotifications,
       syncCatalog,
+      coupons,
+      syncCoupons,
       updateProfile,
       saveAddress,
       removeAddress,
@@ -544,7 +616,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       state, hydrated, catalogReady, authed, toast, notify, dismissToast, login, logout, setLocale, setTheme,
       addToCart, setCartQty, clearCart, applyCoupon, removeCoupon, totalsFor,
-      saveLiveOrder, saveLiveRide, saveLiveParcel, syncNotifications, syncCatalog,
+      saveLiveOrder, saveLiveRide, saveLiveParcel, syncNotifications, syncCatalog, coupons, syncCoupons,
       updateProfile, saveAddress, removeAddress, markAllRead, resetDeviceData,
     ],
   );

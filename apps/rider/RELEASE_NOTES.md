@@ -1,3 +1,30 @@
+## Meera Foodi Rider — Android APK (v1.8.0)
+
+The separate Android app for **approved Meera Foodi riders**. v1.8.0 connects live order requests to the Merchant portal so riders can see the store's preparation stage while heading to pickup.
+
+### New in v1.8.0
+- **Store preparation stage on partner-store orders** — while an accepted order is still waiting at the store, the active trip panel shows the merchant's live stage: the store has not confirmed the order yet, the store accepted it, the store is preparing it, or the order is packed and ready for pickup. The hint comes straight from the order record updated by the Merchant portal and disappears once you pick the items up.
+- **Store rejection handling** — if the store rejects an order with a reason, the Worker cancels the order, clears it from your active trip and sends a push notification; it no longer stays stuck on your screen. The order disappears from the active panel on the next refresh.
+- **Everything from v1.7.0 stays** — Custom Order requests with the full item list, photos, bill breakdown and extra-charge sheet (giving up resets the extra charge), automatic first-launch notification prompt, complete Permissions sheet, updater resume re-check, sequential location permission flow, background GPS foreground service, background push notifications, blue/violet/cream/navy design, one-tap external navigation, in-app turn-by-turn instructions, live route/ETA, food/grocery/pharmacy delivery orders with the 4-digit delivery PIN, original looping request ringtone + vibration, nearby-first dispatch and cash earning ledger.
+
+### Payment & limits (honest notes)
+- **Cash only** in this release. For catalog orders collect the full cash total shown (items + delivery fee) at handoff; for Custom Orders collect the full bill shown (estimated items + service charge + delivery charge + extra charge). Your ledger records the delivery fee (+) and platform commission (−); the extra charge is money you paid at the shop, not rider income. Payout requests can now be submitted from the website rider portal once you are approved and have a payout account and available balance; the admin team reviews each request manually (no automatic bank transfer).
+- **Battery & OEM notes** — the foreground notification is low priority (silent, no vibration). Some phone makers' aggressive battery savers may still stop background updates unless you allow the app to run without battery restrictions. Tracking never runs while you are offline with no active trip.
+- **Orders cannot be cancelled after pickup** — complete the handoff with the customer's 4-digit delivery PIN; before pickup you can give the order up and it is re-queued to other online riders (a Custom Order's extra charge is reset). A partner store can cancel an order before pickup through the Merchant portal, in which case it is cancelled for you as well.
+- **Extra charge limits** — whole taka from 0 to ৳100,000, and the total cannot exceed ৳400,000. The customer sees the updated total live on their tracking screen.
+- **External navigation** requires a map app that accepts Google Maps / `geo:` links on your phone; in-app turn instructions fall back to distance/ETA if steps are unavailable.
+- **Google sign-in** uses the Chrome Custom Tab flow (`meerafoodirider://oauth`), not a native Google picker.
+
+### Notes
+- App id `xyz.meerafoodi.rider`, version `1.8.0` (9). Minimum Android 7.0 (API 24).
+- Signed with the Meera Foodi release keystore (same certificate as the Meera Foodi customer app), so future Rider updates install in place.
+- Permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS`, `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_LOCATION` / `WAKE_LOCK`, `REQUEST_INSTALL_PACKAGES`.
+- Map tiles: © OpenStreetMap contributors. Routing: OpenRouteService / OSRM via the Meera Foodi Worker.
+- Website: [meerafoodi.xyz](https://meerafoodi.xyz) · Rider portal: [meerafoodi.xyz/rider](https://meerafoodi.xyz/rider) · API: [api.meerafoodi.xyz](https://api.meerafoodi.xyz)
+- Built on Flutter 3.50.4. `flutter analyze` clean; 31 automated tests pass.
+
+---
+
 ## Meera Foodi Rider — Android APK (v1.7.0)
 
 The separate Android app for **approved Meera Foodi riders**. v1.7.0 adds **Custom Orders** from the customer app: riders receive customer-described shopping requests, buy the items, add an extra charge when the real price is higher, and deliver with the customer's 4-digit PIN.

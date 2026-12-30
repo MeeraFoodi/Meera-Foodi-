@@ -37,10 +37,11 @@ class _ShellScreenState extends State<ShellScreen> {
   /// from the Worker; failures keep the bundled catalogue.
   Future<void> _refreshCatalog() async {
     if (!mounted) return;
+    final state = AppScope.read(context);
     try {
-      await AppScope.read(context).refreshCatalog();
+      await Future.wait([state.refreshCatalog(), state.refreshOffers()]);
     } catch (_) {
-      // Offline or server issue: keep the current catalogue.
+      // Offline or server issue: keep the current catalogue / offers.
     }
   }
 

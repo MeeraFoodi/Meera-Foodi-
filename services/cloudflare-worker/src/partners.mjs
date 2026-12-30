@@ -34,6 +34,12 @@ import { adminReviews, decideReview, ratingAgg } from "./reviews.mjs";
 import { adminOrders } from "./orders.mjs";
 import { merchantCategoryInfo, merchantStoreFromApp } from "./merchant_catalog.mjs";
 import { listSupportTickets, replySupportTicket } from "./engagement.mjs";
+import {
+  merchantOrdersList, merchantOrderAction, merchantStoreGet, merchantStoreUpdate,
+  merchantInsights, partnerPayoutsList, partnerPayoutRequest, handleMerchantAdmin
+} from "./merchant_ops.mjs";
+import { handleCouponAdmin } from "./coupons.mjs";
+import { getStoreState } from "./store_state.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -654,6 +660,16 @@ async function publicStores(env, products) {
     const agg = await ratingAgg(env, "srating:" + st.id);
     v.rating = agg.average;
     v.reviewCount = agg.count;
+    const ss = await getStoreState(env, st.id);
+    v.open = ss.open;
+    v.status = ss.status;
+    v.acceptingOrders = ss.open;
+    v.pausedUntil = ss.pausedUntil;
+    v.busyUntil = ss.busyUntil;
+    v.prepMinutes = ss.prepMinutes;
+    v.notice = ss.note;
+    v.noticeBn = ss.noteBn;
+    v.openHours = ss.openHours;
     out.push(v);
   }
   out.sort((a, b) => b.productCount - a.productCount || a.name.localeCompare(b.name));
@@ -745,6 +761,41 @@ export async function handlePartnerRoute(req, env, p, method, url) {
     if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
     const ledger = await ledgerEntries(env, app.id);
     return jres({ ok: true, balance: ledger.balance, entries: ledger.entries, fees: await getFees(env), feesSnapshot: app.feesSnapshot || null });
+  }
+  /* Payout requests + history: approved merchants and riders share the same
+     endpoint; each partner only ever sees their own ledger balance/requests. */
+  if (p === "/v1/partner/payouts" && (method === "GET" || method === "POST")) {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    if (method === "GET") return partnerPayoutsList(env, app);
+    return partnerPayoutRequest(env, req, app);
+  }
+  /* Merchant workspace: store availability, incoming orders workflow, insights. */
+  if (p === "/v1/partner/store" && (method === "GET" || method === "PUT")) {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    if (app.type !== "merchant") return jres({ ok: false, error: "not_a_merchant" }, 403);
+    if (method === "GET") return merchantStoreGet(env, app);
+    return merchantStoreUpdate(env, req, app);
+  }
+  if (p === "/v1/partner/orders" && method === "GET") {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    if (app.type !== "merchant") return jres({ ok: false, error: "not_a_merchant" }, 403);
+    return merchantOrdersList(env, url, app);
+  }
+  const mord = /^\/v1\/partner\/orders\/([A-Za-z0-9-]{4,40})\/action$/.exec(p);
+  if (mord && method === "POST") {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    if (app.type !== "merchant") return jres({ ok: false, error: "not_a_merchant" }, 403);
+    return merchantOrderAction(env, req, mord[1].toUpperCase(), app);
+  }
+  if (p === "/v1/partner/insights" && method === "GET") {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    if (app.type !== "merchant") return jres({ ok: false, error: "not_a_merchant" }, 403);
+    return merchantInsights(env, url, app);
   }
   if (p === "/v1/partner/products" && (method === "GET" || method === "POST")) {
     const app = await partnerAuth(env, req);
@@ -1013,5 +1064,10 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
     await log("product." + (decision === "approve" ? "approved" : "rejected"), { id: prod.id, merchantId: prod.merchantId, name: prod.name, note });
     return jres({ ok: true, product: productView(prod, new URL(req.url).origin) });
   }
+  /* Coupons + payouts + manual order dispatch / cancellation / customer messages. */
+  const merchantRes = await handleMerchantAdmin(env, req, p, method, url, ctx);
+  if (merchantRes) return merchantRes;
+  const couponRes = await handleCouponAdmin(env, req, p, method, ctx);
+  if (couponRes) return couponRes;
   return null;
 }

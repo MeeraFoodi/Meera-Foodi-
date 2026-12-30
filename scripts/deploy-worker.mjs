@@ -105,7 +105,7 @@ if (!tokenSecret) {
 }
 
 /* 3. Upload worker module + bindings */
-// Multi-module Worker upload: worker.mjs imports app.mjs, which imports admin, partners, bookings, orders, reviews and engagement; bookings/orders/partners also import merchant_catalog + engagement.
+// Multi-module Worker upload: worker.mjs imports app.mjs, which imports admin, partners, bookings, orders, reviews, engagement and coupons; bookings/orders/partners also import merchant_catalog, store_state, merchant_ops, coupons + engagement.
 const workerSrc = fs.readFileSync(path.join(WORKER_DIR, "src/worker.mjs"), "utf8");
 const appSrc = fs.readFileSync(path.join(WORKER_DIR, "src/app.mjs"), "utf8");
 const adminSrc = fs.readFileSync(path.join(WORKER_DIR, "src/admin.mjs"), "utf8");
@@ -118,6 +118,9 @@ const orderCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/order_catalog
 const merchantCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/merchant_catalog.mjs"), "utf8");
 const engagementSrc = fs.readFileSync(path.join(WORKER_DIR, "src/engagement.mjs"), "utf8");
 const pushSrc = fs.readFileSync(path.join(WORKER_DIR, "src/push.mjs"), "utf8");
+const couponsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/coupons.mjs"), "utf8");
+const storeStateSrc = fs.readFileSync(path.join(WORKER_DIR, "src/store_state.mjs"), "utf8");
+const merchantOpsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/merchant_ops.mjs"), "utf8");
 
 const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN", "GITHUB_TOKEN", "FIREBASE_SERVICE_ACCOUNT"];
 const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME", "APP_RIDER_SCHEME",
@@ -152,6 +155,9 @@ form.append("order_catalog.mjs", new Blob([orderCatalogSrc], { type: "applicatio
 form.append("merchant_catalog.mjs", new Blob([merchantCatalogSrc], { type: "application/javascript+module" }), "merchant_catalog.mjs");
 form.append("engagement.mjs", new Blob([engagementSrc], { type: "application/javascript+module" }), "engagement.mjs");
 form.append("push.mjs", new Blob([pushSrc], { type: "application/javascript+module" }), "push.mjs");
+form.append("coupons.mjs", new Blob([couponsSrc], { type: "application/javascript+module" }), "coupons.mjs");
+form.append("store_state.mjs", new Blob([storeStateSrc], { type: "application/javascript+module" }), "store_state.mjs");
+form.append("merchant_ops.mjs", new Blob([merchantOpsSrc], { type: "application/javascript+module" }), "merchant_ops.mjs");
 
 let up = await api("PUT", `/accounts/${ACCOUNT}/workers/scripts/${WORKER_NAME}`, form, true);
 if (!up.ok) {

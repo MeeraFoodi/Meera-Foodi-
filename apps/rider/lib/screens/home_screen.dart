@@ -1831,6 +1831,10 @@ class _ActiveTripPanel extends StatelessWidget {
                     _NoteBox(text: state.t('customNoStoreHint'), color: accent),
                     const SizedBox(height: 8),
                   ],
+                  if (merchantStatusHint(state, b).isNotEmpty && !headingToDrop) ...[
+                    _NoteBox(text: merchantStatusHint(state, b), color: accent),
+                    const SizedBox(height: 8),
+                  ],
                   if (b.isOrder) ...[
                     _OrderItemsBox(booking: b, state: state, accent: accent),
                     const SizedBox(height: 8),

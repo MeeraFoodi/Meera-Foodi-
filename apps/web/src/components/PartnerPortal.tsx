@@ -28,6 +28,8 @@ import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import * as PA from "@/lib/partner";
 import { RiderDownload } from "@/components/RiderDownload";
+import MerchantWorkspace from "@/components/MerchantWorkspace";
+import PartnerPayoutsCard from "@/components/PartnerPayouts";
 
 type Locale = "bn" | "en";
 type PhotoField = "nidFront" | "nidBack" | "selfie" | "licencePhoto" | "vehiclePhoto" | "tradeLicencePhoto";
@@ -1003,6 +1005,18 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
           </div>
         </div>
 
+        {isMerchant && app.status === "approved" && token ? (
+          <MerchantWorkspace
+            token={token}
+            locale={locale}
+            t={t}
+            onLedgerChanged={() => {
+              if (token) void loadEarnings(token);
+              setRefreshKey((k) => k + 1);
+            }}
+          />
+        ) : null}
+
         {!isMerchant && app.status === "approved" ? <RiderDownload locale={locale} /> : null}
 
         {/* payout account */}
@@ -1175,6 +1189,18 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             </div>
           )}
         </div>
+
+        {!isMerchant && app.status === "approved" && token ? (
+          <PartnerPayoutsCard
+            token={token}
+            locale={locale}
+            t={t}
+            onRequested={() => {
+              if (token) void loadEarnings(token);
+              setRefreshKey((k) => k + 1);
+            }}
+          />
+        ) : null}
 
         {/* products (merchant) */}
         {isMerchant ? (

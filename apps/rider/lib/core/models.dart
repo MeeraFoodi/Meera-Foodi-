@@ -215,6 +215,8 @@ class MfRideBooking {
     this.extraCharge = 0,
     this.deliveryFee = 0,
     this.total = 0,
+    this.merchantStatus = '',
+    this.merchantRejectReason = '',
   });
 
   final String id;
@@ -271,6 +273,12 @@ class MfRideBooking {
   final int extraCharge;
   final int deliveryFee;
   final int total;
+
+  /// Partner-store preparation stage from the merchant portal
+  /// (`new`/`accepted`/`preparing`/`ready`/`rejected`); empty for Custom
+  /// Orders, rides and parcels.
+  final String merchantStatus;
+  final String merchantRejectReason;
 
   /// Actual service accent source: for orders the store service decides
   /// (`food`, `grocery`, `shop`, `pharmacy`, `custom`), else the
@@ -341,6 +349,8 @@ class MfRideBooking {
       extraCharge: _i(j['extraCharge']),
       deliveryFee: _i(j['deliveryFee']),
       total: _i(j['total']),
+      merchantStatus: _s(j['merchantStatus']),
+      merchantRejectReason: _s(j['merchantRejectReason']),
     );
   }
 
@@ -382,6 +392,8 @@ class MfRideBooking {
         if (extraCharge > 0) 'extraCharge': extraCharge,
         if (deliveryFee > 0) 'deliveryFee': deliveryFee,
         if (total > 0) 'total': total,
+        if (merchantStatus.isNotEmpty) 'merchantStatus': merchantStatus,
+        if (merchantRejectReason.isNotEmpty) 'merchantRejectReason': merchantRejectReason,
       };
 
   static MfRideBooking? tryParse(Object? raw) {

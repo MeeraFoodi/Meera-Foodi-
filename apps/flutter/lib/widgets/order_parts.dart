@@ -54,6 +54,9 @@ String mfOrderStatusText(AppState state, MfOrder o) {
         return o.status;
     }
   }
+  if (o.status == 'cancelled' && !o.isCustom && o.isMerchantRejected) {
+    return state.t('orderStatusMerchantRejected');
+  }
   switch (o.status) {
     case 'searching':
       return state.t('orderStatusSearching');
@@ -71,6 +74,26 @@ String mfOrderStatusText(AppState state, MfOrder o) {
       return state.t('orderStatusExpired');
     default:
       return o.status;
+  }
+}
+
+/// Customer-facing preparation hint from the merchant portal's order stage
+/// (`new`/`accepted`/`preparing`/`ready`). Empty for Custom Orders and once
+/// the rider has picked the order up.
+String mfOrderMerchantHint(AppState state, MfOrder o) {
+  if (o.isCustom || !o.isActive) return '';
+  if (o.status == 'picked_up') return '';
+  switch (o.merchantStatus) {
+    case 'new':
+      return state.t('orderMerchantNew');
+    case 'accepted':
+      return state.t('orderMerchantAccepted');
+    case 'preparing':
+      return state.t('orderMerchantPreparing');
+    case 'ready':
+      return state.t('orderMerchantReady');
+    default:
+      return '';
   }
 }
 
@@ -118,6 +141,8 @@ String mfOrderErrorText(AppState state, Object error) {
         return state.t('couponInvalid');
       case 'coupon_min_order':
         return state.t('couponMinOrder');
+      case 'store_paused':
+        return state.t('orderStorePaused');
       case 'out_of_stock':
         return state.t('orderStockConflict');
       case 'rate_limited':
@@ -280,6 +305,11 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
   Future<void> _submit(Color accent) async {
     if (_busy) return;
     final state = AppScope.read(context);
+    final closed = _groups(state).any((g) => !(state.catalog.store(g.storeId)?.isOpen ?? true));
+    if (closed) {
+      setState(() => _error = state.t('orderStorePaused'));
+      return;
+    }
     final name = _name.text.trim();
     final phoneRaw = _phone.text.trim();
     final note = _note.text.trim();
@@ -599,7 +629,7 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
                   if (_error != null) setState(() => _error = null);
                 },
               ),
-              if (state.catalog.offers.isNotEmpty) ...[
+              if (state.offers.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -618,7 +648,7 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    for (final offer in state.catalog.offers)
+                    for (final offer in state.offers)
                       InkWell(
                         borderRadius: BorderRadius.circular(MfRadii.pill),
                         onTap: _busy

@@ -105,6 +105,24 @@ String bookingTitle(RiderState state, MfRideBooking b) {
   return '${serviceLabel(state, b.service)} · ${kindLabel(state, b.kind)}';
 }
 
+/// Merchant-portal preparation stage hint for partner-store orders (empty for
+/// Custom Orders and once the rider has picked the items up).
+String merchantStatusHint(RiderState state, MfRideBooking b) {
+  if (!b.isOrder || b.isCustom || b.status == 'picked_up') return '';
+  switch (b.merchantStatus) {
+    case 'new':
+      return state.t('merchantNew');
+    case 'accepted':
+      return state.t('merchantAccepted');
+    case 'preparing':
+      return state.t('merchantPreparing');
+    case 'ready':
+      return state.t('merchantReady');
+    default:
+      return '';
+  }
+}
+
 /// Localised pickup point: orders show the store name / area in the active
 /// language instead of the English snapshot stored on the order.
 MfPoint displayPickup(RiderState state, MfRideBooking b) {

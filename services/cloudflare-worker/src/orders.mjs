@@ -27,10 +27,12 @@
  */
 
 import { ORDER_STORES, ORDER_PRODUCTS } from "./order_catalog.mjs";
-import { merchantStoreFromApp, merchantCategoryInfo } from "./merchant_catalog.mjs";
+import { merchantStoreFromApp, merchantCategoryInfo, merchantCommissionPctFor } from "./merchant_catalog.mjs";
 import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
 import { notifyOnlineRiders } from "./push.mjs";
 import { submitOrderReview } from "./reviews.mjs";
+import { couponDiscount } from "./coupons.mjs";
+import { getStoreState } from "./store_state.mjs";
 import {
   SEARCH_TTL_MS, DISPATCH_RADIUS_M, DISPATCH_FALLBACK_MS,
   jres, kvGetJson, kvPutJson, kvList, randomHex, randomOtp, safeEqual, clientIp, cleanStr,
@@ -91,6 +93,8 @@ export function customerOrderView(order, riderLocation) {
     kind: "order",
     service: order.store.service,
     status: order.status,
+    merchantStatus: order.merchantStatus || "new",
+    merchantRejectReason: order.merchantRejectReason || "",
     payment: "cash",
     batchId: order.batchId || "",
     store: publicStore(order.store),
@@ -139,6 +143,8 @@ export function riderOrderView(order, { forOffer = false } = {}) {
     kind: "order",
     service: order.store.service,
     status: order.status,
+    merchantStatus: order.merchantStatus || "new",
+    merchantRejectReason: order.merchantRejectReason || "",
     payment: "cash",
     batchId: order.batchId || "",
     store: publicStore(order.store),
@@ -205,26 +211,8 @@ async function orderRiderLocationFor(env, order) {
 }
 
 /* --------------------------- order creation ------------------------------ */
-const COUPON_CODES = ["MEERA20", "FREEDEL", "FLAT50"];
-
-/** Coupons are validated and applied on the server; the client value is never trusted. */
-export function orderCouponDiscount(rawCode, subtotal, deliveryFee) {
-  const code = String(rawCode || "").trim().toUpperCase();
-  if (!code) return { code: "", discount: 0 };
-  if (code === "MEERA20") {
-    if (subtotal < 300) return { error: "coupon_min_order" };
-    return { code, discount: Math.min(120, Math.round(subtotal * 0.2)) };
-  }
-  if (code === "FREEDEL") {
-    if (subtotal < 499) return { error: "coupon_min_order" };
-    return { code, discount: deliveryFee };
-  }
-  if (code === "FLAT50") {
-    if (subtotal < 400) return { error: "coupon_min_order" };
-    return { code, discount: 50 };
-  }
-  return { error: "invalid_coupon" };
-}
+/* Coupons are managed by admins (KV `coupons:v1`, see coupons.mjs) and always
+ * validated + priced on the server; the client value is never trusted. */
 
 async function resolveStore(env, storeId) {
   if (ORDER_STORES[storeId]) return ORDER_STORES[storeId];
@@ -330,10 +318,9 @@ function parseCheckoutShared(req, body) {
   if (name.length < 2) return { error: "invalid_customer_name", field: "name" };
   if (!phone) return { error: "invalid_phone", field: "phone" };
   const note = cleanStr(body.note, 240);
+  // Validity / minimum / expiry are checked per store against the live coupon
+  // list in prepareStoreOrder (a coupon can expire between deploys).
   const couponCode = cleanStr(body.couponCode, 24).toUpperCase();
-  if (couponCode && !COUPON_CODES.includes(couponCode)) {
-    return { error: "invalid_coupon", field: "couponCode" };
-  }
   return {
     origin: new URL(req.url).origin,
     drop,
@@ -350,6 +337,12 @@ async function prepareStoreOrder(env, entry, shared) {
   if (!store) return { error: "invalid_store", field: "storeId" };
 
   const isPartnerStore = !ORDER_STORES[store.id];
+  if (isPartnerStore) {
+    const state = await getStoreState(env, store.id);
+    if (!state.open) {
+      return { error: "store_paused", field: "storeId", storeStatus: state.status };
+    }
+  }
   const resolveProduct = async (productId) => {
     if (!productId) return null;
     if (!isPartnerStore) return ORDER_PRODUCTS[productId] || null;
@@ -363,14 +356,19 @@ async function prepareStoreOrder(env, entry, shared) {
     ? entry.couponCode
     : shared.couponCode;
   const couponCode = cleanStr(rawCoupon, 24).toUpperCase();
-  if (couponCode && !COUPON_CODES.includes(couponCode)) {
-    return { error: "invalid_coupon", field: "couponCode" };
-  }
   const deliveryFee = isPartnerStore ? merchantCategoryInfo(store.category).fee : store.fee;
   const commissionPct = shared.commissionPct;
   const commission = Math.round((deliveryFee * commissionPct) / 100);
   const riderEarning = deliveryFee - commission;
-  const coupon = orderCouponDiscount(couponCode, built.subtotal, deliveryFee);
+  // Merchant commission on item sales (partner stores only), snapshotted so the
+  // payout ledger always matches what the merchant saw at order time.
+  let merchantCommissionPct = 0;
+  if (isPartnerStore) {
+    const feeRaw = await kvGetJson(env, "fees:v1");
+    merchantCommissionPct = merchantCommissionPctFor(feeRaw, store.category);
+  }
+  const merchantCommission = isPartnerStore ? Math.round((built.subtotal * merchantCommissionPct) / 100) : 0;
+  const coupon = await couponDiscount(env, couponCode, built.subtotal, deliveryFee);
   let discount = 0;
   let appliedCode = "";
   let couponSkipped = "";
@@ -394,7 +392,7 @@ async function prepareStoreOrder(env, entry, shared) {
   const now = shared.now;
   const id = "OD-" + randomHex(5).toUpperCase();
   const order = {
-    id, kind: "order", status: "searching", payment: "cash",
+    id, kind: "order", status: "searching", merchantStatus: "new", payment: "cash",
     storeId: store.id,
     store: publicStore(store),
     pickup, drop: shared.drop,
@@ -402,6 +400,7 @@ async function prepareStoreOrder(env, entry, shared) {
     subtotal: built.subtotal, deliveryFee, discount, couponCode: appliedCode, total,
     distanceM, durationS, km,
     commissionPct, commission, riderEarning,
+    merchantCommissionPct, merchantCommission,
     deliveryOtp: randomOtp(),
     customer: shared.customer,
     note: shared.note,
@@ -420,6 +419,7 @@ async function prepareStoreOrder(env, entry, shared) {
 async function commitStoreOrder(env, order, store) {
   await kvPutJson(env, "order:" + order.id, order);
   await kvIndexAdd(env, "open:orders", order.id);
+  await kvIndexAdd(env, "mord:" + store.id, order.id);
   await kvPutJson(env, "oidx:" + String(order.createdAt).padStart(14, "0") + "-" + order.id, {
     id: order.id, storeId: store.id, service: store.service, status: order.status, total: order.total, createdAt: order.createdAt
   }, { expirationTtl: 60 * 86400 });
@@ -456,7 +456,7 @@ async function createOrder(env, req) {
     batchSize: 0,
     now: Date.now()
   });
-  if (draft.error) return jres({ ok: false, error: draft.error, field: draft.field }, 400);
+  if (draft.error) return jres({ ok: false, error: draft.error, field: draft.field, ...(draft.storeStatus ? { storeStatus: draft.storeStatus } : {}) }, 400);
   await commitStoreOrder(env, draft.order, draft.store);
   return jres({
     ok: true,
@@ -501,7 +501,7 @@ async function createMultiOrders(env, req) {
     }
     seenStores.add(storeId);
     const draft = await prepareStoreOrder(env, entry, ctx);
-    if (draft.error) return jres({ ok: false, error: draft.error, field: draft.field, index: i }, 400);
+    if (draft.error) return jres({ ok: false, error: draft.error, field: draft.field, index: i, ...(draft.storeStatus ? { storeStatus: draft.storeStatus } : {}) }, 400);
     prepared.push(draft);
   }
   for (const draft of prepared) await commitStoreOrder(env, draft.order, draft.store);
@@ -793,6 +793,25 @@ async function riderDeliverOrder(env, req, id, app) {
         type: "commission", amount: -order.commission, title: "Commission " + order.id,
         note: order.commissionPct + "% platform commission", ref: order.id
       });
+    }
+  }
+  // Merchant settlement for partner storefronts: credit item sales and deduct
+  // the category commission snapshotted at order time. Delivery fee is paid by
+  // the customer to the rider in cash and never touches the merchant ledger.
+  if (!ORDER_STORES[order.storeId] && order.storeId) {
+    const sale = Number(order.subtotal) || 0;
+    const merchantCommission = Number(order.merchantCommission) || 0;
+    if (sale > 0) {
+      await addLedger(env, order.storeId, {
+        type: "sale", amount: sale, title: "Order sale " + order.id,
+        note: "Items sold (customer paid " + order.total + " BDT cash on delivery)", ref: order.id
+      });
+      if (merchantCommission > 0) {
+        await addLedger(env, order.storeId, {
+          type: "commission", amount: -merchantCommission, title: "Commission " + order.id,
+          note: order.merchantCommissionPct + "% category commission", ref: order.id
+        });
+      }
     }
   }
   await pushNotification(env, order.notifyKey, {

@@ -48,6 +48,9 @@ export interface Store {
   promo?: string;
   promoBn?: string;
   open: boolean;
+  /** Merchant notice shown when the shop is paused/busy/closed (from the live catalogue). */
+  notice?: string;
+  noticeBn?: string;
   ownerApplicationId?: string;
 }
 

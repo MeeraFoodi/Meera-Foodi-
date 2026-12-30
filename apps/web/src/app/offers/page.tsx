@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { Copy } from "lucide-react";
-import { COUPONS, useApp } from "@/lib/store";
+import { useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { offerBanners } from "@/lib/seed";
 import { SectionHead } from "@/components/ui";
 
 export default function OffersPage() {
-  const { state, notify } = useApp();
+  const { state, notify, coupons } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
 
@@ -44,20 +44,27 @@ export default function OffersPage() {
 
         <SectionHead
           title={t("Active coupon codes", "চালু কুপন কোড")}
-          subtitle={t("One coupon per order. Discounts apply to food, grocery and shopping orders.", "প্রতি অর্ডারে একটি কুপন। ছাড় খাবার, গ্রোসারি ও কেনাকাটার অর্ডারে প্রযোজ্য।")}
+          subtitle={t("One coupon per order. Discounts apply to shop orders (food, grocery, pharmacy, toys and more).", "প্রতি অর্ডারে একটি কুপন। ছাড় দোকানের অর্ডারে প্রযোজ্য (খাবার, গ্রোসারি, ফার্মেসি, খেলনা ও আরও অনেক কিছু)।")}
         />
-        <div className="grid grid-3">
-          {COUPONS.map((c) => (
-            <div key={c.code} className="card" style={{ borderStyle: "dashed", borderWidth: 1.5 }}>
-              <div className="row-between">
-                <span className="badge badge-amber" style={{ fontSize: 15, padding: "6px 14px", letterSpacing: "0.06em" }}>{c.code}</span>
-                <button type="button" className="btn btn-sm" onClick={() => copy(c.code)}><Copy size={14} /> {t("Copy", "কপি")}</button>
+        {coupons.length ? (
+          <div className="grid grid-3">
+            {coupons.map((c) => (
+              <div key={c.code} className="card" style={{ borderStyle: "dashed", borderWidth: 1.5, borderColor: c.c1 }}>
+                <div className="row-between">
+                  <span className="badge badge-amber" style={{ fontSize: 15, padding: "6px 14px", letterSpacing: "0.06em", background: `linear-gradient(135deg, ${c.c1}, ${c.c2})`, color: "#fff" }}>{c.emoji} {c.code}</span>
+                  <button type="button" className="btn btn-sm" onClick={() => copy(c.code)}><Copy size={14} /> {t("Copy", "কপি")}</button>
+                </div>
+                <p className="mt-2 small"><b>{pick(locale, c.titleEn, c.titleBn)}</b></p>
+                <p className="mt-1 small">{pick(locale, c.descEn, c.descBn)}</p>
+                <p className="hint mt-1">{t("Apply in cart", "কার্টে প্রয়োগ করুন")}: {c.code}{c.min ? t(` · min order ৳${c.min}`, ` · ন্যূনতম অর্ডার ৳${c.min}`) : ""}</p>
               </div>
-              <p className="mt-2 small">{pick(locale, c.descEn, c.descBn)}</p>
-              <p className="hint mt-1">{t("Apply in cart", "কার্টে প্রয়োগ করুন")}: {c.code}</p>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <div className="card">
+            <p className="hint" style={{ marginTop: 0 }}>{t("No coupon codes are active right now — check back soon for new offers.", "এখন কোনো কুপন চালু নেই — নতুন অফারের জন্য একটু পরে আবার দেখুন।")}</p>
+          </div>
+        )}
 
         <div className="card mt-4 row-between" style={{ flexWrap: "wrap" }}>
           <div>

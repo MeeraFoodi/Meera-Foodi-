@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.11.0)
+# Meera Foodi — Flutter customer app (v2.12.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, custom order, parcel and pharmacy, plus wallet,
@@ -111,6 +111,34 @@ before pickup. Constants `_kServiceCharge = 20` / `_kDeliveryCharge = 60` in
 `lib/screens/custom_order_screen.dart` mirror the Worker
 (`services/cloudflare-worker/src/custom_orders.mjs`).
 
+Admin + Merchant portal connections (v2.12.0):
+- **Live coupons** — `AppState.refreshOffers()` calls `GET /v1/coupons`
+  (`MeeraApi.publicCoupons` → `MfOffer`). When the request succeeds the live
+  list is authoritative (including an empty list, which shows the Offers empty
+  state); the bundled `page.offers.json` / `catalog.json` offers are only the
+  offline fallback. `OffersScreen` replaces its `voucher_list` items with the
+  live coupons, and the checkout coupon chips iterate `state.offers`.
+- **Live store availability** — `MfStore` carries `isOpen`, `status`,
+  `prepMinutes`, `noticeEn`, `noticeBn` and `openHours`, parsed both from
+  bundled JSON and from `/v1/catalog/products` (`mfLiveStoreFromJson`; live
+  merchant stores in every category — including `shop`-accent toy/gadget/
+  fashion/home stores — are merged into the catalogue). `StoreScreen` shows a
+  paused / busy / closed banner with the store notice and the preparation
+  time + opening hours in the info card; adding from a non-open store is
+  blocked in the shared `cart.add` navigator action and on `ProductScreen`
+  (the button is disabled), checkout refuses with `orderStorePaused`, and the
+  Worker's `store_paused` error maps to the same message.
+- **Merchant order stage** — `MfOrder` parses `merchantStatus` and
+  `merchantRejectReason`. `OrderTrackScreen` shows the store's preparation
+  hint (`orderMerchantNew` / `orderMerchantAccepted` /
+  `orderMerchantPreparing` / `orderMerchantReady`) while the order is active
+  and not yet picked up, and a store rejection shows a cancelled status with
+  the store's reason.
+- **Tests** — `test/merchant_connect_test.dart` covers model parsing, live
+  coupon loading (including empty list and failure fallback), store
+  availability parsing, Offers live rendering, StoreScreen paused banner and
+  prep time, tracking hint/status and `store_paused` error text.
+
 Runtime permissions (v2.9.0): the native `xyz.meerafoodi.app/permissions`
 channel in `MainActivity.kt` reports notifications, fine/coarse location and
 "Install unknown apps" state, shows the Android 13+ notification dialog with a
@@ -148,14 +176,14 @@ while open, and Orders/Messages refresh from the server when opened.
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 162 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, Custom Order form/estimate/live tracking, push registration, per-screen layout (360/320 px, bn/en)
+flutter test        # 170 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, Custom Order form/estimate/live tracking, Admin/Merchant portal connections (live coupons, store availability, merchant stage), push registration, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.11.0.apk` and publishes the `v2.11.0` GitHub Release).
+writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.12.0.apk` and publishes the `v2.12.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.

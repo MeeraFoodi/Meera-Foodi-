@@ -687,8 +687,8 @@ void main() {
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
     expect(release.version, '1.4.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.7.0');
-    expect(mfIsNewerVersion('1.7.1', kAppVersion), isTrue);
+    expect(kAppVersion, '1.8.0');
+    expect(mfIsNewerVersion('1.8.1', kAppVersion), isTrue);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
@@ -963,6 +963,38 @@ void main() {
     expect(serviceIcon('order', 'grocery'), Icons.local_grocery_store_rounded);
     expect(serviceIcon('order', 'shop'), Icons.shopping_bag_rounded);
     expect(serviceIcon('order', 'food'), Icons.restaurant_rounded);
+    state.tracker.stop();
+    en.tracker.stop();
+  });
+
+  test('order model parses merchant preparation stage and shows the stage hint', () async {
+    final raw = _orderJson(status: 'accepted');
+    raw['merchantStatus'] = 'preparing';
+    final b = MfRideBooking.fromJson(raw);
+    expect(b.merchantStatus, 'preparing');
+    expect(b.merchantRejectReason, '');
+    final cached = MfRideBooking.tryParse(b.toJson())!;
+    expect(cached.merchantStatus, 'preparing');
+    final state = await _state(_orderClient());
+    final en = await _state(_orderClient(), prefs: {'mr.lang': 'en'});
+    expect(merchantStatusHint(state, b), 'দোকান অর্ডার তৈরি করছে।');
+    expect(merchantStatusHint(en, b), 'The store is preparing the order.');
+    expect(merchantStatusHint(state, MfRideBooking.fromJson({...raw, 'status': 'picked_up'})), '');
+    expect(
+      merchantStatusHint(state, MfRideBooking.fromJson({...raw, 'service': 'custom'})),
+      '',
+    );
+    expect(
+      merchantStatusHint(state, MfRideBooking.fromJson({...raw, 'merchantStatus': 'ready'})),
+      'দোকান অর্ডার প্যাক করেছে — পিকআপের জন্য প্রস্তুত।',
+    );
+    final rejected = _orderJson(status: 'cancelled');
+    rejected['merchantStatus'] = 'rejected';
+    rejected['merchantRejectReason'] = 'Out of stock';
+    final rej = MfRideBooking.fromJson(rejected);
+    expect(rej.merchantRejectReason, 'Out of stock');
+    expect(rej.isCancelled, isTrue);
+    expect(merchantStatusHint(state, rej), '');
     state.tracker.stop();
     en.tracker.stop();
   });

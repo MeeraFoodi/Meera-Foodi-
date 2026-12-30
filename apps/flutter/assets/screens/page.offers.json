@@ -36,8 +36,8 @@
               "kind": "percent",
               "value": 20,
               "cap": 120,
-              "min": 299,
-              "c1": "#D62839",
+              "min": 300,
+              "c1": "#C8440B",
               "c2": "#F4A300",
               "emoji": "🎉",
               "title": {
@@ -45,8 +45,8 @@
                 "en": "20% off your order"
               },
               "desc": {
-                "bn": "৳২৯৯+ খাবার, গ্রোসারি ও ফার্মেসি অর্ডারে ২০% ছাড়, সর্বোচ্চ ৳১২০।",
-                "en": "Get 20% off up to ৳120 on food, grocery and pharmacy orders over ৳299."
+                "bn": "৳৩০০+ খাবার, গ্রোসারি ও শপিং অর্ডারে ২০% ছাড়, সর্বোচ্চ ৳১২০।",
+                "en": "Get 20% off up to ৳120 on food, grocery and shopping orders over ৳300."
               },
               "action": {
                 "type": "offers.apply",
@@ -59,7 +59,7 @@
               "value": 0,
               "cap": 0,
               "min": 499,
-              "c1": "#083D2E",
+              "c1": "#15803D",
               "c2": "#1E8A68",
               "emoji": "🛵",
               "title": {
@@ -80,8 +80,8 @@
               "kind": "flat",
               "value": 50,
               "cap": 0,
-              "min": 599,
-              "c1": "#4C1D95",
+              "min": 400,
+              "c1": "#6D28D9",
               "c2": "#A78BFA",
               "emoji": "💸",
               "title": {
@@ -89,8 +89,8 @@
                 "en": "Flat ৳50 off"
               },
               "desc": {
-                "bn": "৳৫৯৯ বা তার বেশি অর্ডারে সরাসরি ৳৫০ ছাড়।",
-                "en": "Flat ৳50 discount on orders of ৳599 or more."
+                "bn": "৳৪০০ বা তার বেশি অর্ডারে সরাসরি ৳৫০ ছাড়।",
+                "en": "Flat ৳50 discount on orders of ৳400 or more."
               },
               "action": {
                 "type": "offers.apply",

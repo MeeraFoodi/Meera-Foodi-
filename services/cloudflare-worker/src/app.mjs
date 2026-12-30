@@ -21,6 +21,7 @@ import { handleOrderRoute } from "./orders.mjs";
 import { handleCustomOrderRoute } from "./custom_orders.mjs";
 import { handleReviewRoute } from "./reviews.mjs";
 import { handleEngagementRoute } from "./engagement.mjs";
+import { handleCouponPublic } from "./coupons.mjs";
 import { fcmConfigured } from "./push.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -930,6 +931,15 @@ async function route(req, env, fetchImpl, url, p, method) {
   if (p === "/v1/orders" || p.startsWith("/v1/orders/") || p.startsWith("/v1/rider/orders/")) {
     try {
       const res = await handleOrderRoute(req, env, p, method, url);
+      if (res) return res;
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
+  /* Live coupon codes managed from the admin console (public read). */
+  if (p === "/v1/coupons") {
+    try {
+      const res = await handleCouponPublic(env, p, method);
       if (res) return res;
     } catch (e) {
       return json({ ok: false, error: "server_error" }, 500);

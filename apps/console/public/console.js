@@ -159,7 +159,31 @@
       passkey_cancelled: ["Passkey দেখানো বাতিল বা সময় শেষ হয়েছে। আবার চেষ্টা করুন।", "The passkey prompt was cancelled or timed out. Please try again."],
       passkey_security: ["Passkey চালাতে এই পাতার ঠিকানা/https যাচাই করা যায়নি।", "This page's address/https could not be verified for a passkey."],
       passkey_unsupported: ["এই ডিভাইসে passkey সাপোর্ট নেই।", "This device does not support passkeys."],
-      passkey_failed: ["Passkey সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।", "Couldn't complete the passkey step. Please try again."]
+      passkey_failed: ["Passkey সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।", "Couldn't complete the passkey step. Please try again."],
+      invalid_code: ["কুপন কোড ৩–১৬ অক্ষরের A–Z, 0–9, _ বা - হতে হবে।", "Coupon code must be 3–16 characters: A–Z, 0–9, _ or -."],
+      invalid_kind: ["কুপনের ধরন সঠিক নয়।", "That coupon type is not valid."],
+      invalid_value: ["কুপনের মান সঠিক নয় (শতকরা ১–৯০, ফ্ল্যাট ১–১০০০০০, ডেলিভারি ০)।", "That coupon value is not valid (percent 1–90, flat 1–100000, delivery 0)."],
+      invalid_cap: ["সর্বোচ্চ ছাড় ০–১০০০০০ এর মধ্যে হতে হবে।", "Maximum discount must be between 0 and 100000."],
+      invalid_min: ["সর্বনিম্ন অর্ডার ০–১০০০০০ এর মধ্যে হতে হবে।", "Minimum order must be between 0 and 100000."],
+      invalid_expiry: ["মেয়াদ ৫ বছরের মধ্যে ভবিষ্যতের তারিখ হতে হবে।", "Expiry must be a future date within 5 years."],
+      title_required: ["বাংলা ও ইংরেজি দুটি শিরোনামই লিখুন।", "Write both the Bangla and English titles."],
+      invalid_colour: ["রং #RRGGBB ফরম্যাটে দিন।", "Colours must be in #RRGGBB format."],
+      not_found: ["খুঁজে পাওয়া যায়নি — হয়তো ইতিমধ্যেই মুছে ফেলা হয়েছে।", "Not found — it may already have been removed."],
+      invalid_action: ["এই কাজটি করা যাচ্ছে না।", "That action is not allowed."],
+      store_paused: ["দোকান এখন অর্ডার নিচ্ছে না।", "The store is not taking orders right now."],
+      invalid_status: ["এই অবস্থায় এই কাজটি করা যাবে না — তালিকা রিফ্রেশ করুন।", "This action is not allowed in the current status — refresh the list."],
+      reason_required: ["কারণ লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a reason (at least 2 characters)."],
+      note_required: ["নোট লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a note (at least 2 characters)."],
+      message_required: ["গ্রাহককে পাঠানোর বার্তা লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a message for the customer (at least 2 characters)."],
+      customer_unreachable: ["গ্রাহকের নোটিফিকেশন কী নেই — বার্তা পাঠানো যাচ্ছে না।", "The customer has no notification key — the message cannot be delivered."],
+      invalid_amount: ["টাকার পরিমাণ সঠিক নয় (পূর্ণসংখ্যা দিন)।", "That amount is not valid (whole taka only)."],
+      below_minimum: ["সর্বনিম্ন উত্তোলনের চেয়ে কম।", "Below the minimum payout amount."],
+      insufficient_balance: ["পর্যাপ্ত ব্যালেন্স নেই (আগের অনুরোধগুলো বাদে)।", "Not enough available balance (pending requests are reserved)."],
+      invalid_rider: ["রাইডার আইডি সঠিক নয়।", "That rider ID is not valid."],
+      already_assigned: ["এই অর্ডার ইতিমধ্যেই ওই রাইডারকে দেওয়া আছে।", "This order is already assigned to that rider."],
+      rider_busy: ["এই রাইডারের অন্য একটি অর্ডার চলছে।", "This rider already has another active order."],
+      rider_not_approved: ["রাইডারটি অনুমোদিত নয়।", "That rider is not approved."],
+      invalid_decision: ["সিদ্ধান্ত সঠিক নয়।", "That decision is not valid."]
     };
     var m = M[code] || M.server_error;
     return S.lang === "en" ? m[1] : m[0];
@@ -679,8 +703,11 @@
     tickets: null, ticketsErr: "", ticketStatus: "", ticketBusy: "", ticketQuery: "",
     fees: null, feesErr: "", notice: "", error: "",
     orders: null, ordersErr: "", orderStatus: "", ordersStats: null, orderDetailId: "",
+    riders: null, ridersErr: "", orderActionErr: "", orderActionBusy: "",
     bookings: null, bookingsErr: "", bookingStatus: "", bookingsStats: null, bookingDetailId: "",
-    reviews: null, reviewsErr: "", reviewStatus: "pending", reviewsStats: null
+    reviews: null, reviewsErr: "", reviewStatus: "pending", reviewsStats: null,
+    coupons: null, couponsErr: "", couponBusy: "", couponDraft: emptyCouponDraft(),
+    payouts: null, payoutsErr: "", payoutStatus: "pending", payoutsStats: null, payoutBusy: ""
   };
   function resetOps() {
     OPS.tab = "overview"; OPS.loading = ""; OPS.overview = null; OPS.ovErr = ""; OPS.ovLimited = false;
@@ -690,8 +717,27 @@
     OPS.tickets = null; OPS.ticketsErr = ""; OPS.ticketStatus = ""; OPS.ticketBusy = ""; OPS.ticketQuery = "";
     OPS.fees = null; OPS.feesErr = ""; OPS.notice = ""; OPS.error = "";
     OPS.orders = null; OPS.ordersErr = ""; OPS.orderStatus = ""; OPS.ordersStats = null; OPS.orderDetailId = "";
+    OPS.riders = null; OPS.ridersErr = ""; OPS.orderActionErr = ""; OPS.orderActionBusy = "";
     OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingStatus = ""; OPS.bookingsStats = null; OPS.bookingDetailId = "";
     OPS.reviews = null; OPS.reviewsErr = ""; OPS.reviewStatus = "pending"; OPS.reviewsStats = null;
+    OPS.coupons = null; OPS.couponsErr = ""; OPS.couponBusy = ""; OPS.couponDraft = emptyCouponDraft();
+    OPS.payouts = null; OPS.payoutsErr = ""; OPS.payoutStatus = "pending"; OPS.payoutsStats = null; OPS.payoutBusy = "";
+  }
+  function emptyCouponDraft() {
+    return { code: "", kind: "percent", value: "", cap: "", min: "", c1: "#C8440B", c2: "#F4A300", emoji: "🎟️",
+      titleEn: "", titleBn: "", descEn: "", descBn: "", active: true, expireDate: "" };
+  }
+  function couponDraftFrom(c) {
+    if (!c) return emptyCouponDraft();
+    var ex = "";
+    if (c.expiresAt) { try { ex = new Date(c.expiresAt + 6 * 3600000).toISOString().slice(0, 10); } catch (e) { ex = ""; } }
+    return {
+      code: c.code || "", kind: c.kind || "flat", value: String(c.value === undefined ? "" : c.value),
+      cap: c.cap ? String(c.cap) : "", min: c.min ? String(c.min) : "",
+      c1: c.c1 || "#C8440B", c2: c.c2 || "#F4A300", emoji: c.emoji || "🎟️",
+      titleEn: c.titleEn || "", titleBn: c.titleBn || "", descEn: c.descEn || "", descBn: c.descBn || "",
+      active: c.active !== false, expireDate: ex
+    };
   }
   async function opsApi(path, opts) {
     opts = opts || {};
@@ -837,6 +883,30 @@
     if (r.ok) { OPS.reviews = r.reviews || []; OPS.reviewsStats = r.stats || null; OPS.reviewsErr = ""; } else OPS.reviewsErr = r.error || "server_error";
     render();
   }
+  async function loadOpsRiders() {
+    if (OPS.loading) return;
+    OPS.loading = "riders"; OPS.ridersErr = "";
+    var r = await opsApi("/v1/admin/ops/riders");
+    OPS.loading = "";
+    if (r.ok) { OPS.riders = r.riders || []; OPS.ridersErr = ""; } else { OPS.riders = null; OPS.ridersErr = r.error || "server_error"; }
+    render();
+  }
+  async function loadOpsCoupons() {
+    if (OPS.loading) return;
+    OPS.loading = "coupons"; OPS.couponsErr = "";
+    var r = await opsApi("/v1/admin/ops/coupons");
+    OPS.loading = "";
+    if (r.ok) { OPS.coupons = r.coupons || []; OPS.couponsErr = ""; } else OPS.couponsErr = r.error || "server_error";
+    render();
+  }
+  async function loadOpsPayouts() {
+    if (OPS.loading) return;
+    OPS.loading = "payouts"; OPS.payoutsErr = "";
+    var r = await opsApi("/v1/admin/ops/payouts?status=" + encodeURIComponent(OPS.payoutStatus));
+    OPS.loading = "";
+    if (r.ok) { OPS.payouts = r.payouts || []; OPS.payoutsStats = r.stats || null; OPS.payoutsErr = ""; } else OPS.payoutsErr = r.error || "server_error";
+    render();
+  }
   function ensureOps() {
     if (OPS.loading || S.view !== "console") return;
     if (OPS.tab === "overview" && !OPS.overview && !OPS.ovErr) { loadOpsOverview(); return; }
@@ -851,11 +921,14 @@
     if (OPS.tab === "orders" && !OPS.orders && !OPS.ordersErr) { loadOpsOrders(); return; }
     if (OPS.tab === "bookings" && !OPS.bookings && !OPS.bookingsErr) { loadOpsBookings(); return; }
     if (OPS.tab === "reviews" && !OPS.reviews && !OPS.reviewsErr) { loadOpsReviews(); return; }
+    if (OPS.tab === "coupons" && !OPS.coupons && !OPS.couponsErr) { loadOpsCoupons(); return; }
+    if (OPS.tab === "payouts" && !OPS.payouts && !OPS.payoutsErr) { loadOpsPayouts(); return; }
+    if (OPS.tab === "orders" && OPS.orderDetailId && OPS.riders === null && !OPS.ridersErr) { loadOpsRiders(); return; }
   }
   function setOpsTab(tab) {
     OPS.tab = tab; OPS.notice = ""; OPS.error = ""; OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
     if (tab !== "support") OPS.ticketQuery = "";
-    OPS.orderDetailId = ""; OPS.bookingDetailId = "";
+    OPS.orderDetailId = ""; OPS.bookingDetailId = ""; OPS.orderActionErr = ""; OPS.orderActionBusy = "";
     render();
   }
   function openSupportFor(ref) {
@@ -873,9 +946,11 @@
     } else if (OPS.tab === "products") { OPS.products = null; OPS.prodErr = ""; }
     else if (OPS.tab === "support") { OPS.tickets = null; OPS.ticketsErr = ""; }
     else if (OPS.tab === "fees") { OPS.fees = null; OPS.feesErr = ""; }
-    else if (OPS.tab === "orders") { OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null; }
+    else if (OPS.tab === "orders") { OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null; OPS.riders = null; OPS.ridersErr = ""; OPS.orderActionErr = ""; }
     else if (OPS.tab === "bookings") { OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingsStats = null; }
     else if (OPS.tab === "reviews") { OPS.reviews = null; OPS.reviewsErr = ""; OPS.reviewsStats = null; }
+    else if (OPS.tab === "coupons") { OPS.coupons = null; OPS.couponsErr = ""; }
+    else if (OPS.tab === "payouts") { OPS.payouts = null; OPS.payoutsErr = ""; OPS.payoutsStats = null; }
     render();
   }
 
@@ -1198,6 +1273,17 @@
     food: ["খাবার", "Food"], grocery: ["গ্রোসারি", "Grocery"], shop: ["শপ", "Shops"],
     ride: ["রাইড", "Ride"], parcel: ["পার্সেল", "Parcel"], document: ["ডকুমেন্ট", "Document"], gift: ["গিফট", "Gift"], other: ["অন্যান্য", "Other"]
   };
+  var MERCHANT_STATUS = {
+    new: ["নতুন অর্ডার", "New order", "warn"],
+    accepted: ["দোকান গ্রহণ করেছে", "Accepted by store", "warn"],
+    preparing: ["তৈরি হচ্ছে", "Preparing", "warn"],
+    ready: ["পিকআপের জন্য প্রস্তুত", "Ready for pickup", ""],
+    rejected: ["দোকান প্রত্যাখ্যান করেছে", "Rejected by store", "red"]
+  };
+  function opsMerchantStatusText(st) {
+    var m = MERCHANT_STATUS[st] || [st, st];
+    return L(m[0], m[1]);
+  }
   var OPS_BY = { customer: ["গ্রাহক", "Customer"], rider: ["রাইডার", "Rider"], support: ["সাপোর্ট", "Support"], system: ["সিস্টেম", "System"], admin: ["অ্যাডমিন", "Admin"] };
   var OPS_ACT = {
     created: "তৈরি / created", accepted: "গ্রহণ / accepted", arrived: "পৌঁছেছে / arrived", picked_up: "পিকআপ / picked up",
@@ -1338,6 +1424,53 @@
     return box;
   }
 
+  async function opsOrderAction(o, kind) {
+    if (OPS.orderActionBusy) return;
+    OPS.orderActionErr = ""; OPS.notice = ""; OPS.error = "";
+    var body = {};
+    if (kind === "assign") {
+      var sel = $("ops-assign-rider");
+      var riderId = sel ? String(sel.value || "") : "";
+      if (!riderId) { OPS.orderActionErr = L("রাইডার নির্বাচন করুন।", "Select a rider."); render(); return; }
+      body = { riderId: riderId };
+    } else if (kind === "message") {
+      var msgEl = $("ops-order-msg");
+      var text = msgEl ? String(msgEl.value || "").trim() : "";
+      if (text.length < 2) { OPS.orderActionErr = L("বার্তা লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a message (at least 2 characters)."); render(); return; }
+      body = { text: text };
+    } else if (kind === "cancel") {
+      var rc = $("ops-order-cancel-reason");
+      var reason = rc ? String(rc.value || "").trim() : "";
+      if (reason.length < 2) { OPS.orderActionErr = L("বাতিলের কারণ লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a cancellation reason (at least 2 characters)."); render(); return; }
+      body = { reason: reason };
+    } else return;
+    OPS.orderActionBusy = kind; OPS.loading = "order-action";
+    render();
+    var r = await opsApi("/v1/admin/ops/orders/" + encodeURIComponent(o.id) + "/" + kind, { method: "POST", body: body });
+    OPS.orderActionBusy = ""; OPS.loading = "";
+    if (r.ok) {
+      var okMsg = kind === "assign"
+        ? L("রাইডার দেওয়া হয়েছে — রাইডার অ্যাপে অনুরোধ পৌঁছেছে ও গ্রাহককে জানানো হয়েছে।", "Rider assigned — their app was notified and the customer was informed.")
+        : kind === "message"
+          ? L("বার্তা গ্রাহকের ইনবক্স ও পুশে পাঠানো হয়েছে।", "Message sent to the customer's inbox and push.")
+          : L("অর্ডার বাতিল করা হয়েছে; রাইডার ও গ্রাহককে জানানো হয়েছে।", "Order cancelled; the rider and customer were notified.");
+      if (kind === "cancel") OPS.orderDetailId = "";
+      OPS.orderStatus = "";
+      OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null;
+      OPS.riders = null; OPS.ridersErr = "";
+      opsNotice("ok", okMsg);
+      OPS.loading = "orders";
+      render();
+      OPS.loading = "";
+      loadOpsOrders();
+      return;
+    }
+    if (r.error === "reason_required") OPS.orderActionErr = L("বাতিলের কারণ লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a cancellation reason (at least 2 characters).");
+    else if (r.error === "message_required") OPS.orderActionErr = L("বার্তা লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a message (at least 2 characters).");
+    else OPS.orderActionErr = errText(r.error || "server_error");
+    render();
+  }
+
   function opsOrdersPanel() {
     var box = h("div", { class: "ops-panel" });
     if (OPS.orderDetailId) return opsOrderDetail(box);
@@ -1378,7 +1511,7 @@
       list.appendChild(h("div", { class: "ops-item" },
         h("div", { class: "ops-item-main" },
           h("div", { class: "ops-item-title" }, h("b", { text: (o.store && o.store.emoji ? o.store.emoji + " " : "") + storeName + " " }), h("span", { class: "ops-id", text: "#" + o.id })),
-          h("div", { class: "ops-item-sub", text: [serviceText(o.service), o.customer ? o.customer.name : "", o.customer ? o.customer.phone : "", taka(o.total), (o.itemCount || 0) + L(" আইটেম", " items"), fmtDate(o.createdAt)].filter(Boolean).join(" · ") })
+          h("div", { class: "ops-item-sub", text: [serviceText(o.service), o.customer ? o.customer.name : "", o.customer ? o.customer.phone : "", taka(o.total), (o.itemCount || 0) + L(" আইটেম", " items"), o.merchantStatus ? L("দোকান: ", "Store: ") + opsMerchantStatusText(o.merchantStatus) : "", fmtDate(o.createdAt)].filter(Boolean).join(" · ") })
         ),
         opsStatusPill(o.status, ORDER_STATUS),
         h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.orderDetailId = o.id; OPS.notice = ""; render(); } }, L("খুলুন", "Open"))
@@ -1402,11 +1535,41 @@
     facts.appendChild(opsMiniStat(L("সময়", "Timeline"), fmtDate(o.createdAt), [o.deliveredAt ? L("ডেলিভারি ", "delivered ") + fmtDate(o.deliveredAt) : "", o.cancelledAt ? L("বাতিল ", "cancelled ") + fmtDate(o.cancelledAt) : ""].filter(Boolean).join(" · ") || L("আপডেট ", "updated ") + fmtDate(o.updatedAt)));
     facts.appendChild(opsMiniStat(L("গ্রাহক", "Customer"), o.customer ? (o.customer.name || "—") : "—", o.customer ? o.customer.phone : ""));
     facts.appendChild(opsMiniStat(L("রাইডার", "Rider"), o.rider ? (o.rider.name || "—") : L("এখনো নয়", "Not assigned yet"), o.rider ? [o.rider.phone, o.rider.vehicleType, o.rider.vehicleModel, o.rider.vehicleReg].filter(Boolean).join(" · ") : (o.riderId || "")));
+    if (o.merchantStatus) facts.appendChild(opsMiniStat(L("দোকানের অবস্থা", "Store status"), opsMerchantStatusText(o.merchantStatus), o.merchantRejectReason ? L("কারণ: ", "Reason: ") + o.merchantRejectReason : ""));
+    if (o.merchantCommission !== undefined) facts.appendChild(opsMiniStat(L("দোকানের কমিশন (আনুমানিক)", "Store commission (snapshot)"), taka(o.merchantCommission || 0), (o.merchantCommissionPct || 0) + "% · " + L("ডেলিভারিতে লেজারে কাটা হয়", "deducted from the store ledger on delivery")));
     box.appendChild(facts);
     var act = h("div", { class: "row mt-2" },
       h("button", { type: "button", class: "btn btn-sm", onclick: function () { openSupportFor(o.id); } }, L("এই অর্ডারের সাপোর্ট টিকেট", "Support tickets for this order"))
     );
     box.appendChild(act);
+    if (["searching", "accepted", "arrived"].indexOf(o.status) >= 0) {
+      var ac = h("div", { class: "ops-sub" }, h("h4", { text: L("অ্যাডমিন অ্যাকশন", "Admin actions") }));
+      addAlert(ac, "error", OPS.orderActionErr);
+      var riders = OPS.riders || [];
+      var rsel = h("select", { class: "input", id: "ops-assign-rider", "aria-label": "Rider" },
+        h("option", { value: "", text: riders.length ? L("রাইডার নির্বাচন করুন", "Select a rider") : (OPS.ridersErr ? L("রাইডার তালিকা আনা যায়নি", "Riders could not be loaded") : L("রাইডার তালিকা আনা হচ্ছে…", "Loading riders…")) })
+      );
+      riders.forEach(function (rd) {
+        var tag = rd.id + " · " + (rd.name || "—") + " · " + (rd.busy ? L("ব্যস্ত", "busy") : (rd.online ? L("অনলাইন", "online") : L("অফলাইন", "offline")));
+        var opt = h("option", { value: rd.id, text: tag });
+        if (rd.id === o.riderId) opt.selected = true;
+        rsel.appendChild(opt);
+      });
+      ac.appendChild(h("div", { class: "ops-act-row" },
+        h("label", { class: "field" }, h("span", { text: L("রাইডার দিন / বদলান", "Assign / reassign rider") }), rsel),
+        h("button", { type: "button", class: "btn btn-sm btn-primary", disabled: !!OPS.orderActionBusy || !riders.length, onclick: function () { opsOrderAction(o, "assign"); } }, OPS.orderActionBusy === "assign" ? L("দেওয়া হচ্ছে…", "Assigning…") : L("রাইডার নিশ্চিত করুন", "Assign rider"))
+      ));
+      ac.appendChild(h("div", { class: "ops-act-row" },
+        h("label", { class: "field" }, h("span", { text: L("গ্রাহককে বার্তা", "Message customer") }), h("input", { class: "input", id: "ops-order-msg", type: "text", maxlength: "200", placeholder: L("যেমন: রাইডার পথে আছে, ১০ মিনিট লাগবে", "e.g. Rider is on the way, 10 minutes") })),
+        h("button", { type: "button", class: "btn btn-sm", disabled: !!OPS.orderActionBusy, onclick: function () { opsOrderAction(o, "message"); } }, OPS.orderActionBusy === "message" ? L("পাঠানো হচ্ছে…", "Sending…") : L("বার্তা পাঠান", "Send message"))
+      ));
+      ac.appendChild(h("div", { class: "ops-act-row" },
+        h("label", { class: "field" }, h("span", { text: L("অর্ডার বাতিলের কারণ", "Cancel order reason") }), h("input", { class: "input", id: "ops-order-cancel-reason", type: "text", maxlength: "200", placeholder: L("গ্রাহক ও রাইডার দুজনেই এই কারণ দেখবে", "Both customer and rider will see this reason") })),
+        h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: !!OPS.orderActionBusy, onclick: function () { opsOrderAction(o, "cancel"); } }, OPS.orderActionBusy === "cancel" ? L("বাতিল হচ্ছে…", "Cancelling…") : L("অর্ডার বাতিল করুন", "Cancel order"))
+      ));
+      ac.appendChild(h("p", { class: "hint", text: L("রাইডার দিলে রাইডার অ্যাপে সঙ্গে সঙ্গে অনুরোধ যায় ও অবস্থা “গ্রহণ করেছে” হয়ে যায়; বাতিল করলে রাইডার মুক্ত হন ও দুজনের কাছেই কারণ পৌঁছায়।", "Assigning sends the request to the Rider app immediately and marks the order accepted; cancelling frees the rider and delivers the reason to both sides.") }));
+      box.appendChild(ac);
+    }
 
     var det = h("dl", { class: "ops-dl" });
     opsFact(det, L("সার্ভিস", "Service"), serviceText(o.service) + " · " + (o.store ? (o.store.areaBn || o.store.areaEn || "") : ""));
@@ -1679,6 +1842,237 @@
     render();
   }
 
+  var COUPON_KINDS = {
+    percent: ["শতকরা ছাড়", "Percent off"],
+    flat: ["ফ্ল্যাট টাকা ছাড়", "Flat taka off"],
+    delivery: ["ফ্রি ডেলিভারি", "Free delivery"]
+  };
+  function couponSummary(c) {
+    if (c.kind === "percent") return (c.value || 0) + "%" + (c.cap ? L(" (সর্বোচ্চ ", " (max ") + taka(c.cap) + ")" : "");
+    if (c.kind === "flat") return taka(c.value || 0);
+    return L("ডেলিভারি ফ্রি", "Free delivery");
+  }
+  function readCouponDraft() {
+    var d = OPS.couponDraft || emptyCouponDraft();
+    function v(id, fallback) { var el = $(id); return el ? String(el.value || "") : fallback; }
+    var act = $("cp-active");
+    return {
+      code: v("cp-code", d.code || ""), kind: v("cp-kind", d.kind || "percent"),
+      value: v("cp-value", d.value === undefined ? "" : String(d.value)),
+      cap: v("cp-cap", d.cap === undefined ? "" : String(d.cap)),
+      min: v("cp-min", d.min === undefined ? "" : String(d.min)),
+      c1: v("cp-c1", d.c1 || "#C8440B"), c2: v("cp-c2", d.c2 || "#F4A300"),
+      emoji: v("cp-emoji", d.emoji || "🎟️"),
+      titleEn: v("cp-title-en", d.titleEn || ""), titleBn: v("cp-title-bn", d.titleBn || ""),
+      descEn: v("cp-desc-en", d.descEn || ""), descBn: v("cp-desc-bn", d.descBn || ""),
+      active: act ? !!act.checked : d.active !== false,
+      expireDate: v("cp-expire", d.expireDate || "")
+    };
+  }
+  async function saveCoupon() {
+    if (OPS.couponBusy) return;
+    var d = readCouponDraft();
+    OPS.couponDraft = d;
+    function numOr0(s) { s = String(s === undefined || s === null ? "" : s).trim(); return s === "" ? 0 : Number(s); }
+    var body = {
+      code: String(d.code || "").trim().toUpperCase(), kind: d.kind,
+      value: numOr0(d.value), cap: numOr0(d.cap), min: numOr0(d.min),
+      c1: String(d.c1 || "").trim(), c2: String(d.c2 || "").trim(), emoji: String(d.emoji || "").trim(),
+      titleEn: String(d.titleEn || "").trim(), titleBn: String(d.titleBn || "").trim(),
+      descEn: String(d.descEn || "").trim(), descBn: String(d.descBn || "").trim(),
+      active: d.active !== false,
+      expiresAt: d.expireDate ? new Date(d.expireDate + "T23:59:59+06:00").getTime() : 0
+    };
+    if (!body.code) { OPS.couponsErr = ""; OPS.error = errText("invalid_code"); render(); return; }
+    if (body.expiresAt && !Number.isFinite(body.expiresAt)) { OPS.error = errText("invalid_expiry"); render(); return; }
+    OPS.couponBusy = "save"; OPS.error = ""; OPS.notice = "";
+    render();
+    var r = await opsApi("/v1/admin/ops/coupons", { method: "POST", body: body });
+    OPS.couponBusy = "";
+    if (r.ok) {
+      OPS.coupons = r.coupons || null;
+      OPS.couponDraft = emptyCouponDraft();
+      opsNotice("ok", L("কুপন সংরক্ষিত — গ্রাহক অ্যাপ, ওয়েবসাইট ও চেকআউটে সঙ্গে সঙ্গে কার্যকর।", "Coupon saved — active immediately in the apps, website and checkout."));
+      render();
+      return;
+    }
+    OPS.error = errText(r.error || "server_error");
+    render();
+  }
+  async function deleteCoupon(code) {
+    if (OPS.couponBusy) return;
+    if (!window.confirm(L("কুপন " + code + " স্থায়ীভাবে মুছে ফেলবেন?", "Delete coupon " + code + " permanently?"))) return;
+    OPS.couponBusy = "del:" + code; OPS.error = ""; OPS.notice = "";
+    render();
+    var r = await opsApi("/v1/admin/ops/coupons/" + encodeURIComponent(code), { method: "DELETE" });
+    OPS.couponBusy = "";
+    if (r.ok) {
+      OPS.coupons = r.coupons || [];
+      if (String(OPS.couponDraft.code || "").toUpperCase() === code) OPS.couponDraft = emptyCouponDraft();
+      opsNotice("ok", L("কুপন মুছে ফেলা হয়েছে।", "Coupon deleted."));
+      render();
+      return;
+    }
+    OPS.error = errText(r.error || "server_error");
+    render();
+  }
+  function couponRow(c) {
+    var expired = !!(c.expiresAt && c.expiresAt <= Date.now());
+    var row = h("div", { class: "ops-item" },
+      h("div", { class: "ops-item-main" },
+        h("div", { class: "ops-item-title" }, h("b", { text: (c.emoji ? c.emoji + " " : "") + c.code }), " ", h("span", { class: "ops-id", text: couponSummary(c) })),
+        h("div", { class: "ops-item-sub", text: [c.titleBn, c.titleEn, taka(c.min || 0) + L("+ অর্ডারে", "+ order"), c.expiresAt ? L("মেয়াদ ", "expires ") + fmtDate(c.expiresAt) : L("মেয়াদ নেই", "no expiry")].filter(Boolean).join(" · ") }),
+        (c.descBn || c.descEn) ? h("div", { class: "ops-item-sub", text: c.descBn || c.descEn }) : null
+      ),
+      h("span", { class: "pill" + (!c.active || expired ? " pill-red" : ""), text: !c.active ? L("বন্ধ", "Paused") : expired ? L("মেয়াদ শেষ", "Expired") : L("সক্রিয়", "Active") })
+    );
+    var act = h("div", { class: "ops-item-actions" });
+    act.appendChild(h("button", { type: "button", class: "btn btn-sm", disabled: !!OPS.couponBusy, onclick: function () { OPS.error = ""; OPS.notice = ""; OPS.couponDraft = couponDraftFrom(c); render(); } }, L("সম্পাদনা", "Edit")));
+    act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: !!OPS.couponBusy, onclick: function () { deleteCoupon(c.code); } }, OPS.couponBusy === "del:" + c.code ? L("মোছা হচ্ছে…", "Deleting…") : L("মুছুন", "Delete")));
+    row.appendChild(act);
+    return row;
+  }
+  function opsCouponsPanel() {
+    var box = h("div", { class: "ops-panel" });
+    var d = OPS.couponDraft || emptyCouponDraft();
+    var editing = !!(d.code && (OPS.coupons || []).some(function (c) { return c.code === String(d.code).toUpperCase(); }));
+    box.appendChild(h("p", { class: "hint", text: L("এখানে বানানো কুপন গ্রাহক অ্যাপের অফার পেজ, ওয়েবসাইটের /offers পেজ ও চেকআউটে সঙ্গে সঙ্গে কাজ করে; ছাড়ের হিসাব সবসময় সার্ভারে হয়। অনলাইন পেমেন্ট নেই — ক্যাশ অন ডেলিভারি মোটের উপর ছাড় বসে।", "Coupons created here are live immediately on the customer app offers tab, the website /offers page and checkout; discounts are always calculated on the server. There is no online payment — discounts apply to the cash-on-delivery total.") }));
+    addAlert(box, "error", OPS.couponsErr ? errText(OPS.couponsErr) : "");
+    if (OPS.coupons === null) { if (!OPS.couponsErr) box.appendChild(spinner(L("কুপন তালিকা আনা হচ্ছে…", "Loading coupons…"))); return box; }
+    var list = h("div", { class: "ops-list" });
+    if (!OPS.coupons.length) list.appendChild(h("p", { class: "hint", text: L("এখনো কোনো কুপন নেই — নিচের ফর্ম থেকে তৈরি করুন।", "No coupons yet — create one with the form below.") }));
+    OPS.coupons.forEach(function (c) { list.appendChild(couponRow(c)); });
+    box.appendChild(list);
+
+    var form = h("div", { class: "ops-sub" }, h("h4", { text: editing ? L("কুপন সম্পাদনা: " + d.code, "Edit coupon: " + d.code) : L("নতুন কুপন", "New coupon") }));
+    if (editing) form.appendChild(h("div", { class: "row mt-2" }, h("button", { type: "button", class: "btn btn-sm", disabled: !!OPS.couponBusy, onclick: function () { OPS.couponDraft = emptyCouponDraft(); render(); } }, L("নতুন কুপন ফর্মে ফিরুন", "Back to new coupon form"))));
+    var g = h("div", { class: "grid-2" });
+    function ff(label, child) { return h("label", { class: "field" }, h("span", { text: label }), child); }
+    var codeInput = h("input", { class: "input", id: "cp-code", type: "text", maxlength: "16", placeholder: "EID10", value: d.code || "", oninput: function (e) { OPS.couponDraft.code = e.target.value.toUpperCase(); } });
+    if (editing) codeInput.readOnly = true;
+    g.appendChild(ff(L("কোড (A–Z, 0–9, _ -)", "Code (A–Z, 0–9, _ -)"), codeInput));
+    var kindSel = h("select", { class: "input", id: "cp-kind", onchange: function (e) { OPS.couponDraft.kind = e.target.value; } },
+      h("option", { value: "percent", text: L("শতকরা ছাড়", "Percent off") }),
+      h("option", { value: "flat", text: L("ফ্ল্যাট টাকা ছাড়", "Flat taka off") }),
+      h("option", { value: "delivery", text: L("ফ্রি ডেলিভারি", "Free delivery") })
+    );
+    kindSel.value = d.kind || "percent";
+    g.appendChild(ff(L("ধরন", "Type"), kindSel));
+    g.appendChild(ff(L("মান (শতকরা % / টাকা; ডেলিভারিতে ০)", "Value (% / taka; 0 for delivery)"), h("input", { class: "input", id: "cp-value", type: "number", min: "0", max: "100000", inputmode: "numeric", value: d.value === undefined ? "" : String(d.value), oninput: function (e) { OPS.couponDraft.value = e.target.value; } })));
+    g.appendChild(ff(L("সর্বোচ্চ ছাড় (শতকরায়, ০ = সীমা নেই)", "Max discount (percent type, 0 = no cap)"), h("input", { class: "input", id: "cp-cap", type: "number", min: "0", max: "100000", inputmode: "numeric", value: d.cap === undefined ? "" : String(d.cap), oninput: function (e) { OPS.couponDraft.cap = e.target.value; } })));
+    g.appendChild(ff(L("সর্বনিম্ন অর্ডার (৳)", "Minimum order (৳)"), h("input", { class: "input", id: "cp-min", type: "number", min: "0", max: "100000", inputmode: "numeric", value: d.min === undefined ? "" : String(d.min), oninput: function (e) { OPS.couponDraft.min = e.target.value; } })));
+    g.appendChild(ff(L("শেষ তারিখ (ঐচ্ছিক, বাংলাদেশ সময়)", "Expiry date (optional, BD time)"), h("input", { class: "input", id: "cp-expire", type: "date", value: d.expireDate || "", onchange: function (e) { OPS.couponDraft.expireDate = e.target.value; } })));
+    g.appendChild(ff(L("ইমোজি", "Emoji"), h("input", { class: "input", id: "cp-emoji", type: "text", maxlength: "8", value: d.emoji || "🎟️", oninput: function (e) { OPS.couponDraft.emoji = e.target.value; } })));
+    g.appendChild(ff(L("বাংলা শিরোনাম", "Bangla title"), h("input", { class: "input", id: "cp-title-bn", type: "text", maxlength: "80", value: d.titleBn || "", oninput: function (e) { OPS.couponDraft.titleBn = e.target.value; } })));
+    g.appendChild(ff(L("ইংরেজি শিরোনাম", "English title"), h("input", { class: "input", id: "cp-title-en", type: "text", maxlength: "80", value: d.titleEn || "", oninput: function (e) { OPS.couponDraft.titleEn = e.target.value; } })));
+    g.appendChild(ff(L("বাংলা বিবরণ", "Bangla description"), h("input", { class: "input", id: "cp-desc-bn", type: "text", maxlength: "200", value: d.descBn || "", oninput: function (e) { OPS.couponDraft.descBn = e.target.value; } })));
+    g.appendChild(ff(L("ইংরেজি বিবরণ", "English description"), h("input", { class: "input", id: "cp-desc-en", type: "text", maxlength: "200", value: d.descEn || "", oninput: function (e) { OPS.couponDraft.descEn = e.target.value; } })));
+    g.appendChild(ff(L("কার্ডের রং ১ (#RRGGBB)", "Card colour 1 (#RRGGBB)"), h("input", { class: "input", id: "cp-c1", type: "text", maxlength: "7", value: d.c1 || "#C8440B", oninput: function (e) { OPS.couponDraft.c1 = e.target.value; } })));
+    g.appendChild(ff(L("কার্ডের রং ২ (#RRGGBB)", "Card colour 2 (#RRGGBB)"), h("input", { class: "input", id: "cp-c2", type: "text", maxlength: "7", value: d.c2 || "#F4A300", oninput: function (e) { OPS.couponDraft.c2 = e.target.value; } })));
+    form.appendChild(g);
+    var activeLbl = h("label", { class: "check-row mt-2" },
+      h("input", { type: "checkbox", id: "cp-active", checked: d.active !== false, onchange: function (e) { OPS.couponDraft.active = !!e.target.checked; } }),
+      h("span", { text: L("সক্রিয় — গ্রাহকরা অফার পেজ ও চেকআউটে দেখতে ও ব্যবহার করতে পারবে", "Active — customers can see and use it on the offers page and checkout") })
+    );
+    form.appendChild(activeLbl);
+    form.appendChild(h("button", { type: "button", class: "btn btn-primary btn-block mt-3", disabled: !!OPS.couponBusy, onclick: saveCoupon }, OPS.couponBusy === "save" ? L("সংরক্ষণ হচ্ছে…", "Saving…") : (editing ? L("কুপন হালনাগাদ করুন", "Update coupon") : L("কুপন তৈরি করুন", "Create coupon"))));
+    box.appendChild(form);
+    return box;
+  }
+
+  var PAYOUT_STATUS = {
+    pending: ["অপেক্ষমাণ", "Pending", "warn"],
+    approved: ["অনুমোদিত", "Approved", "warn"],
+    paid: ["পরিশোধিত", "Paid", ""],
+    rejected: ["প্রত্যাখ্যাত", "Rejected", "red"]
+  };
+  async function decidePayout(id, decision) {
+    if (OPS.payoutBusy) return;
+    var noteEl = $("ops-po-note-" + id);
+    var note = noteEl ? String(noteEl.value || "").trim() : "";
+    if (decision === "reject" && note.length < 2) { OPS.error = L("প্রত্যাখ্যানের কারণ লিখুন (কমপক্ষে ২ অক্ষর)।", "Write a rejection reason (at least 2 characters)."); OPS.notice = ""; render(); return; }
+    if (decision === "paid" && !window.confirm(L("৳ পরিশোধ পাঠানো হয়েছে? নিশ্চিত করলে পার্টনারের লেজার থেকে টাকা কাটা হবে।", "Has the money been sent? Confirming deducts it from the partner's ledger."))) return;
+    OPS.payoutBusy = decision + ":" + id; OPS.error = ""; OPS.notice = "";
+    render();
+    var r = await opsApi("/v1/admin/ops/payouts/" + encodeURIComponent(id) + "/decision", { method: "POST", body: { decision: decision, note: note } });
+    OPS.payoutBusy = "";
+    if (r.ok) {
+      var msg = decision === "approve"
+        ? L("পেআউট অনুমোদিত — টাকা পাঠানোর পর “পরিশোধিত” চিহ্নিত করুন।", "Payout approved — mark it paid once the money is sent.")
+        : decision === "paid"
+          ? L("পেআউট পরিশোধিত — পার্টনারের লেজার থেকে টাকা কাটা হয়েছে।", "Payout marked paid — the amount was deducted from the partner ledger.")
+          : L("পেআউট প্রত্যাখ্যাত — রিজার্ভ করা টাকা আবার পার্টনারের ব্যালেন্সে ফিরেছে।", "Payout rejected — the reserved amount is available to the partner again.");
+      opsNotice("ok", msg);
+      OPS.payouts = null; OPS.payoutsErr = ""; OPS.payoutsStats = null; OPS.overview = null;
+      OPS.loading = "payouts";
+      render();
+      OPS.loading = "";
+      loadOpsPayouts();
+      return;
+    }
+    OPS.error = errText(r.error || "server_error");
+    render();
+  }
+  function payoutRow(p) {
+    var st = PAYOUT_STATUS[p.status] || [p.status, p.status];
+    var row = h("div", { class: "ops-item" },
+      h("div", { class: "ops-item-main" },
+        h("div", { class: "ops-item-title" }, h("b", { text: (p.partnerName || p.partnerId || "—") + " " }), h("span", { class: "ops-id", text: "#" + p.id + " · " + (p.partnerType === "rider" ? L("রাইডার", "Rider") : L("দোকান", "Merchant")) + " · " + (p.partnerId || "") })),
+        h("div", { class: "ops-item-sub", text: [
+          L("অনুরোধ ", "Requested ") + taka(p.amount || 0),
+          L("ফি ", "fee ") + taka(p.fee || 0),
+          L("নেট ", "net ") + taka(p.netAmount || 0),
+          [p.method, p.accountName, p.accountNumber, p.bankName].filter(Boolean).join(" · ") || L("অ্যাকাউন্ট নেই", "no account"),
+          fmtDate(p.requestedAt || p.createdAt)
+        ].filter(Boolean).join(" · ") }),
+        p.paidAt ? h("div", { class: "ops-item-sub", text: L("পরিশোধ: ", "Paid: ") + fmtDate(p.paidAt) }) : null,
+        p.adminNote ? h("div", { class: "ops-item-sub", text: L("অ্যাডমিন নোট: ", "Admin note: ") + p.adminNote }) : null
+      ),
+      h("span", { class: "pill" + (st[2] ? " pill-" + st[2] : ""), text: L(st[0], st[1]) })
+    );
+    var act = h("div", { class: "ops-item-actions" });
+    if (p.status === "pending" || p.status === "approved") {
+      act.appendChild(h("input", { class: "input", id: "ops-po-note-" + p.id, type: "text", maxlength: "200", placeholder: p.status === "pending" ? L("নোট (প্রত্যাখ্যানে আবশ্যক)", "Note (required to reject)") : L("নোট (যেমন লেনদেন আইডি)", "Note (e.g. transaction ID)") }));
+      if (p.status === "pending") {
+        act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-green", disabled: !!OPS.payoutBusy, onclick: function () { decidePayout(p.id, "approve"); } }, OPS.payoutBusy === "approve:" + p.id ? L("অনুমোদন হচ্ছে…", "Approving…") : L("অনুমোদন", "Approve")));
+      } else {
+        act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-primary", disabled: !!OPS.payoutBusy, onclick: function () { decidePayout(p.id, "paid"); } }, OPS.payoutBusy === "paid:" + p.id ? L("সংরক্ষণ হচ্ছে…", "Saving…") : L("পরিশোধিত চিহ্নিত করুন", "Mark paid")));
+      }
+      act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: !!OPS.payoutBusy, onclick: function () { decidePayout(p.id, "reject"); } }, OPS.payoutBusy === "reject:" + p.id ? L("প্রত্যাখ্যান হচ্ছে…", "Rejecting…") : L("প্রত্যাখ্যান", "Reject")));
+    }
+    if (act.childNodes.length) row.appendChild(act);
+    return row;
+  }
+  function opsPayoutsPanel() {
+    var box = h("div", { class: "ops-panel" });
+    var sel = h("select", { class: "input", "aria-label": "Payout status", onchange: function (e) { OPS.payoutStatus = e.target.value; OPS.payouts = null; OPS.payoutsErr = ""; OPS.payoutsStats = null; render(); } },
+      h("option", { value: "pending", text: L("অপেক্ষমাণ", "Pending") }),
+      h("option", { value: "approved", text: L("অনুমোদিত", "Approved") }),
+      h("option", { value: "paid", text: L("পরিশোধিত", "Paid") }),
+      h("option", { value: "rejected", text: L("প্রত্যাখ্যাত", "Rejected") }),
+      h("option", { value: "", text: L("সব", "All") })
+    );
+    sel.value = OPS.payoutStatus;
+    box.appendChild(h("div", { class: "ops-filters" }, h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }), sel),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.payouts = null; OPS.payoutsErr = ""; OPS.payoutsStats = null; render(); } }, L("রিফ্রেশ", "Refresh"))));
+    var st = OPS.payoutsStats;
+    if (st) {
+      var g = h("div", { class: "grid-2" });
+      g.appendChild(opsMiniStat(L("অপেক্ষমাণ অনুরোধ", "Pending requests"), String(st.pending || 0), taka(st.pendingAmount || 0)));
+      g.appendChild(opsMiniStat(L("অনুমোদিত (পরিশোধ বাকি)", "Approved (to pay)"), String(st.approved || 0), L("পরিশোধিত ", "Paid ") + (st.paid || 0) + " · " + taka(st.paidAmount || 0)));
+      g.appendChild(opsMiniStat(L("প্রত্যাখ্যাত", "Rejected"), String(st.rejected || 0), L("মোট অনুরোধ ", "Total requests ") + (st.total || 0)));
+      box.appendChild(g);
+    }
+    addAlert(box, "error", OPS.payoutsErr ? errText(OPS.payoutsErr) : "");
+    if (OPS.payouts === null) { if (!OPS.payoutsErr) box.appendChild(spinner(L("পেআউট অনুরোধ আনা হচ্ছে…", "Loading payouts…"))); return box; }
+    if (!OPS.payouts.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো পেআউট অনুরোধ নেই। দোকানদার ও রাইডাররা নিজেদের পোর্টাল থেকে অনুরোধ করলে এখানে আসবে।", "No payout requests in this filter. Requests from merchants and riders in their portals appear here.") })); return box; }
+    box.appendChild(h("p", { class: "hint", text: L("অনুমোদনের পর আসল টাকা (বিকাশ/নগদ/ব্যাংক) পাঠিয়ে “পরিশোধিত” চিহ্নিত করুন — তখনই পার্টনারের লেজার থেকে পরিমাণ ও ফি কাটা হয়। “প্রত্যাখ্যান” করলে রিজার্ভ করা টাকা আবার পার্টনারের জন্য খুলে যায়।", "After approving, send the real money (bKash/Nagad/bank) and then mark it paid — only then are the amount and fee deducted from the partner ledger. Rejecting releases the reserved money back to the partner.") }));
+    var list = h("div", { class: "ops-list" });
+    OPS.payouts.forEach(function (p) { list.appendChild(payoutRow(p)); });
+    box.appendChild(list);
+    return box;
+  }
+
   function renderOps() {
     var sec = h("section", { class: "card" });
     sec.appendChild(h("div", { class: "row-between" },
@@ -1692,7 +2086,7 @@
     else if (OPS.notice) addAlert(sec, "ok", OPS.notice);
     addAlert(sec, "error", OPS.error);
     var tabs = h("div", { class: "tabs ops-tabs", role: "tablist" });
-    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["reviews", L("রিভিউ", "Reviews")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
+    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["reviews", L("রিভিউ", "Reviews")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["coupons", L("কুপন", "Coupons")], ["payouts", L("পেআউট", "Payouts")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
       tabs.appendChild(h("button", { type: "button", class: "tab" + (OPS.tab === t[0] ? " on" : ""), role: "tab", "aria-selected": OPS.tab === t[0] ? "true" : "false", onclick: function () { setOpsTab(t[0]); } }, t[1]));
     });
     sec.appendChild(tabs);
@@ -1703,6 +2097,8 @@
     else if (OPS.tab === "support") sec.appendChild(opsSupportPanel());
     else if (OPS.tab === "orders") sec.appendChild(opsOrdersPanel());
     else if (OPS.tab === "bookings") sec.appendChild(opsBookingsPanel());
+    else if (OPS.tab === "coupons") sec.appendChild(opsCouponsPanel());
+    else if (OPS.tab === "payouts") sec.appendChild(opsPayoutsPanel());
     else sec.appendChild(opsFeesPanel());
     return sec;
   }
@@ -1786,7 +2182,7 @@
     var notes = h("section", { class: "card" });
     notes.appendChild(h("div", { class: "eyebrow", text: L("এখনকার অবস্থা", "Current status") }));
     notes.appendChild(h("h2", { text: L("কী সার্ভারে আছে, কী এখনো ডিভাইসে", "What is on the server and what is still on-device") }));
-    notes.appendChild(h("p", { class: "lead", text: L("রাইডার/দোকানদার আবেদন (ছবি ও ডকুমেন্টসহ), পণ্যের ক্যাটালগ ও মডারেশন, কমিশন/চার্জ, পার্টনারদের আয়-পেআউট লেজার এবং গ্রাহকদের সাপোর্ট টিকেট এখন Cloudflare KV-তে সার্ভারে থাকে ও উপরের অপারেশন সেকশন থেকে নিয়ন্ত্রণ করা যায়। গ্রাহক অর্ডার (খাবার/গ্রোসারি/শপ), রাইড ও পার্সেলও সার্ভারে (KV) থাকে এবং অ্যাপ/রাইডার/ওয়েবসাইট সেগুলো প্রসেস করে; উপরের “অর্ডার” ও “রাইড ও পার্সেল” ট্যাব থেকে অবস্থা-ফিল্টারসহ তালিকা, বিস্তারিত (পণ্য, ঠিকানা, গ্রাহক, রাইডার, ভাড়া/মোট, ইতিহাস) ও সংশ্লিষ্ট সাপোর্ট টিকেট দেখা যায়। অনলাইন পেমেন্ট ও ওয়ালেট চালু নেই — শুধু ক্যাশ।", "Rider/merchant applications (with photos and documents), the product catalogue and moderation, commission/fees, partner earnings-payout ledgers and customer support tickets live server-side in Cloudflare KV and are controlled from the operations section above. Customer orders (food/grocery/shop), rides and parcels are also server-side (KV) and processed by the apps, Rider app and website; the Orders and Rides & parcels tabs above show status-filtered lists, full details (items, addresses, customer, rider, totals/history) and related support tickets. Online payment and wallet are not enabled — cash only.") }));
+    notes.appendChild(h("p", { class: "lead", text: L("রাইডার/দোকানদার আবেদন (ছবি ও ডকুমেন্টসহ), পণ্যের ক্যাটালগ ও মডারেশন, কমিশন/চার্জ, পার্টনারদের আয়-পেআউট লেজার এবং গ্রাহকদের সাপোর্ট টিকেট এখন Cloudflare KV-তে সার্ভারে থাকে ও উপরের অপারেশন সেকশন থেকে নিয়ন্ত্রণ করা যায়। গ্রাহক অর্ডার (খাবার/গ্রোসারি/শপ), রাইড ও পার্সেলও সার্ভারে (KV) থাকে এবং অ্যাপ/রাইডার/ওয়েবসাইট সেগুলো প্রসেস করে; উপরের “অর্ডার” ও “রাইড ও পার্সেল” ট্যাব থেকে অবস্থা-ফিল্টারসহ তালিকা, বিস্তারিত (পণ্য, ঠিকানা, গ্রাহক, রাইডার, ভাড়া/মোট, ইতিহাস) ও সংশ্লিষ্ট সাপোর্ট টিকেট দেখা যায়। “কুপন” ট্যাবে বানানো কুপন অ্যাপ/ওয়েবসাইটের অফার পেজ ও চেকআউটে সঙ্গে সঙ্গে লাগে; “পেআউট” ট্যাব থেকে দোকান ও রাইডারদের অনুরোধ অনুমোদন, পরিশোধ বা প্রত্যাখ্যান করা যায়; অর্ডারের বিস্তারিত থেকে রাইডার নিয়োগ/বদল, গ্রাহককে বার্তা ও অর্ডার বাতিল করা যায়। অনলাইন পেমেন্ট ও ওয়ালেট চালু নেই — শুধু ক্যাশ।", "Rider/merchant applications (with photos and documents), the product catalogue and moderation, commission/fees, partner earnings-payout ledgers and customer support tickets live server-side in Cloudflare KV and are controlled from the operations section above. Customer orders (food/grocery/shop), rides and parcels are also server-side (KV) and processed by the apps, Rider app and website; the Orders and Rides & parcels tabs above show status-filtered lists, full details (items, addresses, customer, rider, totals/history) and related support tickets. Coupons created in the Coupons tab go live immediately on the apps/website offers pages and checkout; the Payouts tab lets you approve, mark paid or reject merchant and rider requests; an order's detail view lets you assign/reassign a rider, message the customer and cancel the order. Online payment and wallet are not enabled — cash only.") }));
     notes.appendChild(h("p", { class: "hint", text: L("সীমাবদ্ধতা: KV ফ্রি টিয়ারে দিনে প্রায় ১,০০০ লেখা যায় — পাইলটের জন্য যথেষ্ট, বেশি অর্ডার এলে ডাটাবেসে (D1) সরানো দরকার। সেলফি ফেস ম্যাচিং স্বয়ংক্রিয় নয় — ম্যানুয়াল রিভিউ।", "Limits: the KV free tier allows about 1,000 writes/day — fine for the pilot, but high order volume needs a real database (D1). Selfie face matching is not automatic — it is reviewed manually.") }));
     wrap.appendChild(notes);
 
@@ -1802,7 +2198,15 @@
       "catalog.rebuilt": ["ক্যাটালগ ইনডেক্স রিবিল্ড", "Catalogue index rebuilt"],
       "support.replied": ["সাপোর্ট টিকেটের উত্তর", "Support ticket reply"],
       "review.approved": ["পণ্যের রিভিউ অনুমোদিত", "Product review approved"],
-      "review.rejected": ["পণ্যের রিভিউ প্রত্যাখ্যাত", "Product review rejected"]
+      "review.rejected": ["পণ্যের রিভিউ প্রত্যাখ্যাত", "Product review rejected"],
+      "coupon.saved": ["কুপন সংরক্ষণ", "Coupon saved"],
+      "coupon.deleted": ["কুপন মুছে ফেলা", "Coupon deleted"],
+      "payout.approved": ["পেআউট অনুমোদিত", "Payout approved"],
+      "payout.paid": ["পেআউট পরিশোধিত", "Payout marked paid"],
+      "payout.rejected": ["পেআউট প্রত্যাখ্যাত", "Payout rejected"],
+      "order.assigned": ["অর্ডারে রাইডার নিয়োগ", "Rider assigned to order"],
+      "order.cancelled": ["অ্যাডমিন অর্ডার বাতিল", "Order cancelled by admin"],
+      "order.message": ["গ্রাহককে অ্যাডমিন বার্তা", "Admin message to customer"]
     };
     var m = M[a];
     return m ? (S.lang === "en" ? m[1] : m[0]) : String(a || "");
@@ -1818,6 +2222,12 @@
       if (typeof d.reason === "string") parts.push(L("কারণ: ", "reason: ") + d.reason);
       if (typeof d.partners === "number") parts.push(L("আবেদন ", "applications ") + d.partners + L(" · পণ্য ", " · products ") + (d.products || 0));
       if (typeof d.productId === "string" && d.productId) parts.push(L("পণ্য: ", "product: ") + d.productId);
+      if (typeof d.code === "string" && d.code) parts.push(L("কুপন: ", "coupon: ") + d.code);
+      if (typeof d.payoutId === "string" && d.payoutId) parts.push(L("পেআউট: ", "payout: ") + d.payoutId);
+      if (typeof d.orderId === "string" && d.orderId) parts.push(L("অর্ডার: ", "order: ") + d.orderId);
+      if (typeof d.riderId === "string" && d.riderId) parts.push(L("রাইডার: ", "rider: ") + d.riderId);
+      if (typeof d.amount === "number") parts.push(L("টাকা: ", "amount: ") + taka(d.amount));
+      if (typeof d.decision === "string" && d.decision) parts.push(L("সিদ্ধান্ত: ", "decision: ") + d.decision);
       if (typeof d.stars === "number") parts.push(L("স্টার: ", "stars: ") + d.stars);
       if (typeof d.note === "string" && d.note) parts.push(d.note);
       if (!parts.length) { try { parts.push(JSON.stringify(d).slice(0, 240)); } catch (err) { parts.push(String(d)); } }

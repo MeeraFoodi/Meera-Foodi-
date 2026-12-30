@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowRight, Tag, Trash2 } from "lucide-react";
-import { COUPONS, cartStoreGroups, cartTotalsAll, useApp } from "@/lib/store";
+import { cartStoreGroups, cartTotalsAll, useApp } from "@/lib/store";
 import { pick } from "@/lib/hooks";
 import { formatTaka } from "@/lib/format";
 import { ProductCard } from "@/components/cards";
 import { EmptyState } from "@/components/ui";
 
 export default function CartPage() {
-  const { state, setCartQty, clearCart, applyCoupon, removeCoupon, totalsFor, notify } = useApp();
+  const { state, setCartQty, clearCart, applyCoupon, removeCoupon, totalsFor, notify, coupons } = useApp();
   const locale = state.locale;
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [code, setCode] = useState("");
@@ -154,9 +154,9 @@ export default function CartPage() {
               {multi ? <p className="tiny muted mt-1">{t("The coupon is checked separately for each store order; stores below its minimum keep their normal price.", "কুপন প্রতিটি দোকানের অর্ডারে আলাদাভাবে যাচাই হবে; ন্যূনতম শর্ত পূরণ না করা দোকান সাধারণ দামেই থাকবে।")}</p> : null}
               {!state.coupon ? (
                 <div className="stack-sm mt-2">
-                  {COUPONS.map((c) => (
+                  {coupons.map((c) => (
                     <button key={c.code} type="button" className="row-between card card-pad-sm card-flat" style={{ textAlign: "left", borderRadius: 14, cursor: "pointer" }} onClick={() => { const res = applyCoupon(c.code); if (res.ok) { setError(""); notify(res.message); } else setError(res.message); }}>
-                      <span className="small">{pick(locale, c.descEn, c.descBn)}</span>
+                      <span className="small">{pick(locale, c.descEn || c.descBn, c.descBn || c.descEn)}</span>
                       <span className="badge badge-amber">{c.code}</span>
                     </button>
                   ))}
