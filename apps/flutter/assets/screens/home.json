@@ -81,16 +81,18 @@
                 "type": "module",
                 "ref": "parcel"
               }
+            },
+            {
+              "module": "pharmacy",
+              "art": "pharmacy",
+              "label": "@@mPharmacy",
+              "subtitle": "@@mPharmacySub",
+              "action": {
+                "type": "module",
+                "ref": "pharmacy"
+              }
             }
-          ],
-          "extra": {
-            "label": "@@mOffers",
-            "badge": "@@offersBadge",
-            "action": {
-              "type": "screen",
-              "ref": "page.offers"
-            }
-          }
+          ]
         }
       },
       {

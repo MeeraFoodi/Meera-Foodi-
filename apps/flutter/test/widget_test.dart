@@ -92,18 +92,19 @@ void main() {
       expect(MfStrings(false).call('__nope__'), '__nope__');
     });
 
-    test('home exposes the five modules plus offers', () {
+    test('home exposes the six modules including pharmacy', () {
       final raw = jsonDecode(File('assets/screens/home.json').readAsStringSync()) as Map<String, dynamic>;
       final spec = MfScreenSpec.fromJson(raw);
       final modules = spec.find('module_tiles');
       expect(modules, isNotNull);
       final encoded = jsonEncode(modules!.data);
-      for (final service in <String>['food', 'grocery', 'ride', 'shops', 'parcel']) {
+      for (final service in <String>['food', 'grocery', 'ride', 'shops', 'parcel', 'pharmacy']) {
         expect(encoded, contains('"$service"'), reason: 'home module tiles should link $service');
       }
-      expect(encoded, contains('page.offers'));
-      expect(encoded, isNot(contains('pharmacy')));
+      expect(encoded, isNot(contains('page.offers')));
       expect(encoded, isNot(contains('doctor')));
+      // Offers stay reachable from the More services grid on the same home screen.
+      expect(jsonEncode(raw), contains('page.offers'));
     });
   });
 

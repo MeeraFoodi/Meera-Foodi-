@@ -181,9 +181,7 @@ class CartTab extends StatelessWidget {
                       MfNoticeBanner(
                         message: state.t('orderCashNote'),
                         icon: Icons.payments_rounded,
-                        color: state.catalog.store(storeIds.first)?.service == 'grocery'
-                            ? MfColors.grocery
-                            : MfColors.brand,
+                        color: mfOrderAccent(state.catalog.store(storeIds.first)?.service ?? 'food'),
                       ),
                     ],
                   ),

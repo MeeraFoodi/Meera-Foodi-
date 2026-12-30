@@ -1,0 +1,480 @@
+{
+  "data": {
+    "screen": "module.pharmacy",
+    "version": 2,
+    "schema": 1,
+    "sections": [
+      {
+        "id": "module_header",
+        "type": "header_search",
+        "variant": "module",
+        "appearance": {
+          "background": "#0369A1",
+          "padding_top": 6,
+          "padding_bottom": 4,
+          "texture": "relief"
+        },
+        "data": {
+          "title": "@@mPharmacy",
+          "show_address": true,
+          "show_search": true,
+          "accent": "#0369A1"
+        }
+      },
+      {
+        "id": "module_promo",
+        "type": "promo_block",
+        "appearance": {
+          "padding_top": 16,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@pharmacyPromoTitle",
+          "subtitle": "@@pharmacyPromoSub",
+          "cta": "@@pharmacyPromoCta",
+          "tone": "#0369A1",
+          "image": "assets/art/module_pharmacy.png",
+          "action": {
+            "type": "module",
+            "ref": "pharmacy"
+          }
+        }
+      },
+      {
+        "id": "module_categories",
+        "type": "category_grid",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@pharmacyCatsTitle",
+          "columns": 4,
+          "items": [
+            {
+              "id": "medicine",
+              "label": {
+                "bn": "ঔষধ",
+                "en": "Medicine"
+              },
+              "emoji": "💊",
+              "action": {
+                "type": "module",
+                "ref": "pharmacy",
+                "params": {
+                  "category": "medicine"
+                }
+              }
+            },
+            {
+              "id": "health",
+              "label": {
+                "bn": "স্বাস্থ্য",
+                "en": "Health"
+              },
+              "emoji": "💊",
+              "action": {
+                "type": "module",
+                "ref": "pharmacy",
+                "params": {
+                  "category": "health"
+                }
+              }
+            },
+            {
+              "id": "baby",
+              "label": {
+                "bn": "বেবি কেয়ার",
+                "en": "Baby Care"
+              },
+              "emoji": "🍼",
+              "action": {
+                "type": "module",
+                "ref": "pharmacy",
+                "params": {
+                  "category": "baby"
+                }
+              }
+            },
+            {
+              "id": "devices",
+              "label": {
+                "bn": "ডিভাইস",
+                "en": "Devices"
+              },
+              "emoji": "📱",
+              "action": {
+                "type": "module",
+                "ref": "pharmacy",
+                "params": {
+                  "category": "devices"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "module_best",
+        "type": "product_rail",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@pharmacyBestTitle",
+          "accent": "#0369A1",
+          "items": [
+            {
+              "id": "pl-1",
+              "title": {
+                "bn": "প্যারাসিটামল ৫০০মি.গ্রা. (১০)",
+                "en": "Paracetamol 500mg (10)"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 30,
+              "emoji": "💊",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-1"
+              }
+            },
+            {
+              "id": "pl-2",
+              "title": {
+                "bn": "ওরস্যালাইন",
+                "en": "Oral Saline"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 25,
+              "emoji": "🧂",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-2"
+              }
+            },
+            {
+              "id": "pl-3",
+              "title": {
+                "bn": "অ্যান্টাসিড সিরাপ ১২০ মিলি",
+                "en": "Antacid Syrup 120ml"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 120,
+              "old_price": 140,
+              "emoji": "🧪",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-3"
+              }
+            },
+            {
+              "id": "pl-4",
+              "title": {
+                "bn": "ভিটামিন সি ট্যাবলেট",
+                "en": "Vitamin C Tablets"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 180,
+              "old_price": 210,
+              "emoji": "💊",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-4"
+              }
+            },
+            {
+              "id": "pl-5",
+              "title": {
+                "bn": "হ্যান্ড স্যানিটাইজার ১০০ মিলি",
+                "en": "Hand Sanitizer 100ml"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 85,
+              "emoji": "🧴",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-5"
+              }
+            },
+            {
+              "id": "pl-6",
+              "title": {
+                "bn": "বেবি ডায়াপার ২০ পিস",
+                "en": "Baby Diapers 20pcs"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 520,
+              "old_price": 615,
+              "emoji": "👶",
+              "image": "assets/img/products/baby.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-6"
+              }
+            },
+            {
+              "id": "pl-7",
+              "title": {
+                "bn": "ডিজিটাল থার্মোমিটার",
+                "en": "Digital Thermometer"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 250,
+              "old_price": 295,
+              "emoji": "🌡️",
+              "action": {
+                "type": "product",
+                "ref": "pl-7"
+              }
+            },
+            {
+              "id": "pl-8",
+              "title": {
+                "bn": "ফেস মাস্ক ১০ পিস",
+                "en": "Face Mask 10pcs"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 90,
+              "emoji": "😷",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-8"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "module_stores",
+        "type": "store_list",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 2
+        },
+        "data": {
+          "title": "@@pharmacyStoresTitle",
+          "subtitle": "@@pharmacyStoresSub",
+          "items": [
+            {
+              "id": "pharma-life",
+              "name": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "subtitle": {
+                "bn": "ঔষধ · স্বাস্থ্য · বেবি কেয়ার",
+                "en": "Medicine · Health · Baby care"
+              },
+              "tone": "#0369A1",
+              "rating": 4.7,
+              "reviews": 122,
+              "eta_min": 30,
+              "eta_max": 45,
+              "fee": 40,
+              "emoji": "💊",
+              "open": true,
+              "badge": null,
+              "image": "assets/img/stores/pharma-life.jpg",
+              "action": {
+                "type": "store",
+                "ref": "pharma-life"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "module_more",
+        "type": "product_rail",
+        "appearance": {
+          "padding_top": 18,
+          "padding_bottom": 24
+        },
+        "data": {
+          "title": "@@pharmacyMoreTitle",
+          "accent": "#0369A1",
+          "items": [
+            {
+              "id": "pl-9",
+              "title": {
+                "bn": "ব্যান্ডেজ রোল",
+                "en": "Bandage Roll"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 45,
+              "emoji": "🩹",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-9"
+              }
+            },
+            {
+              "id": "pl-8",
+              "title": {
+                "bn": "ফেস মাস্ক ১০ পিস",
+                "en": "Face Mask 10pcs"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 90,
+              "emoji": "😷",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-8"
+              }
+            },
+            {
+              "id": "pl-7",
+              "title": {
+                "bn": "ডিজিটাল থার্মোমিটার",
+                "en": "Digital Thermometer"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 250,
+              "old_price": 295,
+              "emoji": "🌡️",
+              "action": {
+                "type": "product",
+                "ref": "pl-7"
+              }
+            },
+            {
+              "id": "pl-6",
+              "title": {
+                "bn": "বেবি ডায়াপার ২০ পিস",
+                "en": "Baby Diapers 20pcs"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 520,
+              "old_price": 615,
+              "emoji": "👶",
+              "image": "assets/img/products/baby.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-6"
+              }
+            },
+            {
+              "id": "pl-5",
+              "title": {
+                "bn": "হ্যান্ড স্যানিটাইজার ১০০ মিলি",
+                "en": "Hand Sanitizer 100ml"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 85,
+              "emoji": "🧴",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-5"
+              }
+            },
+            {
+              "id": "pl-4",
+              "title": {
+                "bn": "ভিটামিন সি ট্যাবলেট",
+                "en": "Vitamin C Tablets"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 180,
+              "old_price": 210,
+              "emoji": "💊",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-4"
+              }
+            },
+            {
+              "id": "pl-3",
+              "title": {
+                "bn": "অ্যান্টাসিড সিরাপ ১২০ মিলি",
+                "en": "Antacid Syrup 120ml"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 120,
+              "old_price": 140,
+              "emoji": "🧪",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-3"
+              }
+            },
+            {
+              "id": "pl-2",
+              "title": {
+                "bn": "ওরস্যালাইন",
+                "en": "Oral Saline"
+              },
+              "subtitle": {
+                "bn": "ফার্মা লাইফ",
+                "en": "Pharma Life"
+              },
+              "price": 25,
+              "emoji": "🧂",
+              "image": "assets/img/products/medicine.jpg",
+              "action": {
+                "type": "product",
+                "ref": "pl-2"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

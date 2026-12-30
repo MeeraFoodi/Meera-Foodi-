@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../tokens.dart';
 
-enum MfTone { neutral, brand, green, blue, violet, amber, red, brown }
+enum MfTone { neutral, brand, green, blue, violet, amber, red, brown, skyBlue }
 
 class MfToneColors {
   final Color fg;
@@ -34,6 +34,8 @@ MfToneColors mfTone(Brightness brightness, MfTone tone) {
       return MfToneColors(dark ? const Color(0xFFFF8E97) : MfColors.red, dark ? const Color(0xFF3D171B) : MfColors.redSoft);
     case MfTone.brown:
       return MfToneColors(dark ? const Color(0xFFF0BC7A) : MfColors.parcel, dark ? const Color(0xFF3A2913) : MfColors.parcelSoft);
+    case MfTone.skyBlue:
+      return MfToneColors(dark ? const Color(0xFF7DD3F7) : MfColors.skyBlue, dark ? const Color(0xFF123A4A) : MfColors.skyBlueSoft);
   }
 }
 

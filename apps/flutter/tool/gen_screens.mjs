@@ -158,8 +158,8 @@ const home = screen('home', [
         { module: 'ride', art: 'ride', label: '@@mRide', subtitle: '@@mRideSub', action: { type: 'module', ref: 'ride' } },
         { module: 'shops', art: 'shops', label: '@@mShops', subtitle: '@@mShopsSub', action: { type: 'module', ref: 'shops' } },
         { module: 'parcel', art: 'parcel', label: '@@mParcel', subtitle: '@@mParcelSub', action: { type: 'module', ref: 'parcel' } },
+        { module: 'pharmacy', art: 'pharmacy', label: '@@mPharmacy', subtitle: '@@mPharmacySub', action: { type: 'module', ref: 'pharmacy' } },
       ],
-      extra: { label: '@@mOffers', badge: '@@offersBadge', action: { type: 'screen', ref: 'page.offers' } },
     },
   }),
   section('banners', 'banner_rail', {
@@ -293,6 +293,18 @@ const moduleShops = moduleScreen('shop', {
   storesSub: '@@shopsStoresSub',
 });
 
+const modulePharmacy = moduleScreen('pharmacy', {
+  screenName: 'module.pharmacy',
+  accent: '#0369A1',
+  titleKey: '@@mPharmacy',
+  promo: { title: '@@pharmacyPromoTitle', sub: '@@pharmacyPromoSub', cta: '@@pharmacyPromoCta' },
+  catsTitle: '@@pharmacyCatsTitle',
+  railTitle: '@@pharmacyBestTitle',
+  moreTitle: '@@pharmacyMoreTitle',
+  storesTitle: '@@pharmacyStoresTitle',
+  storesSub: '@@pharmacyStoresSub',
+});
+
 /* ----------------------------- OFFERS ----------------------------- */
 const offers = screen('page.offers', [
   section('offers_header', 'header_search', {
@@ -325,6 +337,7 @@ const files = {
   'module.food.json': moduleFood,
   'module.grocery.json': moduleGrocery,
   'module.shops.json': moduleShops,
+  'module.pharmacy.json': modulePharmacy,
   'page.offers.json': offers,
 };
 

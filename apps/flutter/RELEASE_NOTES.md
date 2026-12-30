@@ -1,3 +1,21 @@
+## Meera Foodi — Android APK (v2.10.0)
+
+Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops, parcel and pharmacy in one place, in Bangla or English, light or dark. v2.10.0 replaces the home Offers tile with a Pharmacy module and makes offers easy to apply at checkout.
+
+### New in v2.10.0
+- **Pharmacy module on home** — the home module grid now shows six tiles: Food, Grocery, Ride, Shops, Parcel and Pharmacy. The old Offers tile was replaced by Pharmacy, which keeps the same tile design and opens a full pharmacy page with its own category filter, product rail, store list and product pages (medicine, health, baby care and devices), working through the same cart and checkout as the other modules.
+- **Offers visible while ordering** — the coupon field in checkout now lists every active offer as a tappable chip (for example MEERA20, FREEDEL, FLAT50). Tap a chip to fill the coupon code; the discount is still calculated and validated on the server. The Offers tab keeps the full coupon tickets and copy-code buttons.
+- **Everything from v2.9.0 stays** — multi-store cart and checkout (one order per store, own delivery fee, rider and 4-digit delivery PIN), complete runtime permission flows, moderated per-item reviews, background push through Firebase Cloud Messaging, live approved merchant products, cash-on-delivery ordering, in-app support tickets, the complete Bangladesh location list, live map tracking with route/ETA, and live ride/parcel booking. Online payment and wallet top-up remain “শীঘ্রই আসছে” (coming soon); payments are cash only.
+
+### Notes
+- App id `xyz.meerafoodi.app`, version `2.10.0` (300). Minimum Android 7.0 (API 24).
+- Signed with the Meera Foodi release keystore, so it updates over v2.9.0 in place.
+- Permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS` (asked once at first launch and in Profile → Permissions), `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` (asked when using GPS/place picker), `REQUEST_INSTALL_PACKAGES` (in-app updates). Camera/files use Android's system pickers; calls open the dialer externally. No `CALL_PHONE`, camera or background-location permission is used.
+- Map tiles and place data: © OpenStreetMap contributors; bundled Bangladesh locations derived from HedaetShahriar/bangladesh-locations-dataset v1.5.0 (MIT, licence in `assets/data/bd_locations_LICENSE.txt`). Photos: free-licensed, credited in `assets/img/CREDITS.md`.
+- Built on Flutter 3.50.4. `flutter analyze` clean; 148 automated tests pass.
+
+---
+
 ## Meera Foodi — Android APK (v2.9.0)
 
 Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.9.0 adds multi-store cart and checkout plus complete runtime permission handling.

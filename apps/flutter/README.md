@@ -1,7 +1,7 @@
-# Meera Foodi — Flutter customer app (v2.9.0)
+# Meera Foodi — Flutter customer app (v2.10.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
-RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
+RapidMart-style design: food, grocery, ride, shops, parcel and pharmacy, plus wallet,
 offers, favourites, messages and support.
 
 ## Structure
@@ -81,6 +81,15 @@ in-app inbox (`POST /v1/notifications/list`) keyed by a random device key that i
 attached to orders, bookings and support tickets; Help & Support sends real
 tickets (`/v1/support/tickets*`) with replies.
 
+Pharmacy + checkout offers (v2.10.0): the home module grid now shows six tiles —
+food, grocery, ride, shops, parcel and pharmacy (the old Offers tile on home was
+replaced by Pharmacy, with its own `module.pharmacy.json` definition, bundled
+art and `MfModules.pharmacy` style). Opening Pharmacy lists the pharmacy store
+and its products (medicine, health, baby, devices) and works exactly like the
+other modules: category filter, product page, cart and checkout. Offers remain
+on the bottom Offers tab and, during checkout, the coupon field lists all active
+offers as tappable chips that fill the coupon code for the server to validate.
+
 Runtime permissions (v2.9.0): the native `xyz.meerafoodi.app/permissions`
 channel in `MainActivity.kt` reports notifications, fine/coarse location and
 "Install unknown apps" state, shows the Android 13+ notification dialog with a
@@ -125,7 +134,7 @@ flutter run         # needs an attached Android device
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.9.0.apk` and publishes the `v2.9.0` GitHub Release).
+writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.10.0.apk` and publishes the `v2.10.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.

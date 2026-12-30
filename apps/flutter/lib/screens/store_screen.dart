@@ -32,6 +32,7 @@ class StoreScreen extends StatelessWidget {
     final accent = switch (store.service) {
       'grocery' => MfColors.grocery,
       'shop' => MfColors.shops,
+      'pharmacy' => MfColors.skyBlue,
       _ => MfColors.brand,
     };
     final products = state.catalog.productsOfStore(store.id);

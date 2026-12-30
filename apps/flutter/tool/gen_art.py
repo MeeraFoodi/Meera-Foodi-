@@ -28,6 +28,7 @@ BROWN_SOFT = "#FBE7C6"
 RED = "#D62839"
 RED_SOFT = "#FFE4E6"
 AMBER = "#F4A300"
+SKY_BLUE = "#0369A1"
 INK = "#1D2025"
 WHITE = "#FFFFFF"
 
@@ -371,6 +372,21 @@ def mod_offers(d):
     d.line([(336, 228), (208, 352)], fill=hex2rgb(WHITE), width=18)
 
 
+def mod_pharmacy(d):
+    # bottle body
+    d.rounded_rectangle([120, 160, 392, 420], radius=24, fill=hex2rgb("#E6F2FA"))
+    d.rounded_rectangle([140, 180, 372, 400], radius=16, fill=hex2rgb("#B8D8EE"))
+    # cap
+    d.rounded_rectangle([160, 120, 352, 180], radius=16, fill=hex2rgb(SKY_BLUE))
+    # cross on bottle
+    d.rectangle([226, 220, 286, 340], fill=hex2rgb(WHITE))
+    d.rectangle([206, 250, 306, 310], fill=hex2rgb(WHITE))
+    # pills around
+    for cx, cy, col in ((380, 380, "#FF6B7A"), (100, 360, AMBER), (400, 180, "#2F9E44")):
+        d.ellipse([cx - 24, cy - 24, cx + 24, cy + 24], fill=hex2rgb(col))
+    d.line([(200, 392), (312, 392)], fill=hex2rgb(SKY_BLUE), width=10)
+
+
 def main():
     poster_food()
     poster_grocery()
@@ -381,6 +397,7 @@ def main():
     cutout("module_shops.png", mod_shops)
     cutout("module_parcel.png", mod_parcel)
     cutout("module_offers.png", mod_offers)
+    cutout("module_pharmacy.png", mod_pharmacy)
     print("art written to", OUT)
 
 

@@ -18,7 +18,7 @@ import 'booking_parts.dart' show mfNormalizeBdPhone;
 Color mfOrderAccent(String service) => switch (service) {
       'grocery' => MfColors.grocery,
       'shop' => MfColors.shops,
-      'pharmacy' => MfColors.grocery,
+      'pharmacy' => MfColors.skyBlue,
       _ => MfColors.brand,
     };
 
@@ -566,6 +566,52 @@ class _OrderCheckoutSheetState extends State<_OrderCheckoutSheet> {
                   if (_error != null) setState(() => _error = null);
                 },
               ),
+              if (state.catalog.offers.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(Icons.local_offer_rounded, size: 15, color: accent),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        state.t('couponAvailable'),
+                        style: context.mfText.labelMedium?.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: accent),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final offer in state.catalog.offers)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(MfRadii.pill),
+                        onTap: _busy
+                            ? null
+                            : () {
+                                setState(() {
+                                  _coupon.text = offer.code;
+                                  _error = null;
+                                });
+                              },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: context.isDark ? 0.18 : 0.08),
+                            borderRadius: BorderRadius.circular(MfRadii.pill),
+                            border: Border.all(color: accent.withValues(alpha: 0.35)),
+                          ),
+                          child: Text(
+                            '${offer.emoji} ${offer.code}',
+                            style: context.mfText.labelMedium?.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: accent),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               if (multi) ...[
                 const SizedBox(height: 4),
                 Row(

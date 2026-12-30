@@ -62,6 +62,7 @@ class _ProductScreenState extends State<ProductScreen> {
   Color _accentFor(MfStore? store) => switch (store?.service) {
         'grocery' => MfColors.grocery,
         'shop' => MfColors.shops,
+        'pharmacy' => MfColors.skyBlue,
         _ => MfColors.brand,
       };
 
@@ -69,12 +70,14 @@ class _ProductScreenState extends State<ProductScreen> {
         'food' => state.t('mFood'),
         'grocery' => state.t('mGrocery'),
         'shop' => state.t('mShops'),
+        'pharmacy' => state.t('mPharmacy'),
         _ => null,
       };
 
   MfTone _serviceTone(MfStore? store) => switch (store?.service) {
         'grocery' => MfTone.green,
         'shop' => MfTone.violet,
+        'pharmacy' => MfTone.skyBlue,
         _ => MfTone.brand,
       };
 

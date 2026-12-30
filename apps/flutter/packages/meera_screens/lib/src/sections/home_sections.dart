@@ -221,6 +221,8 @@ class _ModuleTile extends StatelessWidget {
         return MfTone.violet;
       case 'parcel':
         return MfTone.brown;
+      case 'pharmacy':
+        return MfTone.skyBlue;
       case 'offers':
       case 'favourites':
         return MfTone.red;

@@ -20,6 +20,8 @@ class MfColors {
   static const Color shopsSoft = Color(0xFFE7DDFB);
   static const Color parcel = Color(0xFFB45309);
   static const Color parcelSoft = Color(0xFFFBE7C6);
+  static const Color skyBlue = Color(0xFF0369A1);
+  static const Color skyBlueSoft = Color(0xFFD6EAF8);
 
   // Supporting brand colours.
   static const Color red = Color(0xFFD62839);
@@ -203,6 +205,18 @@ class MfModules {
     labelEn: 'Parcel',
     subtitleBn: 'এক জায়গা থেকে আরেক জায়গায়',
     subtitleEn: 'Send across the city',
+  );
+
+  static const pharmacy = MfModuleStyle(
+    key: 'pharmacy',
+    accent: MfColors.skyBlue,
+    soft: MfColors.skyBlueSoft,
+    softDark: Color(0xFF1D2025),
+    icon: Icons.local_pharmacy_rounded,
+    labelBn: 'ফার্মেসি',
+    labelEn: 'Pharmacy',
+    subtitleBn: 'ঔষধ, স্বাস্থ্য ও যত্ন',
+    subtitleEn: 'Medicine, health & care',
   );
 
   static const offers = MfModuleStyle(
