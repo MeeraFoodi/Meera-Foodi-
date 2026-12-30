@@ -13,7 +13,6 @@ import {
   XCircle,
 } from "lucide-react";
 import * as PA from "@/lib/partner";
-import PartnerPayoutsCard from "@/components/PartnerPayouts";
 
 type Locale = "bn" | "en";
 
@@ -67,12 +66,13 @@ export default function MerchantWorkspace({
   token,
   locale,
   t,
-  onLedgerChanged,
+  show,
 }: {
   token: string;
   locale: Locale;
   t: (en: string, bn: string) => string;
-  onLedgerChanged?: () => void;
+  /** Which workspace card to render for the active app section. The component stays mounted so state (orders, filters, insights) survives section switches. */
+  show: "store" | "orders" | "insights" | "none";
 }) {
   /* ------------------------------ store state ---------------------------- */
   const [store, setStore] = useState<PA.StoreState | null>(null);
@@ -268,6 +268,7 @@ export default function MerchantWorkspace({
   return (
     <div className="stack">
       {/* ---------------------------- store status --------------------------- */}
+      {show === "store" ? (
       <div className="card" id="mw-store">
         <div className="row-between pp-head-row">
           <div>
@@ -400,8 +401,10 @@ export default function MerchantWorkspace({
           </>
         )}
       </div>
+      ) : null}
 
       {/* ------------------------------- orders ------------------------------ */}
+      {show === "orders" ? (
       <div className="card" id="mw-orders">
         <div className="row-between pp-head-row">
           <div>
@@ -588,8 +591,10 @@ export default function MerchantWorkspace({
           </div>
         )}
       </div>
+      ) : null}
 
       {/* ------------------------------ insights ----------------------------- */}
+      {show === "insights" ? (
       <div className="card" id="mw-insights">
         <div className="row-between pp-head-row">
           <div>
@@ -690,9 +695,7 @@ export default function MerchantWorkspace({
           </>
         )}
       </div>
-
-      {/* ------------------------------- payouts ----------------------------- */}
-      <PartnerPayoutsCard token={token} locale={locale} t={t} onRequested={onLedgerChanged} />
+      ) : null}
     </div>
   );
 }

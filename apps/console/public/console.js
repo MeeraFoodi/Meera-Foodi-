@@ -570,6 +570,7 @@
     app.textContent = "";
     document.documentElement.setAttribute("lang", S.lang);
     document.title = L("মীরা ফুডি কনসোল", "Meera Foodi Console");
+    if (S.view === "console") { app.appendChild(renderConsole()); updateCountdowns(); return; }
     app.appendChild(topbar());
     var main;
     if (S.view === "loading") main = h("div", { class: "center-wrap" }, h("div", { class: "card auth-card" }, spinner(L("নিরাপদভাবে যাচাই করা হচ্ছে…", "Checking securely…"))));
@@ -929,6 +930,7 @@
     OPS.tab = tab; OPS.notice = ""; OPS.error = ""; OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
     if (tab !== "support") OPS.ticketQuery = "";
     OPS.orderDetailId = ""; OPS.bookingDetailId = ""; OPS.orderActionErr = ""; OPS.orderActionBusy = "";
+    if (tab === "audit" && S.audit === null && !S.auditError && S.token) loadAudit();
     render();
   }
   function openSupportFor(ref) {
@@ -2085,11 +2087,6 @@
     if (OPS.notice !== "" && typeof OPS.notice === "object") addAlert(sec, OPS.notice.kind, OPS.notice.text);
     else if (OPS.notice) addAlert(sec, "ok", OPS.notice);
     addAlert(sec, "error", OPS.error);
-    var tabs = h("div", { class: "tabs ops-tabs", role: "tablist" });
-    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["reviews", L("রিভিউ", "Reviews")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["coupons", L("কুপন", "Coupons")], ["payouts", L("পেআউট", "Payouts")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")]].forEach(function (t) {
-      tabs.appendChild(h("button", { type: "button", class: "tab" + (OPS.tab === t[0] ? " on" : ""), role: "tab", "aria-selected": OPS.tab === t[0] ? "true" : "false", onclick: function () { setOpsTab(t[0]); } }, t[1]));
-    });
-    sec.appendChild(tabs);
     if (OPS.tab === "overview") sec.appendChild(opsOverviewPanel());
     else if (OPS.tab === "partners") sec.appendChild(opsPartnersPanel());
     else if (OPS.tab === "products") sec.appendChild(opsProductsPanel());
@@ -2103,10 +2100,26 @@
     return sec;
   }
 
-  function renderConsole() {
-    var wrap = h("div", { class: "console-wrap" });
+  function sectionTitle(tab) {
+    var map = {
+      overview: ["সারসংক্ষেপ", "Overview"],
+      partners: ["আবেদন", "Applications"],
+      products: ["পণ্য", "Products"],
+      reviews: ["রিভিউ", "Reviews"],
+      orders: ["অর্ডার", "Orders"],
+      bookings: ["রাইড ও পার্সেল", "Rides & parcels"],
+      coupons: ["কুপন", "Coupons"],
+      payouts: ["পেআউট", "Payouts"],
+      support: ["সাপোর্ট", "Support"],
+      fees: ["চার্জ", "Fees"],
+      audit: ["অডিট লগ", "Audit log"],
+      security: ["নিরাপত্তা ও অ্যাকাউন্ট", "Security & account"]
+    };
+    var m = map[tab] || map.overview;
+    return L(m[0], m[1]);
+  }
 
-    // header card
+  function securityCard() {
     var head = h("section", { class: "card" });
     head.appendChild(h("div", { class: "row-between" },
       h("div", null,
@@ -2139,13 +2152,10 @@
       h("button", { type: "button", class: "btn btn-sm", disabled: !!S.busy, onclick: function () { lockNow(false); } }, L("লক করুন", "Lock")),
       h("button", { type: "button", class: "btn btn-danger btn-sm", disabled: !!S.busy, onclick: function () { lockNow(true); } }, L("ডিভাইস ভুলে লক করুন", "Lock & forget device"))
     ));
-    wrap.appendChild(head);
+    return head;
+  }
 
-    // partner platform operations (applications, catalogue, fees, ledger)
-    wrap.appendChild(renderOps());
-    setTimeout(ensureOps, 0);
-
-    // audit card
+  function auditCard() {
     var audit = h("section", { class: "card" });
     audit.appendChild(h("div", { class: "row-between" },
       h("div", null,
@@ -2176,17 +2186,72 @@
         audit.appendChild(list);
       }
     }
-    wrap.appendChild(audit);
+    return audit;
+  }
 
-    // honest data note
+  function notesCard() {
     var notes = h("section", { class: "card" });
     notes.appendChild(h("div", { class: "eyebrow", text: L("এখনকার অবস্থা", "Current status") }));
     notes.appendChild(h("h2", { text: L("কী সার্ভারে আছে, কী এখনো ডিভাইসে", "What is on the server and what is still on-device") }));
     notes.appendChild(h("p", { class: "lead", text: L("রাইডার/দোকানদার আবেদন (ছবি ও ডকুমেন্টসহ), পণ্যের ক্যাটালগ ও মডারেশন, কমিশন/চার্জ, পার্টনারদের আয়-পেআউট লেজার এবং গ্রাহকদের সাপোর্ট টিকেট এখন Cloudflare KV-তে সার্ভারে থাকে ও উপরের অপারেশন সেকশন থেকে নিয়ন্ত্রণ করা যায়। গ্রাহক অর্ডার (খাবার/গ্রোসারি/শপ), রাইড ও পার্সেলও সার্ভারে (KV) থাকে এবং অ্যাপ/রাইডার/ওয়েবসাইট সেগুলো প্রসেস করে; উপরের “অর্ডার” ও “রাইড ও পার্সেল” ট্যাব থেকে অবস্থা-ফিল্টারসহ তালিকা, বিস্তারিত (পণ্য, ঠিকানা, গ্রাহক, রাইডার, ভাড়া/মোট, ইতিহাস) ও সংশ্লিষ্ট সাপোর্ট টিকেট দেখা যায়। “কুপন” ট্যাবে বানানো কুপন অ্যাপ/ওয়েবসাইটের অফার পেজ ও চেকআউটে সঙ্গে সঙ্গে লাগে; “পেআউট” ট্যাব থেকে দোকান ও রাইডারদের অনুরোধ অনুমোদন, পরিশোধ বা প্রত্যাখ্যান করা যায়; অর্ডারের বিস্তারিত থেকে রাইডার নিয়োগ/বদল, গ্রাহককে বার্তা ও অর্ডার বাতিল করা যায়। অনলাইন পেমেন্ট ও ওয়ালেট চালু নেই — শুধু ক্যাশ।", "Rider/merchant applications (with photos and documents), the product catalogue and moderation, commission/fees, partner earnings-payout ledgers and customer support tickets live server-side in Cloudflare KV and are controlled from the operations section above. Customer orders (food/grocery/shop), rides and parcels are also server-side (KV) and processed by the apps, Rider app and website; the Orders and Rides & parcels tabs above show status-filtered lists, full details (items, addresses, customer, rider, totals/history) and related support tickets. Coupons created in the Coupons tab go live immediately on the apps/website offers pages and checkout; the Payouts tab lets you approve, mark paid or reject merchant and rider requests; an order's detail view lets you assign/reassign a rider, message the customer and cancel the order. Online payment and wallet are not enabled — cash only.") }));
     notes.appendChild(h("p", { class: "hint", text: L("সীমাবদ্ধতা: KV ফ্রি টিয়ারে দিনে প্রায় ১,০০০ লেখা যায় — পাইলটের জন্য যথেষ্ট, বেশি অর্ডার এলে ডাটাবেসে (D1) সরানো দরকার। সেলফি ফেস ম্যাচিং স্বয়ংক্রিয় নয় — ম্যানুয়াল রিভিউ।", "Limits: the KV free tier allows about 1,000 writes/day — fine for the pilot, but high order volume needs a real database (D1). Selfie face matching is not automatic — it is reviewed manually.") }));
-    wrap.appendChild(notes);
+    return notes;
+  }
 
-    return wrap;
+  function renderConsole() {
+    var shell = h("div", { class: "app-shell" });
+
+    /* ------------------------------ sidebar ----------------------------- */
+    var side = h("aside", { class: "app-side" });
+    side.appendChild(h("div", { class: "side-brand" },
+      h("span", { class: "brand-mark", "aria-hidden": "true" }, "MF"),
+      h("span", null, "Meera Foodi", h("small", { text: L("প্রাইভেট কনসোল", "Private console") }))
+    ));
+    var nav = h("nav", { class: "tabs ops-tabs app-nav", role: "tablist", "aria-label": L("সেকশন", "Sections") });
+    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["reviews", L("রিভিউ", "Reviews")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["coupons", L("কুপন", "Coupons")], ["payouts", L("পেআউট", "Payouts")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")], ["audit", L("অডিট লগ", "Audit log")], ["security", L("নিরাপত্তা ও অ্যাকাউন্ট", "Security & account")]].forEach(function (t) {
+      nav.appendChild(h("button", { type: "button", class: "tab" + (OPS.tab === t[0] ? " on" : ""), role: "tab", "aria-selected": OPS.tab === t[0] ? "true" : "false", onclick: function () { setOpsTab(t[0]); } }, t[1]));
+    });
+    side.appendChild(nav);
+    side.appendChild(h("div", { class: "side-foot" },
+      h("div", { class: "side-role" }, L("রোল: ", "Role: "), h("b", { text: S.admin ? S.admin.role : "—" })),
+      h("button", { type: "button", class: "btn btn-sm btn-block", disabled: !!S.busy, onclick: function () { lockNow(false); } }, L("লক করুন", "Lock"))
+    ));
+    shell.appendChild(side);
+
+    /* --------------------------- main column --------------------------- */
+    var main = h("div", { class: "app-main" });
+    main.appendChild(h("header", { class: "appbar" },
+      h("div", { class: "appbar-title" },
+        h("div", { class: "eyebrow", text: L("মীরা ফুডি প্রাইভেট কনসোল", "Meera Foodi private console") }),
+        h("h1", { text: sectionTitle(OPS.tab) })
+      ),
+      h("div", { class: "appbar-actions" },
+        h("button", { type: "button", class: "lang-btn", onclick: toggleLang, "aria-label": "Language" }, S.lang === "en" ? "বাংলা" : "English"),
+        h("span", { class: "pill", text: S.admin ? S.admin.role : "—" }),
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () {
+          if (OPS.tab === "audit") { S.audit = null; S.auditError = ""; render(); loadAudit(); }
+          else if (OPS.tab === "security") refreshNow();
+          else refreshOps();
+        } }, L("রিফ্রেশ", "Refresh")),
+        h("button", { type: "button", class: "btn btn-sm", disabled: !!S.busy, onclick: function () { lockNow(false); } }, L("লক", "Lock"))
+      )
+    ));
+
+    var view = h("div", { class: "app-view" });
+    addAlert(view, "error", S.error);
+    if (OPS.tab === "security") {
+      view.appendChild(securityCard());
+    } else if (OPS.tab === "audit") {
+      if (S.audit === null && !S.auditError && S.token) setTimeout(loadAudit, 0);
+      view.appendChild(auditCard());
+    } else {
+      view.appendChild(renderOps());
+      if (OPS.tab === "overview") view.appendChild(notesCard());
+      setTimeout(ensureOps, 0);
+    }
+    main.appendChild(view);
+    shell.appendChild(main);
+    return shell;
   }
   function auditActionLabel(a) {
     var M = {

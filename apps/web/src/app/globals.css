@@ -1120,6 +1120,156 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
 .pp-wrap-wide { max-width: 1080px; }
 .pp-narrow { max-width: 560px; }
 
+/* ------------------------- merchant app shell ------------------------- */
+.mp-app {
+  display: grid;
+  grid-template-columns: 244px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.mp-side {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px 14px;
+  box-shadow: var(--shadow-sm);
+}
+.mp-brand { display: flex; align-items: center; gap: 10px; padding: 0 4px; }
+.mp-brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--red);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow: 0 8px 18px -8px rgba(200, 68, 11, 0.6);
+}
+.mp-brand b { display: block; font-family: var(--font-display); font-size: 15px; }
+.mp-brand small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.mp-nav { display: grid; gap: 4px; }
+.mp-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding: 10px 13px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 700;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.mp-nav-btn:hover { background: var(--surface-2); color: var(--ink); }
+.mp-nav-btn svg { flex: none; opacity: 0.85; }
+.mp-nav-btn.on {
+  background: var(--red);
+  color: #fff;
+  box-shadow: 0 10px 22px -12px rgba(200, 68, 11, 0.85);
+}
+.mp-nav-btn.on svg { opacity: 1; }
+.mp-side-foot { margin-top: auto; padding-top: 4px; }
+.mp-side-foot .mp-exit { width: 100%; color: var(--muted); }
+.mp-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.mp-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 20px;
+  box-shadow: var(--shadow-sm);
+}
+.mp-top-title .eyebrow { margin-bottom: 2px; }
+.mp-top h1 { font-size: clamp(20px, 3vw, 26px); }
+.mp-content { display: flex; flex-direction: column; gap: 16px; }
+.mp-content > .card,
+.mp-content > .stack > .card { margin-top: 0; box-shadow: var(--shadow-sm); }
+.mp-exit-mobile { display: none; }
+
+/* merchant entry / login card */
+.pp-entry-ic {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--red-soft);
+  color: var(--red);
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+}
+.pp-entry-login h3 { margin-bottom: 2px; }
+.pp-entry-sep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.pp-entry-sep::before,
+.pp-entry-sep::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.pp-entry-sep span { flex: none; }
+
+@media (max-width: 920px) {
+  .mp-app { grid-template-columns: 1fr; gap: 12px; }
+  .mp-side { position: static; padding: 6px; gap: 6px; border-radius: 18px; }
+  .mp-brand,
+  .mp-side-foot { display: none; }
+  .mp-nav {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mp-nav::-webkit-scrollbar { display: none; }
+  .mp-nav-btn {
+    flex: 0 0 auto;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 58px;
+    padding: 8px 14px;
+    font-size: 11.5px;
+    border-radius: 14px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .mp-top { padding: 12px 14px; }
+  .mp-exit-mobile { display: inline-flex; }
+}
+
 /* hero */
 .pp-hero {
   position: relative; overflow: hidden; border-radius: 26px; padding: 30px 30px 32px; color: #fff;

@@ -5,15 +5,20 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   Bike,
   Camera,
   CheckCircle2,
   ChevronRight,
+  ClipboardList,
   Clock,
+  FileText,
   Info,
+  LayoutDashboard,
   LoaderCircle,
   LogOut,
   MapPin,
+  Package,
   Pencil,
   Plus,
   RefreshCw,
@@ -33,6 +38,25 @@ import PartnerPayoutsCard from "@/components/PartnerPayouts";
 
 type Locale = "bn" | "en";
 type PhotoField = "nidFront" | "nidBack" | "selfie" | "licencePhoto" | "vehiclePhoto" | "tradeLicencePhoto";
+type MerchantSection = "dashboard" | "orders" | "products" | "earnings" | "insights" | "application";
+
+const MERCHANT_SECTIONS: { id: MerchantSection; en: string; bn: string; needsApproved?: boolean }[] = [
+  { id: "dashboard", en: "Dashboard", bn: "ড্যাশবোর্ড" },
+  { id: "orders", en: "Orders", bn: "অর্ডার", needsApproved: true },
+  { id: "products", en: "Products", bn: "পণ্য" },
+  { id: "earnings", en: "Earnings", bn: "আয় ও পেআউট" },
+  { id: "insights", en: "Insights", bn: "বিক্রির হিসাব", needsApproved: true },
+  { id: "application", en: "Application", bn: "আবেদন" },
+];
+
+const SECTION_TITLE: Record<MerchantSection, { en: string; bn: string }> = {
+  dashboard: { en: "Dashboard", bn: "ড্যাশবোর্ড" },
+  orders: { en: "Orders", bn: "অর্ডার" },
+  products: { en: "Products", bn: "পণ্য" },
+  earnings: { en: "Earnings & payouts", bn: "আয় ও পেআউট" },
+  insights: { en: "Sales insights", bn: "বিক্রির হিসাব" },
+  application: { en: "Application", bn: "আবেদন" },
+};
 
 const VEHICLES: { id: PA.PartnerForm["vehicleType"]; emoji: string; en: string; bn: string }[] = [
   { id: "bike", emoji: "🏍️", en: "Motorcycle", bn: "মোটরসাইকেল" },
@@ -288,6 +312,8 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
   /* navigation inside the portal */
   const [view, setView] = useState<"intro" | "restore" | "form">("intro");
   const [editing, setEditing] = useState(false);
+  /* active section of the merchant app shell */
+  const [mSection, setMSection] = useState<MerchantSection>("dashboard");
 
   /* application form */
   const [form, setForm] = useState<PA.PartnerForm>(PA.emptyPartnerForm);
@@ -894,8 +920,8 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
     const products = me.products || [];
     const canResubmit = app.status === "needs_info" || app.status === "rejected";
 
-    body = (
-      <div className="stack">
+    const notices = (
+      <>
         {signedOut ? (
           <div className="alert alert-info">
             <CheckCircle2 size={16} aria-hidden />
@@ -919,9 +945,12 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             </div>
           </div>
         ) : null}
+      </>
+    );
 
-        {/* status card */}
-        <div className="card">
+    /* ----------------------------- status card --------------------------- */
+    const statusCard = (
+      <div className="card">
           <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
             <div>
               <div className="eyebrow">{isMerchant ? t("Merchant partner", "দোকানদার পার্টনার") : t("Rider partner", "রাইডার পার্টনার")}</div>
@@ -963,7 +992,7 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
               <CheckCircle2 size={16} aria-hidden />
               <span className="small">
                 {isMerchant
-                  ? t("Congratulations! Your shop is approved. Manage your payout account, earnings and add products below — new or edited products go to admin moderation before appearing in the public catalogue.", "অভিনন্দন! আপনার দোকান অনুমোদিত হয়েছে। নিচে পেআউট অ্যাকাউন্ট, আয়ের হিসাব দেখুন ও পণ্য যোগ করুন — নতুন বা সম্পাদিত পণ্য অ্যাডমিন মডারেশনের পর পাবলিক ক্যাটালগে দেখা যায়।")
+                  ? t("Congratulations! Your shop is approved. Manage your payout account, earnings and products from the app sections — new or edited products go to admin moderation before appearing in the public catalogue.", "অভিনন্দন! আপনার দোকান অনুমোদিত হয়েছে। অ্যাপের সেকশন থেকে পেআউট অ্যাকাউন্ট, আয় ও পণ্য সামলান — নতুন বা সম্পাদিত পণ্য অ্যাডমিন মডারেশনের পর পাবলিক ক্যাটালগে দেখা যায়।")
                   : t("Congratulations! You are approved. Manage your payout account, earnings and products below.", "অভিনন্দন! আপনি অনুমোদিত হয়েছেন। নিচে পেআউট অ্যাকাউন্ট, আয়ের হিসাব ও পণ্য দেখুন।")}
               </span>
             </div>
@@ -1004,23 +1033,11 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             </button>
           </div>
         </div>
+    );
 
-        {isMerchant && app.status === "approved" && token ? (
-          <MerchantWorkspace
-            token={token}
-            locale={locale}
-            t={t}
-            onLedgerChanged={() => {
-              if (token) void loadEarnings(token);
-              setRefreshKey((k) => k + 1);
-            }}
-          />
-        ) : null}
-
-        {!isMerchant && app.status === "approved" ? <RiderDownload locale={locale} /> : null}
-
-        {/* payout account */}
-        <div className="card">
+    /* --------------------------- payout account -------------------------- */
+    const payoutAccountCard = (
+      <div className="card">
           <h3>
             <Wallet size={18} aria-hidden style={{ display: "inline", verticalAlign: "-3px", marginRight: 6 }} />
             {t("Payout account", "পেআউট অ্যাকাউন্ট")}
@@ -1127,9 +1144,11 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             {accBusy ? <LoaderCircle size={16} className="pp-spin" aria-hidden /> : <CheckCircle2 size={16} aria-hidden />} {accBusy ? t("Saving…", "সেভ হচ্ছে…") : t("Save payout account", "পেআউট অ্যাকাউন্ট সেভ করুন")}
           </button>
         </div>
+    );
 
-        {/* fee snapshot */}
-        <div className="card">
+    /* ---------------------------- fee snapshot --------------------------- */
+    const feeSnapCard = (
+      <div className="card">
           <h3>
             <ShieldCheck size={18} aria-hidden style={{ display: "inline", verticalAlign: "-3px", marginRight: 6 }} />
             {t("Commission & fees at the time of your application", "আপনার আবেদনের সময়ের কমিশন ও চার্জ")}
@@ -1138,9 +1157,11 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             <FeeRows kind={kind} fees={snap} locale={locale} />
           </div>
         </div>
+    );
 
-        {/* earnings */}
-        <div className="card">
+    /* ------------------------------ earnings ----------------------------- */
+    const earningsCard = (
+      <div className="card">
           <div className="row-between" style={{ alignItems: "flex-start" }}>
             <div>
               <h3>
@@ -1189,22 +1210,23 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
             </div>
           )}
         </div>
+    );
 
-        {!isMerchant && app.status === "approved" && token ? (
-          <PartnerPayoutsCard
-            token={token}
-            locale={locale}
-            t={t}
-            onRequested={() => {
-              if (token) void loadEarnings(token);
-              setRefreshKey((k) => k + 1);
-            }}
-          />
-        ) : null}
+    const riderPayoutsCard = !isMerchant && app.status === "approved" && token ? (
+      <PartnerPayoutsCard
+        token={token}
+        locale={locale}
+        t={t}
+        onRequested={() => {
+          if (token) void loadEarnings(token);
+          setRefreshKey((k) => k + 1);
+        }}
+      />
+    ) : null;
 
-        {/* products (merchant) */}
-        {isMerchant ? (
-          <div className="card">
+    /* --------------------------- products (merchant) --------------------- */
+    const productsCard = (
+      <div className="card">
             <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
               <div>
                 <h3>
@@ -1506,9 +1528,190 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
               </div>
             ) : null}
           </div>
-        ) : null}
-      </div>
     );
+
+    /* -------------------- merchant app shell (sections) ------------------ */
+    if (isMerchant) {
+      const visible = MERCHANT_SECTIONS.filter((s) => !s.needsApproved || app.status === "approved");
+      const active: MerchantSection = visible.some((s) => s.id === mSection) ? mSection : "dashboard";
+      const shopName = typeof d.shopName === "string" ? d.shopName : "";
+
+      const statusAlert =
+        app.status === "pending_review" ? (
+          <div className="alert alert-info mt-2">
+            <Clock size={16} aria-hidden />
+            <span className="small">{t("Automatic checks passed — the Meera Foodi team will approve or decide within 24 hours.", "স্বয়ংক্রিয় যাচাই পাস হয়েছে — Meera Foodi টিম ২৪ ঘণ্টার মধ্যে অনুমোদন বা সিদ্ধান্ত জানাবে।")}</span>
+          </div>
+        ) : app.status === "approved" ? (
+          <div className="alert mt-2 pp-alert-ok">
+            <CheckCircle2 size={16} aria-hidden />
+            <span className="small">{t("Your shop is live. Take orders, manage products and watch your earnings from the menu.", "আপনার দোকান চালু আছে। মেনু থেকে অর্ডার নিন, পণ্য সামলান ও আয় দেখুন।")}</span>
+          </div>
+        ) : app.status === "needs_info" ? (
+          <div className="alert alert-danger mt-2">
+            <AlertTriangle size={16} aria-hidden />
+            <span className="small">{t("Some information needs fixing — open the Application section, review the issues and resubmit.", "কিছু তথ্য ঠিক করতে হবে — আবেদন সেকশনে গিয়ে সমস্যাগুলো দেখে আবার জমা দিন।")}</span>
+          </div>
+        ) : (
+          <div className="alert alert-danger mt-2">
+            <AlertTriangle size={16} aria-hidden />
+            <span className="small">{t("Application rejected — check the reason in the Application section, then correct and resubmit.", "আবেদন প্রত্যাখ্যাত — আবেদন সেকশনে কারণ দেখুন, ঠিক করে আবার জমা দিন।")}</span>
+          </div>
+        );
+
+      const dashboardStatus = (
+        <div className="card">
+          <div className="row-between" style={{ alignItems: "flex-start", flexWrap: "wrap" }}>
+            <div>
+              <div className="eyebrow">{t("Merchant partner", "দোকানদার পার্টনার")}</div>
+              <h2 style={{ fontFamily: "var(--font-display)" }}>#{app.id}</h2>
+              {shopName ? <p className="hint">{shopName}</p> : null}
+            </div>
+            <StatusBadge status={app.status} locale={locale} />
+          </div>
+          {statusAlert}
+          <div className="row-wrap mt-2">
+            <button type="button" className="btn btn-sm" onClick={() => setMSection("application")}>
+              <FileText size={15} aria-hidden /> {t("Application details", "আবেদনের বিস্তারিত")}
+            </button>
+            {canResubmit ? (
+              <button type="button" className="btn btn-primary btn-sm" onClick={startEdit}>
+                <Pencil size={15} aria-hidden /> {t("Correct & resubmit", "তথ্য ঠিক করে আবার জমা দিন")}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      );
+
+      const balanceCard = (
+        <div className="card">
+          <div className="row-between" style={{ alignItems: "flex-start" }}>
+            <div>
+              <div className="eyebrow">{t("Current balance", "বর্তমান ব্যালেন্স")}</div>
+              <h2 style={{ fontFamily: "var(--font-display)" }}>{PA.partnerMoney(earnings ? earnings.balance : me.ledgerBalance, locale)}</h2>
+              <p className="hint">{t("Every order earning, fee and payout is recorded by the Meera Foodi team.", "প্রতিটি অর্ডারের আয়, ফি ও পেআউট Meera Foodi টিম লিপিবদ্ধ করে।")}</p>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => setMSection("earnings")}>
+              <Wallet size={15} aria-hidden /> {t("Earnings & payouts", "আয় ও পেআউট")} <ChevronRight size={15} aria-hidden />
+            </button>
+          </div>
+        </div>
+      );
+
+      body = (
+        <div className="mp-app">
+          <aside className="mp-side">
+            <div className="mp-brand">
+              <span className="mp-brand-mark" aria-hidden>
+                MF
+              </span>
+              <span>
+                <b>Meera Foodi</b>
+                <small>{t("Merchant app", "মার্চেন্ট অ্যাপ")}</small>
+              </span>
+            </div>
+            <nav className="mp-nav" aria-label={t("Sections", "সেকশন")}>
+              {visible.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`mp-nav-btn${active === s.id ? " on" : ""}`}
+                  aria-current={active === s.id ? "page" : undefined}
+                  onClick={() => setMSection(s.id)}
+                >
+                  {s.id === "dashboard" ? (
+                    <LayoutDashboard size={18} aria-hidden />
+                  ) : s.id === "orders" ? (
+                    <ClipboardList size={18} aria-hidden />
+                  ) : s.id === "products" ? (
+                    <Package size={18} aria-hidden />
+                  ) : s.id === "earnings" ? (
+                    <Wallet size={18} aria-hidden />
+                  ) : s.id === "insights" ? (
+                    <BarChart3 size={18} aria-hidden />
+                  ) : (
+                    <FileText size={18} aria-hidden />
+                  )}
+                  <span>{t(s.en, s.bn)}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="mp-side-foot">
+              <button type="button" className="btn btn-sm mp-exit" onClick={exitPortal}>
+                <LogOut size={15} aria-hidden /> {t("Exit", "বেরোন")}
+              </button>
+            </div>
+          </aside>
+          <div className="mp-main">
+            <header className="mp-top">
+              <div className="mp-top-title">
+                <div className="eyebrow">{shopName || `#${app.id}`}</div>
+                <h1>{t(SECTION_TITLE[active].en, SECTION_TITLE[active].bn)}</h1>
+              </div>
+              <div className="row-wrap">
+                <StatusBadge status={app.status} locale={locale} />
+                <button type="button" className="btn btn-sm" onClick={refreshAll} disabled={meLoading || earnLoading}>
+                  <RefreshCw size={15} aria-hidden /> {meLoading || earnLoading ? t("Refreshing…", "রিফ্রেশ হচ্ছে…") : t("Refresh", "রিফ্রেশ")}
+                </button>
+                <button type="button" className="btn btn-sm mp-exit-mobile" onClick={exitPortal}>
+                  <LogOut size={15} aria-hidden /> {t("Exit", "বেরোন")}
+                </button>
+              </div>
+            </header>
+            <div className="mp-content">
+              {active === "dashboard" || active === "application" ? notices : null}
+              {active === "dashboard" ? dashboardStatus : null}
+              {app.status === "approved" ? (
+                <MerchantWorkspace
+                  token={token}
+                  locale={locale}
+                  t={t}
+                  show={active === "dashboard" ? "store" : active === "orders" ? "orders" : active === "insights" ? "insights" : "none"}
+                />
+              ) : null}
+              {active === "dashboard" ? balanceCard : null}
+              {active === "products" ? productsCard : null}
+              {active === "earnings" ? (
+                <>
+                  {payoutAccountCard}
+                  {earningsCard}
+                  {app.status === "approved" ? (
+                    <PartnerPayoutsCard
+                      token={token}
+                      locale={locale}
+                      t={t}
+                      onRequested={() => {
+                        if (token) void loadEarnings(token);
+                        setRefreshKey((k) => k + 1);
+                      }}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+              {active === "application" ? (
+                <>
+                  {statusCard}
+                  {feeSnapCard}
+                </>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      );
+    } else {
+      /* ------------------------- rider stacked portal -------------------- */
+      body = (
+        <div className="stack">
+          {notices}
+          {statusCard}
+          {app.status === "approved" ? <RiderDownload locale={locale} /> : null}
+          {payoutAccountCard}
+          {feeSnapCard}
+          {earningsCard}
+          {riderPayoutsCard}
+        </div>
+      );
+    }
   } else if (session) {
     /* session exists but /me is loading or failed */
     if (meErr) {
@@ -1610,8 +1813,7 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
     );
   } else {
     /* ------------------------------ INTRO --------------------------- */
-    body = (
-      <div className="stack-lg">
+    const hero = (
         <section className={`pp-hero ${isMerchant ? "merchant" : "rider"}`}>
           <div className="pp-hero-top">
             <span className="pp-hero-badge" aria-hidden>
@@ -1636,23 +1838,28 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
                 )}
           </p>
           <div className="row-wrap mt-3">
-            <button type="button" className="btn btn-amber btn-lg" onClick={startNew}>
-              <Pencil size={17} aria-hidden /> {t("Start new application", "নতুন আবেদন শুরু করুন")}
-            </button>
-            <button
-              type="button"
-              className="btn pp-btn-ghost btn-lg"
-              onClick={() => {
-                setView("restore");
-                setRestore({ id: "", phone: "", busy: false, err: "" });
-              }}
-            >
-              <RotateCcw size={17} aria-hidden /> {t("Restore my application", "আগের আবেদন ফিরে পান")}
-            </button>
+            {!isMerchant ? (
+              <>
+                <button type="button" className="btn btn-amber btn-lg" onClick={startNew}>
+                  <Pencil size={17} aria-hidden /> {t("Start new application", "নতুন আবেদন শুরু করুন")}
+                </button>
+                <button
+                  type="button"
+                  className="btn pp-btn-ghost btn-lg"
+                  onClick={() => {
+                    setView("restore");
+                    setRestore({ id: "", phone: "", busy: false, err: "" });
+                  }}
+                >
+                  <RotateCcw size={17} aria-hidden /> {t("Restore my application", "আগের আবেদন ফিরে পান")}
+                </button>
+              </>
+            ) : null}
           </div>
         </section>
+    );
 
-        <div className="grid pp-two">
+    const howCard = (
           <div className="card">
             <h3>{t("How it works", "কীভাবে কাজ করে")}</h3>
             <ol className="pp-steps mt-2">
@@ -1687,7 +1894,9 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
               </li>
             </ol>
           </div>
+    );
 
+    const readyCard = (
           <div className="card">
             <h3>{t("What to keep ready", "যা প্রস্তুত রাখবেন")}</h3>
             <ul className="pp-checks mt-2">
@@ -1721,9 +1930,62 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
               )}
             </p>
           </div>
-        </div>
+    );
 
+    const feeCard = (
         <FeeCard kind={kind} fees={feesSafe} locale={locale} loading={feesLoading} error={feesErr} onRetry={() => void loadFees()} />
+    );
+
+    body = isMerchant ? (
+      <div className="stack-lg">
+        {hero}
+        <div className="grid pp-two">
+          <div className="card pp-entry-login">
+            <div className="pp-entry-ic" aria-hidden>
+              <Store size={22} />
+            </div>
+            <h3>{t("Log in to your merchant portal", "মার্চেন্ট পোর্টালে লগইন করুন")}</h3>
+            <p className="hint">
+              {t(
+                "Already applied? Open your portal with your application number and phone — application status, orders, products and earnings are all inside.",
+                "আগে আবেদন করেছেন? আবেদন নম্বর ও ফোন দিয়ে পোর্টাল খুলুন — আবেদনের অবস্থা, অর্ডার, পণ্য ও আয় সব এখানেই।",
+              )}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary btn-block mt-2"
+              onClick={() => {
+                setView("restore");
+                setRestore({ id: "", phone: "", busy: false, err: "" });
+              }}
+            >
+              <ArrowRight size={16} aria-hidden /> {t("Log in with application number", "আবেদন নম্বর দিয়ে লগইন")}
+            </button>
+            <div className="pp-entry-sep">
+              <span>{t("New to Meera Foodi?", "Meera Foodi-তে নতুন দোকানদার?")}</span>
+            </div>
+            <button type="button" className="btn btn-block" onClick={startNew}>
+              <Pencil size={16} aria-hidden /> {t("Start new application", "নতুন আবেদন শুরু করুন")}
+            </button>
+            <p className="hint">
+              {t("No application fee. Your shop goes live only after admin approval.", "আবেদনের কোনো ফি নেই। অ্যাডমিন অনুমোদনের পরই দোকান চালু হবে।")}
+            </p>
+          </div>
+          {howCard}
+        </div>
+        <div className="grid pp-two">
+          {readyCard}
+          {feeCard}
+        </div>
+      </div>
+    ) : (
+      <div className="stack-lg">
+        {hero}
+        <div className="grid pp-two">
+          {howCard}
+          {readyCard}
+        </div>
+        {feeCard}
       </div>
     );
   }
@@ -2186,13 +2448,19 @@ export default function PartnerPortal({ kind }: { kind: PA.PartnerKind }) {
     );
   }
 
+  const inAppShell = !!(sessionReady && session && me && isMerchant && !(editing && view === "form"));
+
   return (
     <div className="page pp-page">
       <div className="container">
-        <div className={session && me && !(editing && view === "form") ? "pp-wrap-wide" : "pp-wrap"}>
-          {head}
-          {body}
-        </div>
+        {inAppShell ? (
+          body
+        ) : (
+          <div className={session && me && !(editing && view === "form") ? "pp-wrap-wide" : "pp-wrap"}>
+            {head}
+            {body}
+          </div>
+        )}
       </div>
     </div>
   );
