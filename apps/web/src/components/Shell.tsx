@@ -48,7 +48,7 @@ export function Header() {
         <div className="container header-inner">
           <Link href="/" className="logo" aria-label="Meera Foodi home">
             {/* Brand icon is used unmodified from assets/brand */}
-            <img src="/brand/icon-original.png" alt="" width={36} height={36} style={{ borderRadius: 10 }} />
+            <img src="/brand/icon-original.png?v=2.12.1" alt="" width={36} height={36} style={{ borderRadius: 10 }} />
             <span className="brand-chip" aria-hidden="true">
               Meera <span className="brand-accent">Foodi</span>
             </span>
@@ -265,7 +265,7 @@ export function Footer() {
     <footer className="footer footer-slim">
       <div className="container footer-bottom">
         <Link href="/" className="logo">
-          <img src="/brand/icon-original.png" alt="" width={28} height={28} style={{ borderRadius: 8 }} />
+          <img src="/brand/icon-original.png?v=2.12.1" alt="" width={28} height={28} style={{ borderRadius: 8 }} />
           <span className="brand-chip">Meera <span className="brand-accent">Foodi</span></span>
         </Link>
         <span className="footer-copy">

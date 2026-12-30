@@ -14,8 +14,8 @@ export const metadata: Metadata = {
   applicationName: "Meera Foodi",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: [{ url: "/brand/favicon-48.png", sizes: "48x48", type: "image/png" }],
-    apple: [{ url: "/brand/icon-original.png" }],
+    icon: [{ url: "/brand/favicon-48.png?v=2.12.1", sizes: "48x48", type: "image/png" }],
+    apple: [{ url: "/brand/icon-original.png?v=2.12.1" }],
   },
   openGraph: {
     title: "Meera Foodi — Everything you need, one app",

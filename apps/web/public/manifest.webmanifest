@@ -10,18 +10,18 @@
   "lang": "bn",
   "icons": [
     {
-      "src": "/brand/favicon-48.png",
+      "src": "/brand/favicon-48.png?v=2.12.1",
       "sizes": "48x48",
       "type": "image/png"
     },
     {
-      "src": "/brand/icon-original.png",
+      "src": "/brand/icon-original.png?v=2.12.1",
       "sizes": "any",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/brand/adaptive-foreground.png",
+      "src": "/brand/adaptive-foreground.png?v=2.12.1",
       "sizes": "any",
       "type": "image/png",
       "purpose": "maskable"
