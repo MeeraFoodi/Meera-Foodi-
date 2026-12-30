@@ -20,7 +20,7 @@ export function createInitialState(): AppState {
       perKmFee: 15,
       riderPerKmFee: 12,
       maintenanceMode: false,
-      appVersion: "2.9.0",
+      appVersion: "2.10.0",
       forceUpdate: false,
     },
     locale: "bn",
