@@ -23,9 +23,46 @@ class MfLocator {
 
   static const Duration _freshFor = Duration(seconds: 90);
 
+  /// Asks for location permission (when [request] is true and Android still
+  /// allows the dialog) and reports whether GPS is ready to use, without
+  /// waiting for a position fix. Never throws.
+  static Future<MfLocateStatus> ensurePermission({bool request = true}) async {
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied && request) {
+        permission = await Geolocator.requestPermission().timeout(
+              const Duration(seconds: 90),
+              onTimeout: () => LocationPermission.denied,
+            );
+      }
+      if (permission == LocationPermission.deniedForever) return MfLocateStatus.deniedForever;
+      final granted = permission == LocationPermission.always || permission == LocationPermission.whileInUse;
+      if (!granted) return MfLocateStatus.denied;
+      if (!await Geolocator.isLocationServiceEnabled()) return MfLocateStatus.serviceOff;
+      return MfLocateStatus.ok;
+    } catch (_) {
+      return MfLocateStatus.failed;
+    }
+  }
+
+  static Future<bool> openAppSettings() async {
+    try {
+      return await Geolocator.openAppSettings();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> openLocationSettings() async {
+    try {
+      return await Geolocator.openLocationSettings();
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<MfLocateResult> currentPosition({Duration timeLimit = const Duration(seconds: 9)}) async {
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) return const MfLocateResult(MfLocateStatus.serviceOff);
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission().timeout(
@@ -34,7 +71,9 @@ class MfLocator {
             );
       }
       if (permission == LocationPermission.deniedForever) return const MfLocateResult(MfLocateStatus.deniedForever);
-      if (permission == LocationPermission.denied) return const MfLocateResult(MfLocateStatus.denied);
+      final granted = permission == LocationPermission.always || permission == LocationPermission.whileInUse;
+      if (!granted) return const MfLocateResult(MfLocateStatus.denied);
+      if (!await Geolocator.isLocationServiceEnabled()) return const MfLocateResult(MfLocateStatus.serviceOff);
 
       Position? last;
       try {

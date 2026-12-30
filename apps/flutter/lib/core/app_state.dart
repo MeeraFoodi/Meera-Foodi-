@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -10,6 +11,7 @@ import 'booking.dart';
 import 'catalog.dart';
 import 'images.dart';
 import 'order.dart';
+import 'permissions.dart';
 import 'place.dart';
 import 'push.dart';
 import 'strings.dart';
@@ -172,6 +174,8 @@ class AppState extends ChangeNotifier {
   static const _kNotifyKey = 'mf.notifyKey';
   static const _kNotifsRead = 'mf.notifs.read';
   static const _kSupportIds = 'mf.support.ids';
+  static const _kNotifAsked = 'mf.notifAsked';
+  static const _kLocAsked = 'mf.locAsked';
 
   bool get onboarded => _prefs.getBool(_kOnboarded) ?? false;
 
@@ -199,6 +203,58 @@ class AppState extends ChangeNotifier {
       // Push registration must never disturb the app.
     }
   }
+
+  // ------------------------- runtime permissions -------------------------
+  MfPermissionStatus _permissionStatus = MfPermissionStatus.allGranted;
+
+  /// Latest known Android permission state (notifications, location, install).
+  MfPermissionStatus get permissionStatus => _permissionStatus;
+
+  /// Re-reads permission state without prompting (after returning from
+  /// Android settings or resuming the app).
+  Future<MfPermissionStatus> refreshPermissions() async {
+    final next = await MfPermissions.status();
+    if (next != _permissionStatus) {
+      final wasNotifications = _permissionStatus.notifications;
+      _permissionStatus = next;
+      notifyListeners();
+      if (!wasNotifications && next.notifications) unawaited(registerPush());
+    }
+    return _permissionStatus;
+  }
+
+  bool get notificationPromptAsked => _prefs.getBool(_kNotifAsked) ?? false;
+
+  /// Asks Android for notification permission (first launch or Profile →
+  /// Permissions). Returns whether notifications are enabled afterwards.
+  Future<bool> requestNotifications() async {
+    await _prefs.setBool(_kNotifAsked, true);
+    await MfPermissions.requestNotifications();
+    final status = await refreshPermissions();
+    if (status.notifications) await registerPush();
+    return status.notifications;
+  }
+
+  /// First launch: automatically asks the Android 13+ notification permission
+  /// once. Never blocks the app if denied; everything else stays usable.
+  Future<void> ensureNotificationPermissionOnLaunch() async {
+    await refreshPermissions();
+    if (notificationPromptAsked) return;
+    await _prefs.setBool(_kNotifAsked, true);
+    if (_permissionStatus.notifications) return;
+    await MfPermissions.requestNotifications();
+    await refreshPermissions();
+  }
+
+  /// Called whenever the app returns to the foreground so settings changes
+  /// (permissions / installer access) are picked up without restarting.
+  Future<void> handleAppResume() async {
+    await refreshPermissions();
+  }
+
+  bool get locationPromptAsked => _prefs.getBool(_kLocAsked) ?? false;
+
+  Future<void> markLocationPromptAsked() => _prefs.setBool(_kLocAsked, true);
 
   Set<String> get readNotificationIds => (_prefs.getStringList(_kNotifsRead) ?? const <String>[]).toSet();
 

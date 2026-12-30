@@ -817,11 +817,29 @@ class _PermissionsSheetState extends State<_PermissionsSheet> with WidgetsBindin
                   await RiderPermissions.requestNotifications();
                 }),
               ),
+              Divider(height: 1, color: context.mfLine),
+              _PermissionRow(
+                icon: Icons.install_mobile_rounded,
+                title: state.t('installPermissionOn'),
+                ok: st.canInstall,
+                okLabel: state.t('installPermissionOn'),
+                offLabel: state.t('installPermissionOff'),
+                actionLabel: state.t('allowInstall'),
+                busy: _busy,
+                onAction: () => _run(() async {
+                  await RiderPermissions.openInstallSettings();
+                }),
+              ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: () => RiderPermissions.openNotificationSettings(),
+                    icon: const Icon(Icons.notifications_none_rounded, size: 17),
+                    label: Text(state.t('notificationSettingsOpen')),
+                  ),
                   OutlinedButton.icon(
                     onPressed: () => RiderPermissions.openLocationSettings(),
                     icon: const Icon(Icons.map_rounded, size: 17),

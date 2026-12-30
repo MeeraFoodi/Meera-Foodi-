@@ -7,6 +7,7 @@ import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
 import '../core/bd_locations.dart';
+import '../core/app_state.dart';
 import '../core/catalog.dart';
 import '../core/geo.dart';
 import '../core/location.dart';
@@ -48,13 +49,14 @@ class MapPickScreen extends StatefulWidget {
   State<MapPickScreen> createState() => _MapPickScreenState();
 }
 
-class _MapPickScreenState extends State<MapPickScreen> {
+class _MapPickScreenState extends State<MapPickScreen> with WidgetsBindingObserver {
   final MapController _controller = MapController();
   late LatLng _center = LatLng(widget.initialLat ?? kDhakaLat, widget.initialLng ?? kDhakaLng);
   bool _locating = false;
   bool _confirming = false;
   bool _lookingUp = false;
   String? _notice;
+  MfLocateStatus? _gpsIssue;
   Timer? _debounce;
   int _seq = 0;
   MfPlace? _reverse;
@@ -64,16 +66,74 @@ class _MapPickScreenState extends State<MapPickScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     BdLocations.load().then((loc) {
       if (mounted) setState(() => _bd = loc);
     }).catchError((_) {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAskLocationOnOpen());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    if (lifecycle == AppLifecycleState.resumed && _gpsIssue != null) {
+      unawaited(_recheckGps());
+    }
+  }
+
+  String _noticeForGpsIssue(AppState state, MfLocateStatus status) => switch (status) {
+        MfLocateStatus.serviceOff => state.t('gpsOff'),
+        MfLocateStatus.denied => state.t('gpsDenied'),
+        MfLocateStatus.deniedForever => state.t('gpsDeniedForever'),
+        _ => state.t('gpsFailed'),
+      };
+
+  Future<void> _maybeAskLocationOnOpen() async {
+    if (!mounted) return;
+    final state = AppScope.read(context);
+    if (state.locationPromptAsked) return;
+    await state.markLocationPromptAsked();
+    if (!mounted) return;
+    final res = await MfLocator.ensurePermission();
+    if (!mounted || res == MfLocateStatus.ok) return;
+    setState(() {
+      _gpsIssue = res;
+      _notice = _noticeForGpsIssue(state, res);
+    });
+  }
+
+  Future<void> _recheckGps() async {
+    final res = await MfLocator.ensurePermission(request: false);
+    if (!mounted) return;
+    if (res == MfLocateStatus.ok) {
+      if (_gpsIssue != null) {
+        setState(() {
+          _gpsIssue = null;
+          _notice = null;
+        });
+      }
+    } else if (_gpsIssue != null) {
+      final state = AppScope.read(context);
+      setState(() {
+        _gpsIssue = res;
+        _notice = _noticeForGpsIssue(state, res);
+      });
+    }
+  }
+
+  Future<void> _openGpsSettings() async {
+    if (_gpsIssue == MfLocateStatus.serviceOff) {
+      await MfLocator.openLocationSettings();
+    } else {
+      await MfLocator.openAppSettings();
+    }
   }
 
   void _onCenterChanged(LatLng c) {
@@ -81,6 +141,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
     setState(() {
       _center = c;
       _notice = null;
+      _gpsIssue = null;
     });
     _debounce?.cancel();
     _seq++; // invalidate any reverse lookup still in flight for the old pin
@@ -120,6 +181,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
     setState(() {
       _locating = true;
       _notice = null;
+      _gpsIssue = null;
     });
     final fix = await MfLocator.currentPosition();
     if (!mounted) return;
@@ -138,13 +200,13 @@ class _MapPickScreenState extends State<MapPickScreen> {
         _debounce?.cancel();
         _lookup(p);
       case MfLocateStatus.serviceOff:
-        setState(() => _notice = state.t('gpsOff'));
       case MfLocateStatus.denied:
-        setState(() => _notice = state.t('gpsDenied'));
       case MfLocateStatus.deniedForever:
-        setState(() => _notice = state.t('gpsDeniedForever'));
       case MfLocateStatus.failed:
-        setState(() => _notice = state.t('gpsFailed'));
+        setState(() {
+          _gpsIssue = fix.status;
+          _notice = _noticeForGpsIssue(state, fix.status);
+        });
     }
   }
 
@@ -168,6 +230,7 @@ class _MapPickScreenState extends State<MapPickScreen> {
     setState(() {
       _center = p;
       _notice = null;
+      _gpsIssue = null;
       _lookingUp = false;
       _reverse = picked.copyWith(areaId: nearest?.id, source: 'map');
       _reverseAt = p;
@@ -361,7 +424,23 @@ class _MapPickScreenState extends State<MapPickScreen> {
                       ),
                       if (_notice != null) ...[
                         const SizedBox(height: 10),
-                        Text(_notice!, style: context.mfText.bodySmall?.copyWith(color: MfColors.danger, fontSize: 12.5)),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(_notice!, style: context.mfText.bodySmall?.copyWith(color: MfColors.danger, fontSize: 12.5)),
+                            ),
+                            if (_gpsIssue != null)
+                              TextButton(
+                                onPressed: _openGpsSettings,
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                                  minimumSize: const Size(40, 32),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                child: Text(state.t('openSettings'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                              ),
+                          ],
+                        ),
                       ],
                       const SizedBox(height: 12),
                       MfButton(

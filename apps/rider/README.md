@@ -1,4 +1,4 @@
-# Meera Foodi Rider (v1.5.0)
+# Meera Foodi Rider (v1.6.0)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
 live ride, parcel and food/grocery/shop delivery order requests from the
@@ -8,7 +8,7 @@ track earnings. Bangla by default, English toggle, light / dark / system theme,
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.5.0+6`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.6.0+7`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - **Rider-only palette** (`lib/core/theme.dart`): primary blue `#1D4ED8`,
   secondary violet `#6D28D9`, light cream background `#FEF6E5`, dark navy
   background `#0E1626` (injected into `meera_ui` via `MfThemeColors`; the
@@ -154,6 +154,16 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
 - `GET /v1/rider/trips`, `GET /v1/rider/earnings`.
 - `GET /v1/route`, `GET /v1/config`, `GET /v1/app/latest/rider`.
 
+Runtime permissions (v1.6.0): both `requestNotifications` and
+`requestBackgroundLocation` complete from `onRequestPermissionsResult`, so Dart
+receives the real answer from Android's dialog. Notifications are asked once
+automatically at first launch (even without Firebase, never doubled with
+Firebase's own request), while foreground then background location stay
+sequential when going online. The permissions sheet now also shows app-update
+install access with an Allow button and a notification-settings shortcut; the
+in-app updater re-checks install access on resume and reopens the installer
+once granted. Denying any permission keeps the app usable.
+
 ## Honest limits in this release
 
 - **Background push is best-effort and only while online.** FCM offers are sent
@@ -186,12 +196,12 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
 cd apps/rider
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 24 tests: strings parity, models, API (incl. route steps + push token), state flow (ride/parcel + order delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn UI, layouts
+flutter test        # 25 tests: strings parity, models, API (incl. route steps + push token), state flow (ride/parcel + order delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn UI, layouts
 flutter run         # needs an attached Android device
 ```
 
 CI: `.github/workflows/rider-android.yml` builds, signs, tests and publishes
-`MeeraFoodiRider-v1.5.0.apk` on GitHub Release `rider-v1.5.0` (tag prefix
+`MeeraFoodiRider-v1.6.0.apk` on GitHub Release `rider-v1.6.0` (tag prefix
 `rider-v` keeps it separate from customer releases). The workflow writes
 `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` GitHub
 secret before the build; the file is git-ignored and never committed. Android permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS` (Android 13+

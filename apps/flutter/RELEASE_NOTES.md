@@ -1,3 +1,22 @@
+## Meera Foodi — Android APK (v2.9.0)
+
+Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.9.0 adds multi-store cart and checkout plus complete runtime permission handling.
+
+### New in v2.9.0
+- **Multi-store cart and checkout** — the cart groups items by store and can hold items from several stores at once. One checkout sends all stores together (`POST /v1/orders/multi`): each store becomes its own order with its own delivery fee, rider and 4-digit delivery PIN, and a coupon applies to every eligible store order (stores below a coupon's minimum skip that coupon instead of failing the checkout). Cart, Orders and tracking show every active order from the same checkout together, and all active orders stay resumable.
+- **Permissions at the right moment** — on first launch the app asks for Android 13+ notifications automatically (and keeps working if you say no). Location is requested the first time you open the place picker or use GPS, with a Settings shortcut and automatic re-check when you return. A new **Profile → Permissions** sheet shows live status for notifications, location and app-update installs, with one-tap Allow and Settings buttons.
+- **Updater resume re-check** — if Android asks you to allow app installs, the update sheet re-checks when you return from Settings and opens the installer automatically once access is granted. Denying a permission never blocks browsing, cart, ordering, ride/parcel booking or tracking.
+- **Everything from v2.8.0 stays** — moderated per-item reviews on delivered orders, background push notifications through Firebase Cloud Messaging, live approved merchant shops and products with cash-on-delivery ordering, server-validated coupons, in-app support tickets, the complete Bangladesh location list, variant-aware checkout with live map tracking, road route, ETA and 4-digit delivery PIN, and live ride/parcel booking with nearby-first dispatch. Online payment and wallet top-up remain “শীঘ্রই আসছে” (coming soon); payments are cash only.
+
+### Notes
+- App id `xyz.meerafoodi.app`, version `2.9.0` (290). Minimum Android 7.0 (API 24).
+- Signed with the Meera Foodi release keystore, so it updates over v2.8.0 in place.
+- Permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS` (asked once at first launch and in Profile → Permissions), `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` (asked when using GPS/place picker), `REQUEST_INSTALL_PACKAGES` (in-app updates). Camera/files use Android's system pickers; calls open the dialer externally. No `CALL_PHONE`, camera or background-location permission is used.
+- Map tiles and place data: © OpenStreetMap contributors; bundled Bangladesh locations derived from HedaetShahriar/bangladesh-locations-dataset v1.5.0 (MIT, licence in `assets/data/bd_locations_LICENSE.txt`). Photos: free-licensed, credited in `assets/img/CREDITS.md`.
+- Built on Flutter 3.50.4. `flutter analyze` clean; 148 automated tests pass.
+
+---
+
 ## Meera Foodi — Android APK (v2.8.0)
 
 Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops and parcel in one place, in Bangla or English, light or dark. v2.8.0 adds moderated product reviews for delivered order items.

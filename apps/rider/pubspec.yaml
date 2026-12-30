@@ -1,7 +1,7 @@
 name: meera_rider
 description: "Meera Foodi Rider — live ride and parcel trips for approved Meera Foodi riders."
 publish_to: 'none'
-version: 1.5.0+6
+version: 1.6.0+7
 
 environment:
   sdk: ^3.9.0

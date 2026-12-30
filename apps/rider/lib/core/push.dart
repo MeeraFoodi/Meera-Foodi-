@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 
 /// Background/terminated FCM handler for new ride/parcel/order offers.
 @pragma('vm:entry-point')
@@ -33,7 +34,12 @@ class MfRiderPush {
       await Firebase.initializeApp();
       FirebaseMessaging.onBackgroundMessage(meeraRiderFcmBackgroundHandler);
       final messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
+      // Android permission is requested once by the app's own flow (works even
+      // without Firebase and never shows two dialogs). Other platforms use
+      // Firebase's request helper.
+      if (defaultTargetPlatform != TargetPlatform.android) {
+        await messaging.requestPermission(alert: true, badge: true, sound: true);
+      }
       _ready = true;
       return true;
     } catch (_) {

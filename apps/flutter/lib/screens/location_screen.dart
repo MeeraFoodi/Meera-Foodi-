@@ -5,6 +5,7 @@ import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
 import '../core/api.dart';
+import '../core/app_state.dart';
 import '../core/bd_locations.dart';
 import '../core/geo.dart';
 import '../core/location.dart';
@@ -27,7 +28,7 @@ class LocationScreen extends StatefulWidget {
   State<LocationScreen> createState() => _LocationScreenState();
 }
 
-class _LocationScreenState extends State<LocationScreen> {
+class _LocationScreenState extends State<LocationScreen> with WidgetsBindingObserver {
   final TextEditingController _search = TextEditingController();
   late final TextEditingController _address;
   Timer? _debounce;
@@ -39,25 +40,90 @@ class _LocationScreenState extends State<LocationScreen> {
   bool _saving = false;
   bool _locating = false;
   String? _notice;
+  MfLocateStatus? _gpsIssue;
   BdLocations? _bd;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final state = AppScope.read(context);
     _place = state.startPlace;
     _address = TextEditingController(text: state.address);
     BdLocations.load().then((loc) {
       if (mounted) setState(() => _bd = loc);
     }).catchError((_) {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeAskLocationOnOpen());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _search.dispose();
     _address.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    if (lifecycle == AppLifecycleState.resumed && _gpsIssue != null) {
+      unawaited(_recheckGps());
+    }
+  }
+
+  String _noticeForGpsIssue(AppState state, MfLocateStatus status) => switch (status) {
+        MfLocateStatus.serviceOff => state.t('gpsOff'),
+        MfLocateStatus.denied => state.t('gpsDenied'),
+        MfLocateStatus.deniedForever => state.t('gpsDeniedForever'),
+        _ => state.t('gpsFailed'),
+      };
+
+  /// First time the place picker opens: ask for location permission once so a
+  /// fresh install prompts automatically. Manual search / browse stays usable
+  /// when the permission is denied.
+  Future<void> _maybeAskLocationOnOpen() async {
+    if (!mounted) return;
+    final state = AppScope.read(context);
+    if (state.locationPromptAsked) return;
+    await state.markLocationPromptAsked();
+    if (!mounted) return;
+    final res = await MfLocator.ensurePermission();
+    if (!mounted) return;
+    if (res == MfLocateStatus.ok) return;
+    setState(() {
+      _gpsIssue = res;
+      _notice = _noticeForGpsIssue(state, res);
+    });
+  }
+
+  /// Returning from Android settings: clear the location banner automatically
+  /// once the permission or GPS toggle is enabled.
+  Future<void> _recheckGps() async {
+    final res = await MfLocator.ensurePermission(request: false);
+    if (!mounted) return;
+    if (res == MfLocateStatus.ok) {
+      if (_gpsIssue != null) {
+        setState(() {
+          _gpsIssue = null;
+          _notice = null;
+        });
+      }
+    } else if (_gpsIssue != null) {
+      final state = AppScope.read(context);
+      setState(() {
+        _gpsIssue = res;
+        _notice = _noticeForGpsIssue(state, res);
+      });
+    }
+  }
+
+  Future<void> _openGpsSettings() async {
+    if (_gpsIssue == MfLocateStatus.serviceOff) {
+      await MfLocator.openLocationSettings();
+    } else {
+      await MfLocator.openAppSettings();
+    }
   }
 
   void _onSearchChanged(String raw) {
@@ -124,6 +190,7 @@ class _LocationScreenState extends State<LocationScreen> {
     setState(() {
       _place = withArea;
       _notice = null;
+      _gpsIssue = null;
     });
     FocusScope.of(context).unfocus();
   }
@@ -134,18 +201,18 @@ class _LocationScreenState extends State<LocationScreen> {
     setState(() {
       _locating = true;
       _notice = null;
+      _gpsIssue = null;
     });
     final fix = await MfLocator.currentPosition();
     if (!mounted) return;
     if (fix.status != MfLocateStatus.ok) {
+      final permissionIssue = fix.status == MfLocateStatus.serviceOff ||
+          fix.status == MfLocateStatus.denied ||
+          fix.status == MfLocateStatus.deniedForever;
       setState(() {
         _locating = false;
-        _notice = switch (fix.status) {
-          MfLocateStatus.serviceOff => state.t('gpsOff'),
-          MfLocateStatus.denied => state.t('gpsDenied'),
-          MfLocateStatus.deniedForever => state.t('gpsDeniedForever'),
-          _ => state.t('gpsFailed'),
-        };
+        _gpsIssue = permissionIssue ? fix.status : null;
+        _notice = _noticeForGpsIssue(state, fix.status);
       });
       return;
     }
@@ -376,7 +443,7 @@ class _LocationScreenState extends State<LocationScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
                 decoration: BoxDecoration(
                   color: MfColors.danger.withValues(alpha: dark ? 0.2 : 0.08),
                   borderRadius: BorderRadius.circular(MfRadii.m),
@@ -391,6 +458,11 @@ class _LocationScreenState extends State<LocationScreen> {
                         style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: context.mfInk, height: 1.35),
                       ),
                     ),
+                    if (_gpsIssue != null)
+                      TextButton(
+                        onPressed: _openGpsSettings,
+                        child: Text(state.t('openSettings'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
                   ],
                 ),
               ),

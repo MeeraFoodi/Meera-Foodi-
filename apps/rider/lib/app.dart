@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
@@ -40,6 +42,14 @@ class MeeraRiderApp extends StatefulWidget {
 class _MeeraRiderAppState extends State<MeeraRiderApp> {
   bool _splashDone = false;
   DateTime? _backgroundAt;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.state.ensureNotificationPermissionOnLaunch());
+    });
+  }
 
   _Stage get _stage {
     final s = widget.state;

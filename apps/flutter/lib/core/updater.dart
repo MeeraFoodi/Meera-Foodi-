@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// Fallback/display version; keep in sync with pubspec `version:` and the
 /// GitHub workflow `VERSION_NAME`.
-const String kAppVersion = '2.8.0';
+const String kAppVersion = '2.9.0';
 
 class _DigestSink implements Sink<crypto.Digest> {
   crypto.Digest? value;
@@ -47,6 +47,20 @@ class MfUpdater {
       // Platform channel unavailable (tests) — use the compiled constant.
     }
     return kAppVersion;
+  }
+
+  /// Whether Android already allows this app to open the package installer
+  /// (Android 8+ "Install unknown apps" access). Used to re-check after the
+  /// user returns from system settings.
+  static Future<bool> canInstall() async {
+    try {
+      final result = await _channel.invokeMethod<bool>('canInstall');
+      return result ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
   }
 
   /// Opens the Android package installer for a downloaded APK. Returns

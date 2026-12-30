@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
+import 'dart:async';
+
 import '../app.dart';
 import '../core/app_state.dart';
+import '../core/location.dart';
 import '../core/nav.dart';
+import '../core/permissions.dart';
 import '../core/ui.dart';
 import 'about_screen.dart';
 import 'favourites_screen.dart';
@@ -267,6 +271,17 @@ class ProfileTab extends StatelessWidget {
                             : '${state.t('currentVersion')} ${state.currentVersion}',
                         onTap: () => showAppUpdateSheet(context, initialRelease: state.availableUpdate, manual: true),
                       ),
+                      Divider(height: 1, color: context.mfLine),
+                      _MenuRow(
+                        icon: Icons.verified_user_outlined,
+                        iconColor: MfColors.ride,
+                        title: state.t('permissionsTitle'),
+                        subtitle: state.t('permissionsHintShort'),
+                        onTap: () => showMfSheet<void>(
+                          context: context,
+                          builder: (_) => _PermissionsSheet(state: state),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -348,6 +363,216 @@ class ProfileTab extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Permission sheet: live status of notifications, location and unknown-source
+/// installs, each with an action. Re-checks automatically when the user
+/// returns from Android settings so a denied permission never blocks the app.
+class _PermissionsSheet extends StatefulWidget {
+  const _PermissionsSheet({required this.state});
+
+  final AppState state;
+
+  @override
+  State<_PermissionsSheet> createState() => _PermissionsSheetState();
+}
+
+class _PermissionsSheetState extends State<_PermissionsSheet> with WidgetsBindingObserver {
+  MfPermissionStatus? _status;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final st = await widget.state.refreshPermissions();
+    if (!mounted) return;
+    setState(() => _status = st);
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    final st = _status;
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        decoration: BoxDecoration(
+          color: context.mfSurface,
+          borderRadius: BorderRadius.circular(MfRadii.l),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: context.mfLine, borderRadius: BorderRadius.circular(4)),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(state.t('permissionsTitle'), style: context.mfText.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(
+                state.t('permissionsHint'),
+                style: context.mfText.bodySmall?.copyWith(color: context.mfInkSoft, height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              if (st == null)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
+                )
+              else ...[
+                _PermissionRow(
+                  icon: Icons.notifications_active_rounded,
+                  title: state.t('notificationPermissionOn'),
+                  ok: st.notifications,
+                  okLabel: state.t('notificationPermissionOn'),
+                  offLabel: state.t('notificationPermissionOff'),
+                  actionLabel: state.t('allowNotifications'),
+                  busy: _busy,
+                  onAction: () => _run(() async {
+                    await state.requestNotifications();
+                  }),
+                ),
+                Divider(height: 1, color: context.mfLine),
+                _PermissionRow(
+                  icon: Icons.my_location_rounded,
+                  title: state.t('locationPermissionOn'),
+                  ok: st.foregroundLocation,
+                  okLabel: state.t('locationPermissionOn'),
+                  offLabel: state.t('locationPermissionOff'),
+                  actionLabel: state.t('allowLocation'),
+                  busy: _busy,
+                  onAction: () => _run(() async {
+                    await MfLocator.ensurePermission();
+                    await state.refreshPermissions();
+                  }),
+                ),
+                Divider(height: 1, color: context.mfLine),
+                _PermissionRow(
+                  icon: Icons.install_mobile_rounded,
+                  title: state.t('installPermissionOn'),
+                  ok: st.canInstall,
+                  okLabel: state.t('installPermissionOn'),
+                  offLabel: state.t('installPermissionOff'),
+                  actionLabel: state.t('allowInstall'),
+                  busy: _busy,
+                  onAction: () => _run(() async {
+                    await MfPermissions.openInstallSettings();
+                  }),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => MfPermissions.openNotificationSettings(),
+                      icon: const Icon(Icons.notifications_none_rounded, size: 17),
+                      label: Text(state.t('notificationSettingsOpen')),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => MfPermissions.openLocationSettings(),
+                      icon: const Icon(Icons.map_rounded, size: 17),
+                      label: Text(state.t('locationSettingsOpen')),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => MfPermissions.openAppSettings(),
+                      icon: const Icon(Icons.settings_rounded, size: 17),
+                      label: Text(state.t('openSettings')),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PermissionRow extends StatelessWidget {
+  const _PermissionRow({
+    required this.icon,
+    required this.title,
+    required this.ok,
+    required this.okLabel,
+    required this.offLabel,
+    required this.actionLabel,
+    required this.busy,
+    required this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final bool ok;
+  final String okLabel;
+  final String offLabel;
+  final String actionLabel;
+  final bool busy;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = ok ? MfColors.success : MfColors.danger;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: context.mfText.titleSmall?.copyWith(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                Text(ok ? okLabel : offLabel, style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, color: color, fontWeight: FontWeight.w600)),
+              ],
+            ),
+          ),
+          if (!ok)
+            TextButton(
+              onPressed: busy ? null : onAction,
+              child: Text(actionLabel, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
         ],
       ),
     );

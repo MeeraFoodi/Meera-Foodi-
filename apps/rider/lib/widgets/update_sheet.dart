@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -36,7 +37,7 @@ class _UpdateSheet extends StatefulWidget {
   State<_UpdateSheet> createState() => _UpdateSheetState();
 }
 
-class _UpdateSheetState extends State<_UpdateSheet> {
+class _UpdateSheetState extends State<_UpdateSheet> with WidgetsBindingObserver {
   late _Stage _stage;
   MfAppRelease? _release;
   MfDownloadTask? _task;
@@ -46,10 +47,12 @@ class _UpdateSheetState extends State<_UpdateSheet> {
   double _progress = 0;
   int _pct = 0;
   bool _installing = false;
+  bool _awaitingInstallPermission = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _release = widget.initialRelease;
     if (widget.manual) {
       _stage = _Stage.checking;
@@ -61,8 +64,26 @@ class _UpdateSheetState extends State<_UpdateSheet> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _task?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awaitingInstallPermission) {
+      unawaited(_resumeAfterInstallPermission());
+    }
+  }
+
+  /// Returning from Android's "Install unknown apps" settings: if access was
+  /// granted, open the system installer again automatically.
+  Future<void> _resumeAfterInstallPermission() async {
+    if (!mounted || !_awaitingInstallPermission) return;
+    final ok = await MfUpdater.canInstall();
+    if (!ok || !mounted) return;
+    _awaitingInstallPermission = false;
+    await _install();
   }
 
   Future<void> _check() async {
@@ -178,6 +199,7 @@ class _UpdateSheetState extends State<_UpdateSheet> {
     if (!mounted) return;
     setState(() {
       _installing = false;
+      _awaitingInstallPermission = result == 'permission_required';
       if (result == 'started') {
         _notice = state.t('updateInstallHint');
       } else if (result == 'permission_required') {

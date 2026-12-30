@@ -54,6 +54,7 @@ class RiderState extends ChangeNotifier {
   static const _kApplication = 'mr.application';
   static const _kPortalUrl = 'mr.portalUrl';
   static const _kBgLocAsked = 'mr.bgLocAsked';
+  static const _kNotifAsked = 'mr.notifAsked';
 
   // ----------------------------- preferences -----------------------------
   String get langCode => _prefs.getString(_kLang) ?? MfStrings.bnCode;
@@ -124,6 +125,18 @@ class RiderState extends ChangeNotifier {
     if (!ok) return;
     await registerPush();
     MfRiderPush.onTokenRefresh((_) => registerPush());
+  }
+
+  /// First launch: asks Android 13+ for notification permission once so a
+  /// fresh install prompts automatically for push offer alerts. Denying never
+  /// blocks the rider app; foreground polling and the in-app ringtone remain.
+  Future<void> ensureNotificationPermissionOnLaunch() async {
+    if (_prefs.getBool(_kNotifAsked) ?? false) return;
+    await _prefs.setBool(_kNotifAsked, true);
+    final st = await RiderPermissions.status();
+    if (st.notifications) return;
+    await RiderPermissions.requestNotifications();
+    _notify();
   }
 
   /// Registers the current FCM token for the signed-in rider. Safe to call

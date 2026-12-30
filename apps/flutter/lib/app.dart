@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:meera_ui/meera_ui.dart';
 
@@ -38,8 +40,28 @@ class MeeraApp extends StatefulWidget {
   State<MeeraApp> createState() => _MeeraAppState();
 }
 
-class _MeeraAppState extends State<MeeraApp> {
+class _MeeraAppState extends State<MeeraApp> with WidgetsBindingObserver {
   _FlowStage _stage = _FlowStage.splash;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(widget.state.ensureNotificationPermissionOnLaunch());
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(widget.state.handleAppResume());
+  }
 
   _FlowStage _nextAfterSplash() {
     final s = widget.state;

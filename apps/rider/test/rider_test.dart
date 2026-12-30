@@ -532,8 +532,8 @@ void main() {
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
     expect(release.version, '1.4.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.5.0');
-    expect(mfIsNewerVersion('1.5.1', kAppVersion), isTrue);
+    expect(kAppVersion, '1.6.0');
+    expect(mfIsNewerVersion('1.6.1', kAppVersion), isTrue);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
@@ -1040,7 +1040,13 @@ void main() {
       calls.add(call.method);
       switch (call.method) {
         case 'status':
-          return {'fineLocation': true, 'coarseLocation': false, 'backgroundLocation': false, 'notifications': true};
+          return {
+            'fineLocation': true,
+            'coarseLocation': false,
+            'backgroundLocation': false,
+            'notifications': true,
+            'canInstall': false,
+          };
         case 'requestBackgroundLocation':
           return 'settings';
         case 'requestNotifications':
@@ -1048,6 +1054,7 @@ void main() {
         case 'openAppSettings':
         case 'openNotificationSettings':
         case 'openLocationSettings':
+        case 'openInstallSettings':
           return true;
       }
       return null;
@@ -1058,11 +1065,13 @@ void main() {
     expect(st.foregroundLocation, isTrue);
     expect(st.backgroundLocation, isFalse);
     expect(st.notifications, isTrue);
+    expect(st.canInstall, isFalse);
     expect(await RiderPermissions.requestBackgroundLocation(), 'settings');
     expect(await RiderPermissions.requestNotifications(), isFalse);
     expect(await RiderPermissions.openAppSettings(), isTrue);
     expect(await RiderPermissions.openNotificationSettings(), isTrue);
     expect(await RiderPermissions.openLocationSettings(), isTrue);
+    expect(await RiderPermissions.openInstallSettings(), isTrue);
     expect(calls, [
       'status',
       'requestBackgroundLocation',
@@ -1070,6 +1079,7 @@ void main() {
       'openAppSettings',
       'openNotificationSettings',
       'openLocationSettings',
+      'openInstallSettings',
     ]);
 
     // Missing fields fall back to granted so tests/desktop never fake a prompt.
@@ -1078,6 +1088,36 @@ void main() {
     final parsed = RiderPermissionStatus.fromMap(const {'backgroundLocation': false});
     expect(parsed.foregroundLocation, isTrue);
     expect(parsed.backgroundLocation, isFalse);
+  });
+
+  test('first-launch notification prompt runs once without blocking the rider app', () async {
+    const channel = MethodChannel('xyz.meerafoodi.rider/permissions');
+    var notifications = false;
+    var requests = 0;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'status') {
+        return {
+          'fineLocation': false,
+          'coarseLocation': false,
+          'backgroundLocation': false,
+          'notifications': notifications,
+          'canInstall': true,
+        };
+      }
+      if (call.method == 'requestNotifications') {
+        requests++;
+        notifications = true;
+        return true;
+      }
+      return true;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    final state = await _state(_fakeClient());
+    await state.ensureNotificationPermissionOnLaunch();
+    expect(requests, 1);
+    await state.ensureNotificationPermissionOnLaunch();
+    expect(requests, 1);
+    state.tracker.stop();
   });
 
   test('rider state tracks the one-time background location prompt', () async {

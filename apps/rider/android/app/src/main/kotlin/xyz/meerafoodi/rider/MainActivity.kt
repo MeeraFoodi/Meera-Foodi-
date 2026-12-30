@@ -30,6 +30,8 @@ class MainActivity : FlutterActivity() {
     private val permissionsChannelName = "xyz.meerafoodi.rider/permissions"
     private var ringPlayer: MediaPlayer? = null
     private var ringVibrator: Vibrator? = null
+    private var pendingNotificationResult: MethodChannel.Result? = null
+    private var pendingBackgroundResult: MethodChannel.Result? = null
 
     private companion object {
         const val REQ_BACKGROUND_LOCATION = 4101
@@ -78,8 +80,12 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, permissionsChannelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "status" -> result.success(permissionStatus())
-                "requestBackgroundLocation" -> result.success(requestBackgroundLocation())
-                "requestNotifications" -> result.success(requestNotifications())
+                "requestBackgroundLocation" -> requestBackgroundLocation(result)
+                "requestNotifications" -> requestNotifications(result)
+                "openInstallSettings" -> {
+                    openInstallSettings()
+                    result.success(true)
+                }
                 "openAppSettings" -> {
                     openAppDetails()
                     result.success(true)
@@ -161,40 +167,55 @@ class MainActivity : FlutterActivity() {
         "coarseLocation" to granted(Manifest.permission.ACCESS_COARSE_LOCATION),
         "backgroundLocation" to (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)),
         "notifications" to notificationsEnabled(),
+        "canInstall" to canInstall(),
     )
 
     /**
      * Android 10 asks for ACCESS_BACKGROUND_LOCATION with a normal dialog; on
      * Android 11+ the system only allows "Allow all the time" from the app's
      * settings page, so open that page and let Dart re-check on resume.
+     * The method result is completed from onRequestPermissionsResult so Dart
+     * sees the user's actual answer on Android 10.
      */
-    private fun requestBackgroundLocation(): String {
+    private fun requestBackgroundLocation(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) {
-            return "granted"
+            result.success("granted")
+            return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             openAppDetails()
-            return "settings"
+            result.success("settings")
+            return
         }
+        pendingBackgroundResult?.success("cancelled")
+        pendingBackgroundResult = result
         ActivityCompat.requestPermissions(
             this,
             arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION),
             REQ_BACKGROUND_LOCATION,
         )
-        return "requested"
     }
 
-    private fun requestNotifications(): Boolean {
-        if (notificationsEnabled()) return true
+    /**
+     * Android 13+ asks for POST_NOTIFICATIONS with a standard runtime dialog.
+     * The response is delivered from onRequestPermissionsResult.
+     */
+    private fun requestNotifications(result: MethodChannel.Result) {
+        if (notificationsEnabled()) {
+            result.success(true)
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pendingNotificationResult?.success(false)
+            pendingNotificationResult = result
             ActivityCompat.requestPermissions(
                 this,
                 arrayOf(Manifest.permission.POST_NOTIFICATIONS),
                 REQ_NOTIFICATIONS,
             )
-            return false
+            return
         }
-        return false
+        result.success(false)
     }
 
     private fun openAppDetails() {
@@ -204,6 +225,32 @@ class MainActivity : FlutterActivity() {
             startActivity(intent)
         } catch (e: Exception) {
             // Ignore: settings page unavailable.
+        }
+    }
+
+    private fun openInstallSettings() {
+        try {
+            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (e: Exception) {
+            openAppDetails()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            REQ_BACKGROUND_LOCATION -> {
+                val granted = granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                pendingBackgroundResult?.success(if (granted) "granted" else "denied")
+                pendingBackgroundResult = null
+            }
+            REQ_NOTIFICATIONS -> {
+                val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && notificationsEnabled()
+                pendingNotificationResult?.success(granted)
+                pendingNotificationResult = null
+            }
         }
     }
 

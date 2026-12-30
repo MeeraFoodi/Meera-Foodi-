@@ -197,6 +197,10 @@ class MfStrings {
     'allowLocation': ['লোকেশন অনুমতি দিন', 'Allow location'],
     'allowNotifications': ['নোটিফিকেশন অনুমতি দিন', 'Allow notifications'],
     'locationSettingsOpen': ['লোকেশন সেটিংস', 'Location settings'],
+    'notificationSettingsOpen': ['নোটিফিকেশন সেটিংস', 'Notification settings'],
+    'installPermissionOn': ['অ্যাপ আপডেট ইনস্টল চালু আছে', 'App update installs are on'],
+    'installPermissionOff': ['অ্যাপ আপডেট ইনস্টল বন্ধ', 'App update installs are off'],
+    'allowInstall': ['ইনস্টল অনুমতি দিন', 'Allow app installs'],
 
     // Services / statuses
     'serviceBike': ['বাইক', 'Bike'],

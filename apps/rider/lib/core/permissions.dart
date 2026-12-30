@@ -11,12 +11,14 @@ class RiderPermissionStatus {
     required this.coarseLocation,
     required this.backgroundLocation,
     required this.notifications,
+    this.canInstall = true,
   });
 
   final bool fineLocation;
   final bool coarseLocation;
   final bool backgroundLocation;
   final bool notifications;
+  final bool canInstall;
 
   bool get foregroundLocation => fineLocation || coarseLocation;
 
@@ -27,6 +29,7 @@ class RiderPermissionStatus {
     coarseLocation: true,
     backgroundLocation: true,
     notifications: true,
+    canInstall: true,
   );
 
   factory RiderPermissionStatus.fromMap(Map<Object?, Object?>? raw) {
@@ -40,6 +43,7 @@ class RiderPermissionStatus {
       coarseLocation: read('coarseLocation'),
       backgroundLocation: read('backgroundLocation'),
       notifications: read('notifications'),
+      canInstall: read('canInstall'),
     );
   }
 
@@ -49,14 +53,15 @@ class RiderPermissionStatus {
       other.fineLocation == fineLocation &&
       other.coarseLocation == coarseLocation &&
       other.backgroundLocation == backgroundLocation &&
-      other.notifications == notifications;
+      other.notifications == notifications &&
+      other.canInstall == canInstall;
 
   @override
-  int get hashCode => Object.hash(fineLocation, coarseLocation, backgroundLocation, notifications);
+  int get hashCode => Object.hash(fineLocation, coarseLocation, backgroundLocation, notifications, canInstall);
 
   @override
   String toString() =>
-      'RiderPermissionStatus(fine: $fineLocation, coarse: $coarseLocation, background: $backgroundLocation, notifications: $notifications)';
+      'RiderPermissionStatus(fine: $fineLocation, coarse: $coarseLocation, background: $backgroundLocation, notifications: $notifications, canInstall: $canInstall)';
 }
 
 /// Bridge to the native Android permission helpers in `MainActivity.kt`.
@@ -112,6 +117,8 @@ class RiderPermissions {
   static Future<bool> openNotificationSettings() => _invokeBool('openNotificationSettings');
 
   static Future<bool> openLocationSettings() => _invokeBool('openLocationSettings');
+
+  static Future<bool> openInstallSettings() => _invokeBool('openInstallSettings');
 
   static Future<bool> _invokeBool(String method) async {
     try {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 
 /// Background/terminated FCM handler (notification messages are shown by the
 /// system tray; nothing else is needed here).
@@ -35,9 +36,13 @@ class MfPush {
       await Firebase.initializeApp();
       FirebaseMessaging.onBackgroundMessage(meeraFcmBackgroundHandler);
       final messaging = FirebaseMessaging.instance;
-      // Android 13+ shows the system permission prompt; older versions return
-      // immediately. The app works without notifications too.
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
+      // On Android the app's own permission flow shows the Android 13+
+      // POST_NOTIFICATIONS dialog once at first launch (so the prompt still
+      // appears even if Firebase is unavailable and never doubles up). Other
+      // platforms use Firebase's request helper.
+      if (defaultTargetPlatform != TargetPlatform.android) {
+        await messaging.requestPermission(alert: true, badge: true, sound: true);
+      }
       try {
         await messaging.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true);
       } catch (_) {

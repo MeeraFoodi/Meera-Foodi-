@@ -1,4 +1,4 @@
-# Meera Foodi — Flutter customer app (v2.8.0)
+# Meera Foodi — Flutter customer app (v2.9.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
 RapidMart-style design: food, grocery, ride, shops and parcel, plus wallet,
@@ -81,6 +81,20 @@ in-app inbox (`POST /v1/notifications/list`) keyed by a random device key that i
 attached to orders, bookings and support tickets; Help & Support sends real
 tickets (`/v1/support/tickets*`) with replies.
 
+Runtime permissions (v2.9.0): the native `xyz.meerafoodi.app/permissions`
+channel in `MainActivity.kt` reports notifications, fine/coarse location and
+"Install unknown apps" state, shows the Android 13+ notification dialog with a
+real answer callback, and opens the matching system settings pages.
+`core/permissions.dart` wraps it; the app asks for notifications automatically
+once on first launch (even if Firebase is unavailable and without doubling
+Firebase's own request), asks for location when the place picker or GPS is
+used, and offers **Profile → Permissions** with live status, Allow buttons and
+Settings fallback. Denying never blocks the rest of the app; returning from
+Settings re-checks state on resume, and the updater re-checks install access
+on resume and resumes installation when granted. Manual search, browsing and
+the system image picker need no extra permission; calls open the phone dialer
+externally (no `CALL_PHONE`).
+
 Background push (v2.7.0): `core/push.dart` initialises Firebase Messaging,
 requests notification permission on Android 13+, shows system notifications on
 the high-importance `meera_updates` channel and registers the phone's FCM token
@@ -104,14 +118,14 @@ while open, and Orders/Messages refresh from the server when opened.
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 146 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, push registration, per-screen layout (360/320 px, bn/en)
+flutter test        # 148 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, push registration, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.8.0.apk` and publishes the `v2.8.0` GitHub Release).
+writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.9.0.apk` and publishes the `v2.9.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.
