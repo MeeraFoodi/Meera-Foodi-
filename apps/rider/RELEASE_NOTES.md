@@ -1,3 +1,17 @@
+## Meera Foodi Rider — Android APK (v1.8.1)
+
+The separate Android app for **approved Meera Foodi riders**, now with the supplied new Meera Foodi Rider icon everywhere the app shows its brand.
+
+### New in v1.8.1
+- **New supplied Rider icon everywhere** — the Android launcher and adaptive icon, splash screen and login header now use the new Meera Foodi Rider icon supplied by the team, resized only (no new artwork drawn). The black corner background matches the supplied Rider icon, and the location foreground-service notification keeps its standard status-bar location glyph.
+- **Everything from v1.8.0 stays** — live partner-store preparation stages and rejection handling, Custom Orders with extra charge, background GPS, push notifications, in-app updates and the Rider palette.
+
+### Notes
+- App id `xyz.meerafoodi.rider`, version `1.8.1` (10). Minimum Android 7.0 (API 24).
+- Signed with the same Meera Foodi release keystore as v1.8.0, so it updates in place.
+
+---
+
 ## Meera Foodi Rider — Android APK (v1.8.0)
 
 The separate Android app for **approved Meera Foodi riders**. v1.8.0 connects live order requests to the Merchant portal so riders can see the store's preparation stage while heading to pickup.

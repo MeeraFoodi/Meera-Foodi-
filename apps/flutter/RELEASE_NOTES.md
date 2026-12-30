@@ -1,3 +1,18 @@
+## Meera Foodi — Android APK (v2.12.1)
+
+Native Flutter customer app — the supplied new Meera Foodi icon now replaces the old branding everywhere the app shows it.
+
+### New in v2.12.1
+- **New supplied Meera Foodi icon everywhere** — the Android launcher and adaptive icon, splash screen, onboarding/login headers, empty-state cards, profile and about screens now use the new Meera Foodi icon supplied by the team, resized only (no new artwork drawn). The website favicon/app icons and PWA icons use the same supplied customer icon.
+- **Everything from v2.12.0 stays** — live Admin coupons, live Merchant store availability and preparation stages, Custom Order, Pharmacy, multi-store cart/checkout, cash-on-delivery ordering, live ride/parcel booking, background push, in-app updates and all earlier features. Online payment and wallet top-up remain “শীঘ্রই আসছে” (cash only).
+
+### Notes
+- App id `xyz.meerafoodi.app`, version `2.12.1` (312). Minimum Android 7.0 (API 24).
+- Built with the same Meera Foodi release keystore as v2.12.0, so it updates in place; settings, cart, favourites, saved place, bookings and orders are kept.
+- Icon files are only resized/copied from the supplied PNGs; no generated or redrawn logo is included.
+
+---
+
 ## Meera Foodi — Android APK (v2.12.0)
 
 Native Flutter customer app, RapidMart-style design — food, grocery, ride, custom order, parcel and pharmacy in one place, in Bangla or English, light or dark. v2.12.0 connects the app live to the Admin and Merchant portals.

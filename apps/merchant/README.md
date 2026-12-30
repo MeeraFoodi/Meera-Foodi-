@@ -1,4 +1,4 @@
-# Meera Foodi Merchant (v2.0.0)
+# Meera Foodi Merchant (v2.0.1)
 
 Native Android app for **approved Meera Foodi merchants**: manage the shop's
 open/pause state, accept and progress incoming food / grocery / shop /
@@ -9,15 +9,15 @@ console. Bangla by default, English toggle, light / dark / system theme,
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.merchant`, namespace `xyz.meerafoodi.merchant`,
-  version `2.0.0+3`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0
+  version `2.0.1+4`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0
   (API 24).
 - Brand palette: the customer app's burnt-orange primary `#C8440B` on cream
   `#FEF6E5` (dark mode `#0E1626`) via the default `MfTheme`; module accents
   stay the shared RapidMart-style colours (grocery green, ride blue, shops
   violet, parcel amber, pharmacy sky).
 - Shares the `meera_ui` design system with the customer app via a path
-  dependency (`../flutter/packages/meera_ui`); brand assets and fonts are
-  byte-identical copies.
+  dependency (`../flutter/packages/meera_ui`); fonts are shared byte-identical copies and the brand assets are this app's
+  team-supplied Meera Foodi Merchant icon (resized only).
 - Separate app from the customer app, Rider app and the website
   `https://meerafoodi.xyz/merchant` portal; signed with the Meera Foodi
   release keystore so updates install in place.

@@ -1,4 +1,4 @@
-# Meera Foodi Rider (v1.8.0)
+# Meera Foodi Rider (v1.8.1)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
 live ride, parcel, catalog delivery order and **Custom Order** requests from
@@ -10,15 +10,15 @@ higher than the customer's quoted price. Bangla by default, English toggle, ligh
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.8.0+9`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.8.1+10`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - **Rider-only palette** (`lib/core/theme.dart`): primary blue `#1D4ED8`,
   secondary violet `#6D28D9`, light cream background `#FEF6E5`, dark navy
   background `#0E1626` (injected into `meera_ui` via `MfThemeColors`; the
   customer app keeps its own burnt-orange defaults and the website is
   unchanged).
 - Shares the `meera_ui` design system with the customer app via a path
-  dependency (`../flutter/packages/meera_ui`); brand assets and fonts are
-  byte-identical copies.
+  dependency (`../flutter/packages/meera_ui`); fonts are shared byte-identical copies and the brand assets are this app's
+  team-supplied Meera Foodi Rider icon (resized only).
 - Reference workflow (accept → navigate → arrive → PIN start → complete) is
   implemented with original Meera Foodi UI; no third-party app code, logos or
   assets are used.

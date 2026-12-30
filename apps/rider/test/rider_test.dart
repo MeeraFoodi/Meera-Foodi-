@@ -687,8 +687,9 @@ void main() {
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
     expect(release.version, '1.4.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.8.0');
-    expect(mfIsNewerVersion('1.8.1', kAppVersion), isTrue);
+    expect(kAppVersion, '1.8.1');
+    expect(mfIsNewerVersion('1.8.2', kAppVersion), isTrue);
+    expect(mfIsNewerVersion('1.8.1', kAppVersion), isFalse);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
