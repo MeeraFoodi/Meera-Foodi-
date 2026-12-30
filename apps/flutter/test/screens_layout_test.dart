@@ -19,6 +19,8 @@ import 'package:meera_customer/core/images.dart';
 import 'package:meera_customer/screens/about_screen.dart';
 import 'package:meera_customer/screens/auth_screen.dart';
 import 'package:meera_customer/screens/cart_tab.dart';
+import 'package:meera_customer/screens/custom_order_screen.dart';
+import 'package:meera_customer/screens/custom_order_track_screen.dart';
 import 'package:meera_customer/screens/favourites_screen.dart';
 import 'package:meera_customer/screens/home_tab.dart';
 import 'package:meera_customer/screens/location_screen.dart';
@@ -65,6 +67,89 @@ http.Client _fakeClient() => MockClient((req) async {
               [23.76, 90.39],
               [23.7925, 90.4078],
             ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (p == '/v1/orders/CO-ABCDEF0123') {
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'order': {
+              'id': 'CO-ABCDEF0123',
+              'kind': 'order',
+              'service': 'custom',
+              'status': 'accepted',
+              'payment': 'cash',
+              'store': {
+                'id': 'custom',
+                'service': 'custom',
+                'en': 'Custom Order',
+                'bn': 'কাস্টম অর্ডার',
+                'emoji': '🛍️',
+                'fee': 60,
+                'areaEn': '',
+                'areaBn': '',
+                'lat': 23.75,
+                'lng': 90.38,
+              },
+              'pickup': {'name': 'Custom Order', 'label': 'ধানমন্ডি', 'lat': 23.75, 'lng': 90.38},
+              'drop': {'name': 'ধানমন্ডি', 'label': 'ধানমন্ডি', 'lat': 23.75, 'lng': 90.38},
+              'items': [
+                {
+                  'productId': 'custom',
+                  'variantIndex': 0,
+                  'nameEn': 'Sugar',
+                  'nameBn': 'চিনি',
+                  'variantEn': '2 kg',
+                  'variantBn': '২ কেজ',
+                  'emoji': '🛍️',
+                  'unitPrice': 120,
+                  'qty': 2,
+                  'lineTotal': 240,
+                },
+                {
+                  'productId': 'custom',
+                  'variantIndex': 0,
+                  'nameEn': 'Fan blade',
+                  'nameBn': 'ফ্যানের ব্লেড',
+                  'variantEn': '',
+                  'variantBn': '',
+                  'emoji': '🛍️',
+                  'unitPrice': 250,
+                  'qty': 2,
+                  'lineTotal': 500,
+                },
+              ],
+              'itemCount': 4,
+              'subtotal': 740,
+              'serviceCharge': 20,
+              'extraCharge': 120,
+              'deliveryFee': 60,
+              'discount': 0,
+              'total': 940,
+              'distanceM': 0,
+              'durationS': 0,
+              'km': 0,
+              'deliveryOtp': '4821',
+              'customer': {'name': 'Test User', 'phone': '+8801712345678'},
+              'note': 'Call before delivery',
+              'createdAt': 1798500000000,
+              'updatedAt': 1798500100000,
+              'expiresAt': 1798500120000,
+              'rider': {
+                'id': 'R-ABC123',
+                'name': 'Karim Mia',
+                'phone': '+8801712345678',
+                'vehicleType': 'bike',
+                'vehicleModel': 'Bajaj Pulsar 150',
+                'vehicleReg': 'Dhaka Metro-HA-12-3456',
+                'rating': 4.8,
+                'trips': 120,
+              },
+              'riderLocation': {'lat': 23.7480, 'lng': 90.3760, 'at': 1798500105000, 'ageMs': 12000, 'stale': false},
+            },
           }),
           200,
           headers: {'content-type': 'application/json'},
@@ -167,7 +252,9 @@ void main() {
   _screen('ProfileTab logged-in', (s) => Scaffold(body: ProfileTab(onRequireAuth: () {})), loggedIn: true);
   _screen('ModuleScreen food', (s) => const ModuleScreen(module: 'food', service: 'food'));
   _screen('ModuleScreen grocery', (s) => const ModuleScreen(module: 'grocery', service: 'grocery'));
-  _screen('ModuleScreen shops', (s) => const ModuleScreen(module: 'shops', service: 'shop'));
+  _screen('CustomOrderScreen guest', (s) => const CustomOrderScreen());
+  _screen('CustomOrderScreen logged-in', (s) => const CustomOrderScreen(), loggedIn: true);
+  _screen('CustomOrderTrackScreen', (s) => const CustomOrderTrackScreen(orderId: 'CO-ABCDEF0123'));
   _screen('RideScreen', (s) => const RideScreen());
   _screen('ParcelScreen', (s) => const ParcelScreen());
   _screen('WalletScreen', (s) => const WalletScreen());

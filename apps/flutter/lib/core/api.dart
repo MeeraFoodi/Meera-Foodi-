@@ -89,6 +89,15 @@ class RouteEstimate {
   int get minutes => (durationS / 60).round();
 }
 
+/// Uploaded media record returned by `POST /v1/partner/media` (24-hex id plus
+/// the public `/v1/media/<id>` URL).
+class MfUploadedMedia {
+  const MfUploadedMedia({required this.id, required this.url});
+
+  final String id;
+  final String url;
+}
+
 /// Thin HTTP client for the Meera Foodi Cloudflare Worker (`api.meerafoodi.xyz`).
 ///
 /// Implements the live endpoints used by the customer app: config, SMS/email
@@ -339,6 +348,40 @@ class MeeraApi {
     }
     if (out.isEmpty) throw ApiException('order_failed');
     return out;
+  }
+
+  /// Uploads a compressed item photo (data URL) for a custom order.
+  Future<MfUploadedMedia> uploadItemMedia(String dataUrl) async {
+    final json = await _post('/v1/partner/media', {'dataUrl': dataUrl});
+    final id = (json['id'] ?? '').toString();
+    final url = (json['url'] ?? '').toString();
+    if (id.isEmpty) throw ApiException('upload_failed');
+    return MfUploadedMedia(id: id, url: url);
+  }
+
+  /// Places a custom order: the customer lists items, expected per-piece
+  /// prices and an optional photo, and the request goes to riders (never a
+  /// store). Fixed service + delivery charges and the total are computed by
+  /// the Worker; the rider can add an extra item charge later if the shop
+  /// price is higher.
+  Future<MfOrder> createCustomOrder({
+    required List<Map<String, dynamic>> items,
+    required MfBookingPoint drop,
+    required String customerName,
+    required String customerPhone,
+    String note = '',
+    String notifyKey = '',
+  }) async {
+    final json = await _post('/v1/custom-orders', {
+      'items': items,
+      'delivery': {'name': drop.name, 'label': drop.label, 'lat': drop.lat, 'lng': drop.lng},
+      'customer': {'name': customerName, 'phone': customerPhone},
+      'note': note,
+      if (notifyKey.isNotEmpty) 'notifyKey': notifyKey,
+    });
+    final order = MfOrder.tryParse(json['order']);
+    if (order == null) throw ApiException('order_failed');
+    return order;
   }
 
   /// Live order view (status, rider info, rider GPS, delivery PIN).

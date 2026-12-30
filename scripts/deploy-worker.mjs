@@ -112,6 +112,7 @@ const adminSrc = fs.readFileSync(path.join(WORKER_DIR, "src/admin.mjs"), "utf8")
 const partnersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/partners.mjs"), "utf8");
 const bookingsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/bookings.mjs"), "utf8");
 const ordersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/orders.mjs"), "utf8");
+const customOrdersSrc = fs.readFileSync(path.join(WORKER_DIR, "src/custom_orders.mjs"), "utf8");
 const reviewsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/reviews.mjs"), "utf8");
 const orderCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/order_catalog.mjs"), "utf8");
 const merchantCatalogSrc = fs.readFileSync(path.join(WORKER_DIR, "src/merchant_catalog.mjs"), "utf8");
@@ -145,6 +146,7 @@ form.append("admin.mjs", new Blob([adminSrc], { type: "application/javascript+mo
 form.append("partners.mjs", new Blob([partnersSrc], { type: "application/javascript+module" }), "partners.mjs");
 form.append("bookings.mjs", new Blob([bookingsSrc], { type: "application/javascript+module" }), "bookings.mjs");
 form.append("orders.mjs", new Blob([ordersSrc], { type: "application/javascript+module" }), "orders.mjs");
+form.append("custom_orders.mjs", new Blob([customOrdersSrc], { type: "application/javascript+module" }), "custom_orders.mjs");
 form.append("reviews.mjs", new Blob([reviewsSrc], { type: "application/javascript+module" }), "reviews.mjs");
 form.append("order_catalog.mjs", new Blob([orderCatalogSrc], { type: "application/javascript+module" }), "order_catalog.mjs");
 form.append("merchant_catalog.mjs", new Blob([merchantCatalogSrc], { type: "application/javascript+module" }), "merchant_catalog.mjs");

@@ -63,13 +63,13 @@
               }
             },
             {
-              "module": "shops",
-              "art": "shops",
-              "label": "@@mShops",
-              "subtitle": "@@mShopsSub",
+              "module": "custom",
+              "art": "custom",
+              "label": "@@mCustomOrder",
+              "subtitle": "@@mCustomOrderSub",
               "action": {
                 "type": "module",
-                "ref": "shops"
+                "ref": "custom"
               }
             },
             {
@@ -132,10 +132,10 @@
               "subtitle": "@@b3Sub",
               "cta": "@@b3Cta",
               "tone": "#6D28D9",
-              "image": "assets/art/module_shops.png",
+              "image": "assets/art/module_custom.png",
               "action": {
                 "type": "module",
-                "ref": "shops"
+                "ref": "custom"
               }
             },
             {

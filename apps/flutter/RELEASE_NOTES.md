@@ -1,3 +1,24 @@
+## Meera Foodi — Android APK (v2.11.0)
+
+Native Flutter customer app, RapidMart-style design — food, grocery, ride, custom order, parcel and pharmacy in one place, in Bangla or English, light or dark. v2.11.0 replaces the Shops module on home with a full Custom Order flow.
+
+### New in v2.11.0
+- **Custom Order module on home** — the home module grid still has six tiles: Food, Grocery, Ride, **Custom Order**, Parcel and Pharmacy. Shops is completely removed from the customer app and its tile now opens **Custom Order / কাস্টম অর্ডার**, keeping the violet `#6D28D9` colour with its own original illustration, app-bar banner and module screen. (Existing shop data/products are simply filtered out of the customer catalogue; the old shop backend endpoints remain for compatibility.)
+- **Describe anything you need** — order items that are not in the app, whether from a shop, factory, home or anywhere else. Each item has a name and details, quantity in pieces, per-piece price and an optional photo (camera or gallery, resized and uploaded). Tap **Add more item** to add as many lines as you need (up to 12; quantity up to 99, per-piece price up to ৳1,00,000). You can enter any item price yourself.
+- **Fast checkout form** — Name auto-fills from your profile when signed in, mobile number auto-fills from your account or can be typed manually (validated Bangladeshi number), delivery address is chosen from the map pin picker and an optional delivery note can be added (up to 240 characters).
+- **Live estimate** — the bottom summary adds **Estimated items** (sum of your item prices) + **Service charge ৳20** + **Delivery charge ৳60** = **Estimated total**, and updates as you edit. Placing the order goes to online riders, not stores.
+- **Rider buys for you, live tracking** — riders receive the item list with photos and details, buy the items and deliver them. If the real shop price is higher than your quoted price, the rider adds an extra amount in the Rider app; your tracking screen shows the bill breakdown (Estimated items, service charge, delivery charge, **extra charge**) and the new total live within seconds. Pay the full total in cash at delivery and share the 4-digit PIN with the rider. Track the rider on the map, call them with one tap, rate the delivery or cancel before pickup.
+- **Everything from v2.10.0 stays** — Pharmacy module and checkout offer chips, multi-store cart and checkout (one order per store, own delivery fee, rider and 4-digit delivery PIN), complete runtime permission flows, moderated per-item reviews, background push through Firebase Cloud Messaging, live approved merchant products, cash-on-delivery ordering, in-app support tickets, the complete Bangladesh location list, live map tracking with route/ETA, and live ride/parcel booking. Online payment and wallet top-up remain “শীঘ্রই আসছে” (coming soon); payments are cash only.
+
+### Notes
+- App id `xyz.meerafoodi.app`, version `2.11.0` (310). Minimum Android 7.0 (API 24).
+- Signed with the Meera Foodi release keystore, so it updates over v2.10.0 in place.
+- Permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS` (asked once at first launch and in Profile → Permissions), `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` (asked when using GPS/place picker), `REQUEST_INSTALL_PACKAGES` (in-app updates). Camera/files for Custom Order item photos and the image picker use Android's system pickers; calls open the dialer externally. No `CALL_PHONE`, camera or background-location permission is used.
+- Map tiles and place data: © OpenStreetMap contributors; bundled Bangladesh locations derived from HedaetShahriar/bangladesh-locations-dataset v1.5.0 (MIT, licence in `assets/data/bd_locations_LICENSE.txt`). Photos: free-licensed, credited in `assets/img/CREDITS.md`.
+- Built on Flutter 3.50.4. `flutter analyze` clean; 162 automated tests pass.
+
+---
+
 ## Meera Foodi — Android APK (v2.10.0)
 
 Native Flutter customer app, RapidMart-style design — food, grocery, ride, shops, parcel and pharmacy in one place, in Bangla or English, light or dark. v2.10.0 replaces the home Offers tile with a Pharmacy module and makes offers easy to apply at checkout.

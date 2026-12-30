@@ -1,14 +1,16 @@
-# Meera Foodi Rider (v1.6.0)
+# Meera Foodi Rider (v1.7.0)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
-live ride, parcel and food/grocery/shop delivery order requests from the
-customer app, accept, navigate, collect the 4-digit pickup PIN (rides/parcels)
-or the customer's 4-digit delivery PIN (orders), complete the trip/delivery and
-track earnings. Bangla by default, English toggle, light / dark / system theme,
+live ride, parcel, catalog delivery order and **Custom Order** requests from
+the customer app, accept, navigate, collect the 4-digit pickup PIN
+(rides/parcels) or the customer's 4-digit delivery PIN (orders), complete the
+trip/delivery and track earnings. For Custom Orders the rider buys the items
+the customer described and can add an extra charge when the real shop price is
+higher than the customer's quoted price. Bangla by default, English toggle, light / dark / system theme,
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.6.0+7`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.7.0+8`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - **Rider-only palette** (`lib/core/theme.dart`): primary blue `#1D4ED8`,
   secondary violet `#6D28D9`, light cream background `#FEF6E5`, dark navy
   background `#0E1626` (injected into `meera_ui` via `MfThemeColors`; the
@@ -74,7 +76,7 @@ Meera Foodi logo, colours and header — original code and design.
    - customer name, phone number and one-tap call (opens the phone dialer,
      revealed only after Accept), road route polyline via `/v1/route`,
      recenter button, multiple-request count,
-   - **delivery orders** (food / grocery / shop / pharmacy, id `OD-…`): offer
+   - **delivery orders** (food / grocery / pharmacy, id `OD-…`): offer
      and active cards show the store name + area, item lines (name, variant,
      qty, line total, up to 3 + more-count), item count, delivery fee and the
      **cash total to collect** from the customer, plus your delivery earning
@@ -83,7 +85,22 @@ Meera Foodi logo, colours and header — original code and design.
      **Complete delivery** with the customer's 4-digit delivery PIN. Giving up
      before pickup re-queues the order with a 15-minute hide; after pickup it
      cannot be cancelled. Accepted/arrived/picked_up use service-coloured
-     accents (food/grocery/shop/pharmacy) and the storefront pin,
+     accents (food/grocery/pharmacy) and the storefront pin,
+   - **Custom Orders** (v1.7.0, id `CO-…`, violet accent, `Icons.edit_note`):
+     the customer describes items that are not in the app (name, details,
+     qty, per-piece price, optional photo) and the order goes to riders, not
+     stores. Offer and active cards show the full customer item list with
+     photo thumbnails, details, qty × unit price, line totals and the bill
+     breakdown — **Estimated items + service charge ৳20 + delivery charge ৳60
+     + extra charge = total to collect**. There is no fixed shop point: the
+     offer explains to buy the items as described, **I've arrived at the
+     shopping area** marks arrival, **I've bought the items** starts the
+     delivery route to the customer's address, and the 4-digit PIN completes
+     it. While accepted/arrived/picked_up the rider can **Add extra charge**
+     (or edit it) when the real shop price is higher than the customer's
+     quoted price — the Worker updates the total and pushes the customer's
+     app live. Giving up resets any extra charge so the next rider starts
+     from the quoted total.
    - **route + live ETA**: offer = pickup→drop preview; accepted = rider GPS→
      pickup (waits for the first fix, refetches on ≥60 m movement or 15 s,
      straight-line fallback if routing fails); arrived/in_progress/picked_up =
@@ -145,14 +162,24 @@ Base URL `https://api.meerafoodi.xyz` (`services/cloudflare-worker/src/bookings.
   (`start` requires `{otp}` 4 digits).
 - `POST /v1/rider/orders/<id>/accept|decline|cancel|arrive|pickup|deliver`
   (`deliver` requires `{otp}` — the customer's 4-digit delivery PIN; `pickup`
-  needs no OTP). `GET /v1/rider/requests` merges booking and order offers and
+  needs no OTP). Works for both catalog orders (`OD-…`) and Custom Orders
+  (`CO-…`). `GET /v1/rider/requests` merges booking and order offers and
   returns the active booking or order; `GET /v1/rider/trips` and
   `GET /v1/rider/earnings` include delivered orders (earning + delivery fee,
   commission −).
+- `POST /v1/rider/orders/<id>/extra` — `{extra}` (0–100000) custom orders only
+  while accepted/arrived/picked_up; recomputes `total`/`fare`, returns the
+  updated `booking`, and pushes the customer's app when the amount changes.
 - `POST /v1/rider/push-token` — registers this phone's FCM token for the
   signed-in approved rider.
 - `GET /v1/rider/trips`, `GET /v1/rider/earnings`.
 - `GET /v1/route`, `GET /v1/config`, `GET /v1/app/latest/rider`.
+
+Custom Order API (`services/cloudflare-worker/src/custom_orders.mjs`):
+`POST /v1/custom-orders` (customer app) creates an `CO-…` order with synthetic
+`store.service = "custom"`, `pickup` mirroring the delivery address,
+`subtotal` = sum of quoted items, fixed `serviceCharge` 20 and `deliveryFee`
+60, and `extraCharge` 0; rider extra price endpoint above.
 
 Runtime permissions (v1.6.0): both `requestNotifications` and
 `requestBackgroundLocation` complete from `onRequestPermissionsResult`, so Dart
@@ -176,11 +203,14 @@ once granted. Denying any permission keeps the app usable.
   still need "no battery restrictions" for the app; if "Allow all the time"
   location is denied, tracking runs while the app process is alive and the Home
   strip / Profile sheet show how to enable it.
-- **Cash only.** Fares and delivery orders are collected in cash from the
-  customer (for orders, the full items + delivery total shown on the card); the
-  earnings ledger records the fare / delivery fee (+) and platform commission
-  (−). In-app payout requests are not built yet — the Profile / Earnings tabs
-  show the rules instead.
+- **Cash only.** Fares, catalog orders and Custom Orders are collected in cash
+  from the customer: for catalog orders the full items + delivery total shown
+  on the card; for Custom Orders the full items + service + delivery + extra
+  total shown on the card. The earnings ledger records the fare / delivery fee
+  (+) and platform commission (−); the extra charge is part of the cash the
+  rider collects for the shop items and is not rider income. In-app payout
+  requests are not built yet — the Profile / Earnings tabs show the rules
+  instead.
 - **Orders after pickup cannot be cancelled** — complete the handoff with the
   customer's 4-digit delivery PIN; before pickup you can give the order up.
 - **Pilot-scale dispatch.** Matching uses the Worker KV store; a request is
@@ -196,7 +226,7 @@ once granted. Denying any permission keeps the app usable.
 cd apps/rider
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 25 tests: strings parity, models, API (incl. route steps + push token), state flow (ride/parcel + order delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn UI, layouts
+flutter test        # 30 tests: strings parity, models, API (incl. route steps + push token + custom extra), state flow (ride/parcel + order/custom delivery), navigation URI/step helpers, palette/theme, home-screen nav + turn + custom order UI, layouts
 flutter run         # needs an attached Android device
 ```
 

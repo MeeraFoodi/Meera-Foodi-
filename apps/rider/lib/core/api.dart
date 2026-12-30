@@ -211,9 +211,10 @@ class RiderApi {
   Future<MfRequestsSnapshot> requests(String token) async =>
       MfRequestsSnapshot.fromJson(await _get('/v1/rider/requests', token: token));
 
-  /// Order ids are `OD-...`; ride / parcel bookings use `RD-...`. The rider
-  /// endpoints mirror each other so the UI can route by id prefix.
-  static bool isOrderId(String id) => id.startsWith('OD-');
+  /// Order ids are `OD-...` (catalog orders) or `CO-...` (custom orders);
+  /// ride / parcel bookings use `RD-...`. The rider endpoints mirror each other
+  /// so the UI can route by id prefix.
+  static bool isOrderId(String id) => id.startsWith('OD-') || id.startsWith('CO-');
 
   String _jobBase(String id) => isOrderId(id) ? '/v1/rider/orders' : '/v1/rider/bookings';
 
@@ -245,6 +246,20 @@ class RiderApi {
   /// Marks an order as picked up at the store (`arrived` -> `picked_up`).
   Future<MfRideBooking> pickupOrder(String token, String id) async {
     final json = await _post('/v1/rider/orders/${Uri.encodeComponent(id)}/pickup', const {}, token: token);
+    final b = MfRideBooking.tryParse(json['booking']);
+    if (b == null) throw RiderApiException('booking_failed');
+    return b;
+  }
+
+  /// Custom orders only: sets the extra amount added when the actual shop
+  /// price is higher than the customer's quoted price. The Worker recomputes
+  /// the cash total (`fare`) and pushes the customer's app.
+  Future<MfRideBooking> extraPrice(String token, String id, int extra) async {
+    final json = await _post(
+      '/v1/rider/orders/${Uri.encodeComponent(id)}/extra',
+      {'extra': extra},
+      token: token,
+    );
     final b = MfRideBooking.tryParse(json['booking']);
     if (b == null) throw RiderApiException('booking_failed');
     return b;

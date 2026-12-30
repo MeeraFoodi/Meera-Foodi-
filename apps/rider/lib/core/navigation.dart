@@ -15,10 +15,17 @@ enum RiderRouteStage {
   trip,
 }
 
-/// Decides the route stage from the active booking / offer state.
-RiderRouteStage riderRouteStage({required bool hasActive, required String? status, required bool hasOffer}) {
+/// Decides the route stage from the active booking / offer state. Custom
+/// orders have no fixed shop (the pickup point mirrors the delivery address),
+/// so the rider's live GPS to that address stays the route stage throughout.
+RiderRouteStage riderRouteStage({
+  required bool hasActive,
+  required String? status,
+  required bool hasOffer,
+  bool isCustom = false,
+}) {
   if (hasActive) {
-    if (status == 'accepted') return RiderRouteStage.toPickup;
+    if (isCustom || status == 'accepted') return RiderRouteStage.toPickup;
     return RiderRouteStage.trip;
   }
   return RiderRouteStage.offer;

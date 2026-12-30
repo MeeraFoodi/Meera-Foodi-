@@ -11,6 +11,7 @@ import '../core/updater.dart';
 import '../widgets/page_header.dart';
 import '../widgets/route_parts.dart';
 import 'booking_track_screen.dart';
+import 'custom_order_track_screen.dart';
 import 'order_track_screen.dart';
 import 'support_screen.dart';
 
@@ -77,7 +78,9 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   void _open(AppState state, MfAppNotification n) {
-    if (n.ref.startsWith('OD-')) {
+    if (n.ref.startsWith('CO-')) {
+      pushScreen<void>(context, CustomOrderTrackScreen(orderId: n.ref));
+    } else if (n.ref.startsWith('OD-')) {
       pushScreen<void>(context, OrderTrackScreen(orderId: n.ref));
     } else if (n.ref.startsWith('RD-')) {
       pushScreen<void>(context, BookingTrackScreen(bookingId: n.ref, kind: 'ride'));

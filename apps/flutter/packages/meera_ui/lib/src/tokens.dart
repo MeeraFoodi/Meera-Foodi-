@@ -16,8 +16,11 @@ class MfColors {
   static const Color grocerySoft = Color(0xFFD7EAD0);
   static const Color ride = Color(0xFF1D4ED8);
   static const Color rideSoft = Color(0xFFCFE2F1);
-  static const Color shops = Color(0xFF6D28D9);
-  static const Color shopsSoft = Color(0xFFE7DDFB);
+  static const Color custom = Color(0xFF6D28D9);
+  static const Color customSoft = Color(0xFFE7DDFB);
+  // Kept for legacy shop order records; new custom orders share the violet.
+  static const Color shops = custom;
+  static const Color shopsSoft = customSoft;
   static const Color parcel = Color(0xFFB45309);
   static const Color parcelSoft = Color(0xFFFBE7C6);
   static const Color skyBlue = Color(0xFF0369A1);
@@ -183,17 +186,20 @@ class MfModules {
     subtitleEn: 'Bike, CNG & car',
   );
 
-  static const shops = MfModuleStyle(
-    key: 'shops',
-    accent: MfColors.shops,
-    soft: MfColors.shopsSoft,
+  static const custom = MfModuleStyle(
+    key: 'custom',
+    accent: MfColors.custom,
+    soft: MfColors.customSoft,
     softDark: Color(0xFF2A1C4D),
-    icon: Icons.storefront_rounded,
-    labelBn: 'শপস',
-    labelEn: 'Shops',
-    subtitleBn: 'গ্যাজেট, ফ্যাশন ও আরও',
-    subtitleEn: 'Gadgets, fashion & more',
+    icon: Icons.edit_note_rounded,
+    labelBn: 'কাস্টম অর্ডার',
+    labelEn: 'Custom Order',
+    subtitleBn: 'যা দরকার, রাইডার কিনে আনবে',
+    subtitleEn: 'Anything you need, fetched by a rider',
   );
+
+  /// Legacy alias for old shop order records.
+  static const shops = custom;
 
   static const parcel = MfModuleStyle(
     key: 'parcel',
@@ -283,7 +289,9 @@ class MfModules {
     'food': food,
     'grocery': grocery,
     'ride': ride,
-    'shops': shops,
+    'custom': custom,
+    'shops': custom,
+    'pharmacy': pharmacy,
     'parcel': parcel,
     'offers': offers,
     'wallet': wallet,

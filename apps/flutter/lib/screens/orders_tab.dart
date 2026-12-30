@@ -7,6 +7,7 @@ import '../core/nav.dart';
 import '../core/order.dart';
 import '../core/ui.dart';
 import '../widgets/order_parts.dart';
+import 'custom_order_track_screen.dart';
 import 'order_track_screen.dart';
 
 /// Orders tab: device-known orders (latest server view cached locally),
@@ -76,8 +77,13 @@ class _OrdersTabState extends State<OrdersTab> {
     }
   }
 
-  Future<void> _open(String id) async {
-    await pushScreen<void>(context, OrderTrackScreen(orderId: id));
+  Future<void> _open(MfOrder order) async {
+    await pushScreen<void>(
+      context,
+      order.isCustom
+          ? CustomOrderTrackScreen(orderId: order.id)
+          : OrderTrackScreen(orderId: order.id),
+    );
     if (!mounted) return;
     _lastKey = '';
     _scheduleRefresh(AppScope.read(context));
@@ -165,7 +171,7 @@ class _OrdersTabState extends State<OrdersTab> {
                           ),
                         ],
                         for (final active in activeOrders) ...[
-                          _ActiveOrderCard(order: active, onOpen: () => _open(active.id)),
+                          _ActiveOrderCard(order: active, onOpen: () => _open(active)),
                           const SizedBox(height: 10),
                         ],
                         if (activeOrders.isNotEmpty) const SizedBox(height: 4),
@@ -173,7 +179,7 @@ class _OrdersTabState extends State<OrdersTab> {
                           _OrderCard(
                             order: o,
                             dateLabel: _dateLabel(isBn, o.createdAt),
-                            onTap: () => _open(o.id),
+                            onTap: () => _open(o),
                           ),
                           const SizedBox(height: 10),
                         ],

@@ -302,13 +302,18 @@ class MfCatalog {
         ));
       }
     }
-    final stores = (j['STORES'] as List? ?? const [])
+    final allStores = (j['STORES'] as List? ?? const [])
         .whereType<Map>()
         .map((e) => MfStore.fromJson(e.cast<String, dynamic>()))
         .toList(growable: false);
+    // The Shops module has been replaced by Custom Order; legacy shop stores
+    // and their products are no longer exposed in the customer catalogue.
+    final removedShopIds = allStores.where((s) => s.service == 'shop').map((s) => s.id).toSet();
+    final stores = allStores.where((s) => s.service != 'shop').toList(growable: false);
     final products = (j['PRODUCTS'] as List? ?? const [])
         .whereType<Map>()
         .map((e) => MfProduct.fromJson(e.cast<String, dynamic>()))
+        .where((p) => !removedShopIds.contains(p.storeId))
         .toList(growable: false);
     final offers = (j['OFFERS'] as List? ?? const [])
         .whereType<Map>()
@@ -416,12 +421,15 @@ class MfCatalog {
   /// products replaced by [stores]/[products] while keeping the bundled
   /// catalogue untouched.
   MfCatalog mergedWith({required List<MfStore> stores, required List<MfProduct> products}) {
-    final keepStores = this.stores.where((s) => !s.id.startsWith('M-')).toList(growable: false);
+    final liveStores = stores.where((s) => s.service != 'shop').toList(growable: false);
+    final liveIds = liveStores.map((s) => s.id).toSet();
+    final liveProducts = products.where((p) => liveIds.contains(p.storeId)).toList(growable: false);
+    final keepStores = this.stores.where((s) => !s.id.startsWith('M-') && s.service != 'shop').toList(growable: false);
     final keepProducts = this.products.where((p) => !p.id.startsWith('P-')).toList(growable: false);
     return MfCatalog(
       areas: areas,
-      stores: [...keepStores, ...stores],
-      products: [...keepProducts, ...products],
+      stores: [...keepStores, ...liveStores],
+      products: [...keepProducts, ...liveProducts],
       offers: offers,
       vehicles: vehicles,
       parcelTypes: parcelTypes,

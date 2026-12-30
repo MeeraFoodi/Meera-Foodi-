@@ -528,6 +528,18 @@ class RiderState extends ChangeNotifier {
     return b;
   }
 
+  /// Custom order: updates the extra amount added because the real shop price
+  /// was higher. The returned booking already carries the recalculated total,
+  /// which becomes the new cash-to-collect amount.
+  Future<MfRideBooking> addExtraPrice(int extra) async {
+    final tok = _token;
+    final id = _active?.id;
+    if (tok == null || id == null) throw RiderApiException('no_active_booking');
+    final b = await api.extraPrice(tok, id, extra);
+    _setActive(b);
+    return b;
+  }
+
   /// Order delivery handoff: verifies the customer's 4-digit PIN, logs the
   /// delivery + commission ledger entries and clears the active trip.
   Future<MfRideBooking> deliverOrder(String otp) async {

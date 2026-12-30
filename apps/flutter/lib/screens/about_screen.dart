@@ -17,7 +17,7 @@ class AboutScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final isBn = state.isBn;
-    const modules = ['food', 'grocery', 'ride', 'shops', 'parcel'];
+    const modules = ['food', 'grocery', 'ride', 'custom', 'parcel', 'pharmacy'];
 
     return Scaffold(
       body: SingleChildScrollView(
@@ -74,46 +74,53 @@ class AboutScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      for (var i = 0; i < modules.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 8),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-                            decoration: BoxDecoration(
-                              color: MfModules.of(modules[i]).softFor(Theme.of(context).brightness),
-                              borderRadius: BorderRadius.circular(MfRadii.m),
-                            ),
-                            child: Column(
-                              children: [
-                                Image.asset(
-                                  'assets/art/module_${modules[i]}.png',
-                                  width: 40,
-                                  height: 40,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) => Icon(
-                                    MfModules.of(modules[i]).icon,
-                                    color: MfModules.of(modules[i]).accent,
-                                  ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      const gap = 8.0;
+                      final width = (constraints.maxWidth - gap * 2) / 3;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final m in modules)
+                            SizedBox(
+                              width: width,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                                decoration: BoxDecoration(
+                                  color: MfModules.of(m).softFor(Theme.of(context).brightness),
+                                  borderRadius: BorderRadius.circular(MfRadii.m),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  MfModules.of(modules[i]).label(isBn),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.mfText.labelSmall?.copyWith(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: context.mfInk,
-                                  ),
+                                child: Column(
+                                  children: [
+                                    Image.asset(
+                                      'assets/art/module_$m.png',
+                                      width: 40,
+                                      height: 40,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        MfModules.of(m).icon,
+                                        color: MfModules.of(m).accent,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      MfModules.of(m).label(isBn),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.mfText.labelSmall?.copyWith(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: context.mfInk,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
+                        ],
+                      );
+                    },
                   ),
                   const SizedBox(height: 16),
                   _LinkTile(

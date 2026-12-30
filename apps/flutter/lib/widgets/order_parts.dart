@@ -14,10 +14,11 @@ import '../screens/map_pick_screen.dart';
 import 'area_picker.dart';
 import 'booking_parts.dart' show mfNormalizeBdPhone;
 
-/// Accent colour for an order service (food brand, grocery green, shops violet).
+/// Accent colour for an order service (food brand, grocery green, custom violet).
 Color mfOrderAccent(String service) => switch (service) {
       'grocery' => MfColors.grocery,
-      'shop' => MfColors.shops,
+      'shop' => MfColors.custom,
+      'custom' => MfColors.custom,
       'pharmacy' => MfColors.skyBlue,
       _ => MfColors.brand,
     };
@@ -26,12 +27,33 @@ Color mfOrderAccent(String service) => switch (service) {
 IconData mfOrderIcon(String service) => switch (service) {
       'grocery' => Icons.local_grocery_store_rounded,
       'shop' => Icons.shopping_bag_rounded,
+      'custom' => Icons.edit_note_rounded,
       'pharmacy' => Icons.medication_rounded,
       _ => Icons.restaurant_rounded,
     };
 
 /// Localised status headline for an order.
 String mfOrderStatusText(AppState state, MfOrder o) {
+  if (o.isCustom) {
+    switch (o.status) {
+      case 'searching':
+        return state.t('customStatusSearching');
+      case 'accepted':
+        return state.t('customStatusAccepted');
+      case 'arrived':
+        return state.t('customStatusArrived');
+      case 'picked_up':
+        return state.t('customStatusPickedUp');
+      case 'delivered':
+        return state.t('customStatusDelivered');
+      case 'cancelled':
+        return state.t('customStatusCancelled');
+      case 'expired':
+        return state.t('customStatusExpired');
+      default:
+        return o.status;
+    }
+  }
   switch (o.status) {
     case 'searching':
       return state.t('orderStatusSearching');
@@ -60,6 +82,17 @@ String mfOrderErrorText(AppState state, Object error) {
         return state.t('networkError');
       case 'not_found':
         return state.t('orderNotFound');
+      case 'invalid_items':
+      case 'invalid_item_name':
+      case 'invalid_qty':
+      case 'invalid_price':
+        return state.t('customInvalidItems');
+      case 'invalid_item_image':
+        return state.t('customInvalidItemImage');
+      case 'order_too_large':
+        return state.t('customOrderTooLarge');
+      case 'invalid_extra':
+        return state.t('customOrderFailed');
       case 'already_finished':
       case 'invalid_status':
       case 'not_available':

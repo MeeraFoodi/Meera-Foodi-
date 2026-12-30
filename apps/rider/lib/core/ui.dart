@@ -75,6 +75,8 @@ String serviceLabel(RiderState state, String service) {
       return state.t('serviceGrocery');
     case 'shop':
       return state.t('serviceShop');
+    case 'custom':
+      return state.t('serviceCustom');
     case 'pharmacy':
       return state.t('servicePharmacy');
     default:
@@ -132,6 +134,8 @@ IconData serviceIcon(String kind, String service) {
         return Icons.local_grocery_store_rounded;
       case 'shop':
         return Icons.shopping_bag_rounded;
+      case 'custom':
+        return Icons.edit_note_rounded;
       case 'pharmacy':
         return Icons.medication_rounded;
       default:
@@ -171,6 +175,7 @@ Color kindAccent(String kind, [String? service]) {
       case 'pharmacy':
         return RiderColors.primary;
       case 'shop':
+      case 'custom':
         return RiderColors.secondary;
       default:
         return RiderColors.primary;
@@ -180,6 +185,26 @@ Color kindAccent(String kind, [String? service]) {
 }
 
 String statusLabel(RiderState state, MfRideBooking b) {
+  if (b.isCustom) {
+    switch (b.status) {
+      case 'searching':
+        return state.t('statusOrderSearching');
+      case 'accepted':
+        return state.t('statusCustomAccepted');
+      case 'arrived':
+        return state.t('statusCustomArrived');
+      case 'picked_up':
+        return state.t('statusCustomPickedUp');
+      case 'delivered':
+        return state.t('statusOrderDelivered');
+      case 'cancelled':
+        return state.t('statusCancelled');
+      case 'expired':
+        return state.t('statusExpired');
+      default:
+        return b.status;
+    }
+  }
   if (b.isOrder) {
     switch (b.status) {
       case 'searching':
@@ -251,6 +276,10 @@ String riderErrorText(RiderState state, Object error) {
       return state.t('errNotAvailable');
     case 'vehicle_mismatch':
       return state.t('errVehicleMismatch');
+    case 'invalid_extra':
+      return state.t('errInvalidExtra');
+    case 'order_too_large':
+      return state.t('errOrderTooLarge');
     case 'invalid_status':
       return state.t('errInvalidStatus');
     case 'booking_failed':

@@ -20,14 +20,19 @@ Color mfToneColor(String? raw, [Color fallback = MfColors.brand]) {
     case 'ride':
       return MfColors.ride;
     case 'violet':
+    case 'custom':
     case 'shops':
-      return MfColors.shops;
+      return MfColors.custom;
     case 'brown':
     case 'parcel':
       return MfColors.parcel;
     case 'red':
     case 'offers':
       return MfColors.red;
+    case 'skyblue':
+    case 'sky-blue':
+    case 'pharmacy':
+      return MfColors.skyBlue;
     case 'amber':
       return MfColors.amber;
     case 'green-deep':
@@ -217,6 +222,7 @@ class _ModuleTile extends StatelessWidget {
         return MfTone.green;
       case 'ride':
         return MfTone.blue;
+      case 'custom':
       case 'shops':
         return MfTone.violet;
       case 'parcel':

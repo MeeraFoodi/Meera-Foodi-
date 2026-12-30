@@ -3,6 +3,7 @@ import 'package:meera_screens/meera_screens.dart';
 import 'package:meera_ui/meera_ui.dart';
 
 import '../app.dart';
+import '../screens/custom_order_screen.dart';
 import '../screens/favourites_screen.dart';
 import '../screens/location_screen.dart';
 import '../screens/messages_screen.dart';
@@ -53,13 +54,12 @@ void openModuleScreen(BuildContext context, String key, {Map<String, dynamic>? p
       _push(context, const RideScreen());
     case 'parcel':
       _push(context, const ParcelScreen());
+    case 'custom':
+      _push(context, const CustomOrderScreen());
     case 'food':
       _push(context, ModuleScreen(module: 'food', service: 'food', initialCategory: category));
     case 'grocery':
       _push(context, ModuleScreen(module: 'grocery', service: 'grocery', initialCategory: category));
-    case 'shop':
-    case 'shops':
-      _push(context, ModuleScreen(module: 'shops', service: 'shop', initialCategory: category));
     default:
       _push(context, ModuleScreen(module: key, service: key, initialCategory: category));
   }

@@ -69,7 +69,7 @@ class _ProductScreenState extends State<ProductScreen> {
   String? _serviceLabel(AppState state, MfStore? store) => switch (store?.service) {
         'food' => state.t('mFood'),
         'grocery' => state.t('mGrocery'),
-        'shop' => state.t('mShops'),
+        'shop' => null,
         'pharmacy' => state.t('mPharmacy'),
         _ => null,
       };

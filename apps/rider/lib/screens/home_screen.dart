@@ -224,6 +224,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         hasActive: state.active != null,
         status: state.active?.status,
         hasOffer: state.active == null && _offer != null,
+        isCustom: state.active?.isCustom ?? false,
       );
 
   void _resetRoute() {
@@ -395,7 +396,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final pickup = LatLng(b.pickup.lat, b.pickup.lng);
     final drop = LatLng(b.drop.lat, b.drop.lng);
     final pts = <LatLng>[];
-    if (stage == RiderRouteStage.toPickup) {
+    if (b.isCustom) {
+      // Custom orders have no fixed shop: only the delivery address and the
+      // rider's live fix matter (pickup mirrors drop on the server).
+      pts.add(drop);
+      if (fix != null) pts.add(fix);
+    } else if (stage == RiderRouteStage.toPickup) {
       // Keep pickup, drop and the rider's fix all visible so the rider can see
       // the whole job and where they are heading.
       pts.add(pickup);
@@ -508,7 +514,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() => _actionBusy = false);
       _syncRouteAndCamera(state);
-      showMfToast(context, state.t(b.isOrder ? 'arrivedAtStoreToast' : 'arrivedAtPickupToast'), tone: MfToastTone.success);
+      showMfToast(
+        context,
+        state.t(b.isCustom ? 'arrivedAtShopToast' : (b.isOrder ? 'arrivedAtStoreToast' : 'arrivedAtPickupToast')),
+        tone: MfToastTone.success,
+      );
     } on RiderApiException catch (e) {
       if (!mounted) return;
       setState(() => _actionBusy = false);
@@ -522,17 +532,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final state = AppScope.read(context);
     setState(() => _actionBusy = true);
     try {
-      await state.pickupOrder();
+      final b = await state.pickupOrder();
       if (!mounted) return;
       setState(() => _actionBusy = false);
       _syncRouteAndCamera(state);
-      showMfToast(context, state.t('pickedUpToast'), tone: MfToastTone.success);
+      showMfToast(
+        context,
+        state.t(b.isCustom ? 'customPickedUpToast' : 'pickedUpToast'),
+        tone: MfToastTone.success,
+      );
     } on RiderApiException catch (e) {
       if (!mounted) return;
       setState(() => _actionBusy = false);
       showMfToast(context, riderErrorText(state, e), tone: MfToastTone.error);
       _poll();
     }
+  }
+
+  /// Custom order: opens the extra-charge sheet (real shop price higher than
+  /// the customer's quoted price) and toasts the recalculated cash total.
+  Future<void> _addExtraPrice(RiderState state, MfRideBooking booking) async {
+    if (_actionBusy) return;
+    final previous = booking.extraCharge;
+    final updated = await showMfSheet<MfRideBooking>(
+      context: context,
+      builder: (_) => _ExtraChargeSheet(booking: booking),
+    );
+    if (updated == null || !mounted) return;
+    final text = updated.extraCharge == 0 && previous > 0
+        ? state.t('customExtraReset', args: {'amount': moneyFor(state.isBn, updated.total)})
+        : state.t('customExtraSaved', args: {'amount': moneyFor(state.isBn, updated.total)});
+    showMfToast(context, text, tone: MfToastTone.success);
   }
 
   Future<void> _startWithOtp() async {
@@ -863,6 +893,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         onStart: _startWithOtp,
                         onComplete: _complete,
                         onCancel: _cancelTrip,
+                        onExtra: () => _addExtraPrice(state, active),
                         onCall: () => _callCustomer(active.customer.phone),
                       ),
                     ),
@@ -940,30 +971,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         MarkerLayer(
           markers: [
             if (b != null) ...[
-              Marker(
-                point: LatLng(b.pickup.lat, b.pickup.lng),
-                width: 36,
-                height: 36,
-                child: MfMapPin(color: kindAccent(b.kind, b.accentService), icon: b.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded),
-              ),
+              if (!b.isCustom) ...[
+                Marker(
+                  point: LatLng(b.pickup.lat, b.pickup.lng),
+                  width: 36,
+                  height: 36,
+                  child: MfMapPin(color: kindAccent(b.kind, b.accentService), icon: b.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded),
+                ),
+              ],
               Marker(
                 point: LatLng(b.drop.lat, b.drop.lng),
                 width: 36,
                 height: 36,
                 child: const MfMapPin(color: MfColors.danger, icon: Icons.location_on_rounded),
               ),
-              Marker(
-                point: LatLng(b.pickup.lat, b.pickup.lng),
-                width: 156,
-                height: 46,
-                alignment: Alignment.topCenter,
-                child: _MapPinLabel(
-                  text: displayPickup(state, b).name.isEmpty
-                      ? state.t(b.isOrder ? 'orderStoreLabel' : 'pickupLabel')
-                      : displayPickup(state, b).name,
-                  color: kindAccent(b.kind, b.accentService),
+              if (!b.isCustom)
+                Marker(
+                  point: LatLng(b.pickup.lat, b.pickup.lng),
+                  width: 156,
+                  height: 46,
+                  alignment: Alignment.topCenter,
+                  child: _MapPinLabel(
+                    text: displayPickup(state, b).name.isEmpty
+                        ? state.t(b.isOrder ? 'orderStoreLabel' : 'pickupLabel')
+                        : displayPickup(state, b).name,
+                    color: kindAccent(b.kind, b.accentService),
+                  ),
                 ),
-              ),
               Marker(
                 point: LatLng(b.drop.lat, b.drop.lng),
                 width: 156,
@@ -1002,20 +1036,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             top: 10,
             child: _MapBadge(
               icon: stage == RiderRouteStage.toPickup ? Icons.near_me_rounded : Icons.route_rounded,
-              text: stage == RiderRouteStage.toPickup
-                  ? (fix == null
-                      ? state.t('pickupPreviewEta', args: {
-                          'km': kmFor(state.isBn, _routeDistanceM! / 1000),
-                          'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
-                        })
-                      : state.t('toPickupEta', args: {
-                          'km': kmFor(state.isBn, _routeDistanceM! / 1000),
-                          'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
-                        }))
-                  : state.t('tripRouteEta', args: {
+              text: b.isCustom
+                  ? state.t('customRouteEta', args: {
                       'km': kmFor(state.isBn, _routeDistanceM! / 1000),
                       'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
-                    }),
+                    })
+                  : stage == RiderRouteStage.toPickup
+                      ? (fix == null
+                          ? state.t('pickupPreviewEta', args: {
+                              'km': kmFor(state.isBn, _routeDistanceM! / 1000),
+                              'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
+                            })
+                          : state.t('toPickupEta', args: {
+                              'km': kmFor(state.isBn, _routeDistanceM! / 1000),
+                              'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
+                            }))
+                      : state.t('tripRouteEta', args: {
+                          'km': kmFor(state.isBn, _routeDistanceM! / 1000),
+                          'min': minFor(state.isBn, (_routeDurationS! / 60).round()),
+                        }),
               color: accent,
             ),
           ),
@@ -1379,7 +1418,7 @@ class _OfferCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            state.t(offer.isOrder ? 'offerNewOrder' : 'offerNew'),
+                            state.t(offer.isCustom ? 'offerNewCustom' : (offer.isOrder ? 'offerNewOrder' : 'offerNew')),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: accent),
@@ -1491,12 +1530,15 @@ class _OfferCard extends StatelessWidget {
                     _OrderItemsBox(booking: offer, state: state, accent: accent),
                     const SizedBox(height: 8),
                   ],
-                  _PlaceRow(
-                    icon: offer.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded,
-                    color: accent,
-                    label: state.t(offer.isOrder ? 'orderStoreLabel' : 'pickupLabel'),
-                    point: displayPickup(state, offer),
-                  ),
+                  if (offer.isCustom)
+                    _NoteBox(text: state.t('customNoStoreHint'), color: accent)
+                  else
+                    _PlaceRow(
+                      icon: offer.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded,
+                      color: accent,
+                      label: state.t(offer.isOrder ? 'orderStoreLabel' : 'pickupLabel'),
+                      point: displayPickup(state, offer),
+                    ),
                   const SizedBox(height: 7),
                   _PlaceRow(icon: Icons.location_on_rounded, color: MfColors.danger, label: state.t(offer.isOrder ? 'orderDeliverLabel' : 'dropLabel'), point: offer.drop),
                   if (offer.note.isNotEmpty) ...[
@@ -1506,10 +1548,12 @@ class _OfferCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      _MetaChip(icon: Icons.route_rounded, text: kmFor(isBn, offer.km)),
-                      const SizedBox(width: 6),
-                      _MetaChip(icon: Icons.schedule_rounded, text: minFor(isBn, (offer.durationS / 60).round())),
-                      const SizedBox(width: 6),
+                      if (!offer.isCustom) ...[
+                        _MetaChip(icon: Icons.route_rounded, text: kmFor(isBn, offer.km)),
+                        const SizedBox(width: 6),
+                        _MetaChip(icon: Icons.schedule_rounded, text: minFor(isBn, (offer.durationS / 60).round())),
+                        const SizedBox(width: 6),
+                      ],
                       _MetaChip(icon: Icons.payments_rounded, text: state.t('cashTag'), color: MfColors.success),
                     ],
                   ),
@@ -1567,6 +1611,7 @@ class _ActiveTripPanel extends StatelessWidget {
     required this.onStart,
     required this.onComplete,
     required this.onCancel,
+    required this.onExtra,
     required this.onCall,
   });
 
@@ -1586,6 +1631,7 @@ class _ActiveTripPanel extends StatelessWidget {
   final VoidCallback onStart;
   final VoidCallback onComplete;
   final VoidCallback onCancel;
+  final VoidCallback onExtra;
   final VoidCallback onCall;
 
   @override
@@ -1607,7 +1653,16 @@ class _ActiveTripPanel extends StatelessWidget {
     final tripDist = routeDistanceM ?? b.distanceM.toDouble();
     final tripDur = routeDurationS ?? b.durationS.toDouble();
     final String? etaText;
-    if (b.status == 'accepted' && pickupDist != null && pickupDur != null) {
+    if (b.isCustom) {
+      // No fixed shop to navigate to before pickup; from picked_up the route
+      // follows the rider to the delivery address (custom pickup mirrors drop).
+      etaText = b.status == 'picked_up' && pickupDist != null && pickupDur != null
+          ? state.t('customRouteEta', args: {
+              'km': kmFor(isBn, pickupDist / 1000),
+              'min': minFor(isBn, (pickupDur / 60).round()),
+            })
+          : null;
+    } else if (b.status == 'accepted' && pickupDist != null && pickupDur != null) {
       etaText = state.t('toPickupEta', args: {
         'km': kmFor(isBn, pickupDist / 1000),
         'min': minFor(isBn, (pickupDur / 60).round()),
@@ -1626,9 +1681,10 @@ class _ActiveTripPanel extends StatelessWidget {
     final activeStep = stepIndex >= 0 ? routeSteps[stepIndex] : null;
     final headingToDrop = b.status == 'in_progress' || b.status == 'picked_up';
     final showNavigate = b.status == 'accepted' || b.status == 'arrived' || headingToDrop;
-    final navigateLabel = headingToDrop
-        ? state.t('navigateToDrop')
-        : state.t(b.isOrder ? 'navigateToStore' : 'navigateToPickup');
+    final navigateLabel = b.isCustom
+        ? state.t('customNavigateDrop')
+        : (headingToDrop ? state.t('navigateToDrop') : state.t(b.isOrder ? 'navigateToStore' : 'navigateToPickup'));
+    final showRouteSteps = !b.isCustom || headingToDrop;
     final stepStart = stepIndex < 0 ? 0 : stepIndex;
     final upcoming = routeSteps.skip(stepStart).take(12).toList(growable: false);
     return Container(
@@ -1659,7 +1715,7 @@ class _ActiveTripPanel extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        state.t(b.isOrder ? 'activeOrder' : 'activeTrip'),
+                        state.t(b.isCustom ? 'activeCustomOrder' : (b.isOrder ? 'activeOrder' : 'activeTrip')),
                         style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: accent),
                       ),
                       Text(
@@ -1723,7 +1779,7 @@ class _ActiveTripPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: 7),
                   ],
-                  if (activeStep != null) ...[
+                  if (activeStep != null && showRouteSteps) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                       decoration: BoxDecoration(
@@ -1771,20 +1827,26 @@ class _ActiveTripPanel extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                   ],
+                  if (b.isCustom && !headingToDrop) ...[
+                    _NoteBox(text: state.t('customNoStoreHint'), color: accent),
+                    const SizedBox(height: 8),
+                  ],
                   if (b.isOrder) ...[
                     _OrderItemsBox(booking: b, state: state, accent: accent),
                     const SizedBox(height: 8),
                   ],
-                  _PlaceRow(
-                    icon: b.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded,
-                    color: accent,
-                    label: state.t(b.isOrder ? 'orderStoreLabel' : 'pickupLabel'),
-                    point: displayPickup(state, b),
-                  ),
-                  const SizedBox(height: 7),
+                  if (!b.isCustom) ...[
+                    _PlaceRow(
+                      icon: b.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded,
+                      color: accent,
+                      label: state.t(b.isOrder ? 'orderStoreLabel' : 'pickupLabel'),
+                      point: displayPickup(state, b),
+                    ),
+                    const SizedBox(height: 7),
+                  ],
                   _PlaceRow(icon: Icons.location_on_rounded, color: MfColors.danger, label: state.t(b.isOrder ? 'orderDeliverLabel' : 'dropLabel'), point: b.drop),
                   const SizedBox(height: 8),
-                  if (upcoming.isNotEmpty) ...[
+                  if (showRouteSteps && upcoming.isNotEmpty) ...[
                     Row(
                       children: [
                         Expanded(
@@ -1830,7 +1892,7 @@ class _ActiveTripPanel extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(height: 8),
-                  ] else if (!routeLoading) ...[
+                  ] else if (showRouteSteps && !routeLoading) ...[
                     _NoteBox(text: state.t('routeNoSteps'), color: accent),
                     const SizedBox(height: 8),
                   ],
@@ -1886,10 +1948,12 @@ class _ActiveTripPanel extends StatelessWidget {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      _MetaChip(icon: Icons.route_rounded, text: kmFor(isBn, b.km)),
-                      const SizedBox(width: 6),
-                      _MetaChip(icon: Icons.schedule_rounded, text: minFor(isBn, (b.durationS / 60).round())),
-                      const SizedBox(width: 6),
+                      if (!b.isCustom) ...[
+                        _MetaChip(icon: Icons.route_rounded, text: kmFor(isBn, b.km)),
+                        const SizedBox(width: 6),
+                        _MetaChip(icon: Icons.schedule_rounded, text: minFor(isBn, (b.durationS / 60).round())),
+                        const SizedBox(width: 6),
+                      ],
                       _MetaChip(icon: Icons.payments_rounded, text: state.t('cashTag'), color: MfColors.success),
                     ],
                   ),
@@ -1909,7 +1973,7 @@ class _ActiveTripPanel extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                state.t(b.isOrder ? 'orderCashCollect' : 'cashCollect', args: {'amount': moneyFor(isBn, b.fare)}),
+                                state.t(b.isCustom ? 'customCashCollect' : (b.isOrder ? 'orderCashCollect' : 'cashCollect'), args: {'amount': moneyFor(isBn, b.fare)}),
                                 style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, height: 1.3),
                               ),
                               Text(
@@ -1922,6 +1986,57 @@ class _ActiveTripPanel extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (b.isCustom) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: context.isDark ? 0.18 : 0.07),
+                        borderRadius: BorderRadius.circular(MfRadii.m),
+                        border: Border.all(color: accent.withValues(alpha: 0.3), width: 1),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.add_card_rounded, size: 17, color: accent),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  state.t('customExtraCharge'),
+                                  style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              Text(
+                                b.extraCharge > 0
+                                    ? '+${moneyFor(isBn, b.extraCharge)}'
+                                    : state.t('customExtraNone'),
+                                style: context.mfText.labelSmall?.copyWith(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: b.extraCharge > 0 ? accent : context.mfMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            state.t(b.extraCharge > 0 ? 'customExtraCustomerNote' : 'customExtraPriceNote'),
+                            style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, height: 1.35, color: context.mfInkSoft),
+                          ),
+                          const SizedBox(height: 8),
+                          MfButton(
+                            label: state.t(b.extraCharge > 0 ? 'customEditExtra' : 'customAddExtra'),
+                            icon: Icons.edit_rounded,
+                            size: MfButtonSize.sm,
+                            variant: MfButtonVariant.accent,
+                            onPressed: busy ? null : onExtra,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1936,7 +2051,7 @@ class _ActiveTripPanel extends StatelessWidget {
                     label: navigateLabel,
                     icon: Icons.navigation_rounded,
                     color: RiderColors.secondary,
-                    onPressed: busy ? null : (headingToDrop ? onNavigateDrop : onNavigatePickup),
+                    onPressed: busy ? null : ((headingToDrop || b.isCustom) ? onNavigateDrop : onNavigatePickup),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -1944,7 +2059,7 @@ class _ActiveTripPanel extends StatelessWidget {
               'accepted' => Column(
                   children: [
                     MfButton(
-                      label: state.t(b.isOrder ? 'arriveAtStore' : 'arriveAtPickup'),
+                      label: state.t(b.isCustom ? 'customArriveAtShop' : (b.isOrder ? 'arriveAtStore' : 'arriveAtPickup')),
                       icon: Icons.location_on_rounded,
                       color: accent,
                       loading: busy,
@@ -1961,8 +2076,8 @@ class _ActiveTripPanel extends StatelessWidget {
               'arrived' => Column(
                   children: [
                     MfButton(
-                      label: state.t(b.isOrder ? 'pickedUpItems' : 'startTrip'),
-                      icon: b.isOrder ? Icons.inventory_2_rounded : Icons.lock_open_rounded,
+                      label: state.t(b.isCustom ? 'customPickedUp' : (b.isOrder ? 'pickedUpItems' : 'startTrip')),
+                      icon: b.isCustom ? Icons.shopping_bag_rounded : (b.isOrder ? Icons.inventory_2_rounded : Icons.lock_open_rounded),
                       color: accent,
                       loading: busy,
                       onPressed: busy ? null : (b.isOrder ? onPickup : onStart),
@@ -2042,6 +2157,193 @@ class _RouteStepRow extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Custom-order extra charge editor: the rider adds (or changes) the amount
+/// when the real shop price is higher than the customer's quoted price. The
+/// Worker updates the order total and pushes the customer's tracking screen.
+class _ExtraChargeSheet extends StatefulWidget {
+  const _ExtraChargeSheet({required this.booking});
+
+  final MfRideBooking booking;
+
+  @override
+  State<_ExtraChargeSheet> createState() => _ExtraChargeSheetState();
+}
+
+class _ExtraChargeSheetState extends State<_ExtraChargeSheet> {
+  late final TextEditingController _amount;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final current = widget.booking.extraCharge;
+    _amount = TextEditingController(text: current > 0 ? '$current' : '');
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  int get _parsedExtra {
+    final raw = _amount.text.trim();
+    if (raw.isEmpty) return 0;
+    return int.tryParse(raw) ?? -1;
+  }
+
+  int get _baseTotal =>
+      widget.booking.subtotal + widget.booking.serviceCharge + widget.booking.deliveryFee;
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    final state = AppScope.read(context);
+    final extra = _parsedExtra;
+    if (extra < 0 || extra > 100000) {
+      setState(() => _error = state.t('customExtraInvalid'));
+      return;
+    }
+    if (_baseTotal + extra > 400000) {
+      setState(() => _error = state.t('customExtraTooLarge'));
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final updated = await state.addExtraPrice(extra);
+      if (!mounted) return;
+      Navigator.of(context).pop(updated);
+    } on RiderApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = riderErrorText(state, e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final isBn = state.isBn;
+    final b = widget.booking;
+    final parsed = _parsedExtra;
+    final previewExtra = parsed < 0 ? b.extraCharge : parsed;
+    final previewTotal = _baseTotal + previewExtra;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MfSheetHeader(
+                title: state.t('customExtraSheetTitle'),
+                subtitle: state.t('customExtraSheetSub'),
+                onClose: () => Navigator.of(context).pop(),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: context.mfSurface2,
+                  borderRadius: BorderRadius.circular(MfRadii.m),
+                ),
+                child: Column(
+                  children: [
+                    _BillRow(label: state.t('customSubtotal'), amount: moneyFor(isBn, b.subtotal), isBn: isBn),
+                    _BillRow(label: state.t('customServiceCharge'), amount: moneyFor(isBn, b.serviceCharge), isBn: isBn),
+                    _BillRow(label: state.t('customDeliveryCharge'), amount: moneyFor(isBn, b.deliveryFee), isBn: isBn),
+                    _BillRow(
+                      label: state.t('customExtraCharge'),
+                      amount: previewExtra > 0 ? '+${moneyFor(isBn, previewExtra)}' : moneyFor(isBn, 0),
+                      isBn: isBn,
+                      color: previewExtra > 0 ? RiderColors.secondary : null,
+                    ),
+                    Divider(height: 14, color: context.mfLine),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            state.t('customNewTotal'),
+                            style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        Text(
+                          moneyFor(isBn, previewTotal < _baseTotal ? _baseTotal : previewTotal),
+                          style: context.mfText.titleMedium?.copyWith(fontSize: 16, fontWeight: FontWeight.w800, color: RiderColors.secondary),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              MfTextField(
+                key: const ValueKey('extra-amount'),
+                controller: _amount,
+                label: state.t('customExtraAmountLabel'),
+                hint: state.t('customExtraAmountHint'),
+                prefixIcon: Icons.payments_rounded,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                autofocus: true,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+                onChanged: (_) {
+                  setState(() => _error = null);
+                },
+              ),
+              const SizedBox(height: 4),
+              Text(
+                state.t(b.extraCharge > 0 ? 'customExtraCustomerNote' : 'customExtraPriceNote'),
+                style: context.mfText.bodySmall?.copyWith(fontSize: 11.5, height: 1.4, color: context.mfInkSoft),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: MfColors.danger.withValues(alpha: context.isDark ? 0.18 : 0.09),
+                    borderRadius: BorderRadius.circular(MfRadii.m),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline_rounded, size: 18, color: MfColors.danger),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _error!,
+                          style: context.mfText.bodySmall?.copyWith(fontSize: 12.5, color: MfColors.danger, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              MfButton(
+                label: state.t('customSaveExtra'),
+                icon: Icons.check_circle_rounded,
+                color: RiderColors.secondary,
+                loading: _busy,
+                onPressed: _busy ? null : _submit,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2203,8 +2505,9 @@ class _OtpSheetState extends State<_OtpSheet> {
   }
 }
 
-/// Compact item list of a food / grocery / shop order shown on the offer and
-/// active-order cards.
+/// Compact item list of a catalog order (food / grocery / pharmacy) or the
+/// full customer-described list of a Custom Order (photos, details, per-piece
+/// prices and the bill breakdown: items + service + delivery + extra).
 class _OrderItemsBox extends StatelessWidget {
   const _OrderItemsBox({required this.booking, required this.state, required this.accent});
 
@@ -2217,6 +2520,99 @@ class _OrderItemsBox extends StatelessWidget {
     final isBn = state.isBn;
     final items = booking.items;
     final count = booking.itemCount > 0 ? booking.itemCount : items.fold<int>(0, (s, e) => s + e.qty);
+    if (booking.isCustom) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+        decoration: BoxDecoration(
+          color: context.mfSurface2,
+          borderRadius: BorderRadius.circular(MfRadii.m),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.receipt_long_rounded, size: 15, color: accent),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    state.t('customItemsLabel'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: context.mfInkSoft),
+                  ),
+                ),
+                if (count > 0)
+                  Text(
+                    state.t('orderItemsCount', args: {'n': digitsFor(isBn, count)}),
+                    style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: accent),
+                  ),
+              ],
+            ),
+            for (final item in items) ...[
+              const SizedBox(height: 7),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _OrderItemThumb(item: item),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          orderItemLine(state, item),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.mfText.bodySmall?.copyWith(fontSize: 12, fontWeight: FontWeight.w700, height: 1.3),
+                        ),
+                        if (item.variant(isBn).isNotEmpty)
+                          Text(
+                            item.variant(isBn),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.mfText.bodySmall?.copyWith(fontSize: 11, color: context.mfInkSoft, height: 1.3),
+                          ),
+                        Text(
+                          '${moneyFor(isBn, item.unitPrice)} × ${digitsFor(isBn, item.qty)}',
+                          style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, color: context.mfMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    moneyFor(isBn, item.lineTotal),
+                    style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, fontWeight: FontWeight.w800, color: context.mfInk),
+                  ),
+                ],
+              ),
+            ],
+            Divider(height: 16, color: context.mfLine),
+            _BillRow(label: state.t('customSubtotal'), amount: moneyFor(isBn, booking.subtotal), isBn: isBn),
+            _BillRow(label: state.t('customServiceCharge'), amount: moneyFor(isBn, booking.serviceCharge), isBn: isBn),
+            _BillRow(label: state.t('customDeliveryCharge'), amount: moneyFor(isBn, booking.deliveryFee), isBn: isBn),
+            if (booking.extraCharge > 0)
+              _BillRow(label: state.t('customExtraCharge'), amount: '+${moneyFor(isBn, booking.extraCharge)}', isBn: isBn, color: accent),
+            Divider(height: 14, color: context.mfLine),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    state.t('customNewTotal'),
+                    style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                Text(
+                  moneyFor(isBn, booking.total),
+                  style: context.mfText.titleSmall?.copyWith(fontSize: 14.5, fontWeight: FontWeight.w800, color: accent),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     const maxLines = 3;
     final shown = items.take(maxLines).toList(growable: false);
     final more = items.length - shown.length;
@@ -2295,6 +2691,76 @@ class _OrderItemsBox extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 40×40 photo thumbnail of a custom-order item, falling back to its emoji.
+class _OrderItemThumb extends StatelessWidget {
+  const _OrderItemThumb({required this.item});
+
+  final MfOrderItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: context.mfSurface,
+        borderRadius: BorderRadius.circular(MfRadii.s),
+      ),
+      child: Text(item.emoji, style: const TextStyle(fontSize: 19, height: 1.1)),
+    );
+    if (item.imageUrl.isEmpty) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(MfRadii.s),
+      child: Image.network(
+        item.imageUrl,
+        width: 40,
+        height: 40,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => fallback,
+      ),
+    );
+  }
+}
+
+class _BillRow extends StatelessWidget {
+  const _BillRow({required this.label, required this.amount, required this.isBn, this.color});
+
+  final String label;
+  final String amount;
+  final bool isBn;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1.5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: context.mfText.bodySmall?.copyWith(
+                fontSize: 11.5,
+                color: color ?? context.mfInkSoft,
+                fontWeight: color == null ? FontWeight.w500 : FontWeight.w700,
+              ),
+            ),
+          ),
+          Text(
+            amount,
+            style: context.mfText.labelSmall?.copyWith(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: color ?? context.mfInk,
+            ),
+          ),
         ],
       ),
     );

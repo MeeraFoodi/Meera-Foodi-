@@ -46,7 +46,7 @@ void main() {
           'home.json',
           'module.food.json',
           'module.grocery.json',
-          'module.shops.json',
+          'module.pharmacy.json',
           'page.offers.json',
         }),
       );
@@ -98,9 +98,13 @@ void main() {
       final modules = spec.find('module_tiles');
       expect(modules, isNotNull);
       final encoded = jsonEncode(modules!.data);
-      for (final service in <String>['food', 'grocery', 'ride', 'shops', 'parcel', 'pharmacy']) {
+      for (final service in <String>['food', 'grocery', 'ride', 'custom', 'parcel', 'pharmacy']) {
         expect(encoded, contains('"$service"'), reason: 'home module tiles should link $service');
       }
+      expect(encoded, isNot(contains('"shops"')));
+      expect(File('assets/screens/module.shops.json').existsSync(), isFalse);
+      expect(File('assets/art/module_shops.png').existsSync(), isFalse);
+      expect(File('assets/art/module_custom.png').existsSync(), isTrue);
       expect(encoded, isNot(contains('page.offers')));
       expect(encoded, isNot(contains('doctor')));
       // Offers stay reachable from the More services grid on the same home screen.
@@ -119,8 +123,12 @@ void main() {
 
     test('catalogue has areas, stores, products, offers and vehicles', () {
       expect(catalog.areas.length, 20);
-      expect(catalog.stores.length, 10);
-      expect(catalog.products.length, greaterThanOrEqualTo(75));
+      // 2 legacy Shops stores and their 16 products are filtered out because
+      // the Shops module has been replaced by Custom Order.
+      expect(catalog.stores.length, 8);
+      expect(catalog.stores.any((s) => s.service == 'shop'), isFalse);
+      expect(catalog.products.length, greaterThanOrEqualTo(59));
+      expect(catalog.products.any((p) => p.storeId == 'gadget-hub' || p.storeId == 'deshi-fashion'), isFalse);
       expect(catalog.offers.length, 3);
       expect(catalog.vehicles.map((v) => v.id), containsAll(<String>['bike', 'cng', 'car']));
       expect(catalog.parcelTypes.length, 4);

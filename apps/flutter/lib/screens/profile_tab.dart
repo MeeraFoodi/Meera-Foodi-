@@ -293,7 +293,7 @@ class ProfileTab extends StatelessWidget {
                     children: [
                       _MenuRow(
                         icon: Icons.storefront_rounded,
-                        iconColor: MfColors.shops,
+                        iconColor: MfColors.custom,
                         title: state.t('partnerMerchant'),
                         subtitle: state.t('partnerMerchantSub'),
                         onTap: () => _openWeb(context, 'partnerMerchant', merchantUrl),

@@ -126,6 +126,7 @@ class MfOrderItem {
     required this.unitPrice,
     required this.qty,
     required this.lineTotal,
+    this.imageUrl = '',
   });
 
   final String productId;
@@ -138,6 +139,9 @@ class MfOrderItem {
   final int unitPrice;
   final int qty;
   final int lineTotal;
+
+  /// Customer-attached photo of a custom-order item (`/v1/media/<id>`).
+  final String imageUrl;
 
   String name(bool isBn) => isBn ? (nameBn.isEmpty ? nameEn : nameBn) : (nameEn.isEmpty ? nameBn : nameEn);
   String variant(bool isBn) => isBn ? variantBn : variantEn;
@@ -153,6 +157,7 @@ class MfOrderItem {
         unitPrice: _i(j['unitPrice']),
         qty: _i(j['qty']),
         lineTotal: _i(j['lineTotal']),
+        imageUrl: _s(j['imageUrl']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -166,6 +171,7 @@ class MfOrderItem {
         'unitPrice': unitPrice,
         'qty': qty,
         'lineTotal': lineTotal,
+        if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
       };
 }
 
@@ -205,6 +211,8 @@ class MfRideBooking {
     this.items = const <MfOrderItem>[],
     this.itemCount = 0,
     this.subtotal = 0,
+    this.serviceCharge = 0,
+    this.extraCharge = 0,
     this.deliveryFee = 0,
     this.total = 0,
   });
@@ -255,15 +263,26 @@ class MfRideBooking {
   final List<MfOrderItem> items;
   final int itemCount;
   final int subtotal;
+
+  /// Custom orders only: fixed customer service charge and the extra amount the
+  /// rider added when the real shop price was higher. `total` / `fare` always
+  /// include both, so `fare` stays the cash collected at the door.
+  final int serviceCharge;
+  final int extraCharge;
   final int deliveryFee;
   final int total;
 
   /// Actual service accent source: for orders the store service decides
-  /// (`food`, `grocery`, `shop`, `pharmacy`), else the vehicle/parcel type.
-  String get accentService => isOrder ? (store?.service ?? service) : service;
+  /// (`food`, `grocery`, `shop`, `pharmacy`, `custom`), else the
+  /// vehicle/parcel type.
+  String get accentService => isOrder ? (store?.service.isEmpty ?? true ? service : store!.service) : service;
 
   bool get isParcel => kind == 'parcel';
   bool get isOrder => kind == 'order';
+
+  /// A customer-described Custom Order (`CO-...`, store service `custom`):
+  /// the rider buys the items and collects the whole bill in cash.
+  bool get isCustom => isOrder && (service == 'custom' || (store?.service ?? '') == 'custom' || id.startsWith('CO-'));
   bool get isSearching => status == 'searching';
   bool get isActive => isOrder
       ? (status == 'accepted' || status == 'arrived' || status == 'picked_up')
@@ -318,6 +337,8 @@ class MfRideBooking {
       ],
       itemCount: _i(j['itemCount']),
       subtotal: _i(j['subtotal']),
+      serviceCharge: _i(j['serviceCharge']),
+      extraCharge: _i(j['extraCharge']),
       deliveryFee: _i(j['deliveryFee']),
       total: _i(j['total']),
     );
@@ -357,6 +378,8 @@ class MfRideBooking {
         if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
         if (itemCount > 0) 'itemCount': itemCount,
         if (subtotal > 0) 'subtotal': subtotal,
+        if (serviceCharge > 0) 'serviceCharge': serviceCharge,
+        if (extraCharge > 0) 'extraCharge': extraCharge,
         if (deliveryFee > 0) 'deliveryFee': deliveryFee,
         if (total > 0) 'total': total,
       };

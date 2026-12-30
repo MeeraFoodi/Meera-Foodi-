@@ -156,7 +156,7 @@ const home = screen('home', [
         { module: 'food', art: 'food', label: '@@mFood', subtitle: '@@mFoodSub', action: { type: 'module', ref: 'food' } },
         { module: 'grocery', art: 'grocery', label: '@@mGrocery', subtitle: '@@mGrocerySub', action: { type: 'module', ref: 'grocery' } },
         { module: 'ride', art: 'ride', label: '@@mRide', subtitle: '@@mRideSub', action: { type: 'module', ref: 'ride' } },
-        { module: 'shops', art: 'shops', label: '@@mShops', subtitle: '@@mShopsSub', action: { type: 'module', ref: 'shops' } },
+        { module: 'custom', art: 'custom', label: '@@mCustomOrder', subtitle: '@@mCustomOrderSub', action: { type: 'module', ref: 'custom' } },
         { module: 'parcel', art: 'parcel', label: '@@mParcel', subtitle: '@@mParcelSub', action: { type: 'module', ref: 'parcel' } },
         { module: 'pharmacy', art: 'pharmacy', label: '@@mPharmacy', subtitle: '@@mPharmacySub', action: { type: 'module', ref: 'pharmacy' } },
       ],
@@ -169,7 +169,7 @@ const home = screen('home', [
       items: [
         { title: '@@b1Title', subtitle: '@@b1Sub', cta: '@@b1Cta', tone: '#15803D', image: 'assets/art/module_grocery.png', action: { type: 'module', ref: 'grocery' } },
         { title: '@@b2Title', subtitle: '@@b2Sub', cta: '@@b2Cta', tone: '#1D4ED8', image: 'assets/art/module_ride.png', action: { type: 'module', ref: 'ride' } },
-        { title: '@@b3Title', subtitle: '@@b3Sub', cta: '@@b3Cta', tone: '#6D28D9', image: 'assets/art/module_shops.png', action: { type: 'module', ref: 'shops' } },
+        { title: '@@b3Title', subtitle: '@@b3Sub', cta: '@@b3Cta', tone: '#6D28D9', image: 'assets/art/module_custom.png', action: { type: 'module', ref: 'custom' } },
         { title: '@@b4Title', subtitle: '@@b4Sub', cta: '@@b4Cta', tone: '#B45309', image: 'assets/art/module_parcel.png', action: { type: 'module', ref: 'parcel' } },
         { title: '@@b5Title', subtitle: '@@b5Sub', cta: '@@b5Cta', tone: '#C8440B', image: 'assets/art/module_food.png', action: { type: 'module', ref: 'food' } },
       ],
@@ -234,7 +234,7 @@ function moduleScreen(key, opts) {
       appearance: { padding_top: 16, padding_bottom: 2 },
       data: {
         title: promo.title, subtitle: promo.sub, cta: promo.cta, tone: accent,
-        image: `assets/art/module_${key === 'shops' ? 'shops' : key}.png`,
+        image: `assets/art/module_${key}.png`,
         action: { type: 'module', ref: key },
       },
     }),
@@ -281,18 +281,6 @@ const moduleGrocery = moduleScreen('grocery', {
   storesSub: '@@groceryStoresSub',
 });
 
-const moduleShops = moduleScreen('shop', {
-  screenName: 'module.shops',
-  accent: '#6D28D9',
-  titleKey: '@@mShops',
-  promo: { title: '@@shopsPromoTitle', sub: '@@shopsPromoSub', cta: '@@shopsPromoCta' },
-  catsTitle: '@@shopsCatsTitle',
-  railTitle: '@@shopsBestTitle',
-  moreTitle: '@@shopsMoreTitle',
-  storesTitle: '@@shopsStoresTitle',
-  storesSub: '@@shopsStoresSub',
-});
-
 const modulePharmacy = moduleScreen('pharmacy', {
   screenName: 'module.pharmacy',
   accent: '#0369A1',
@@ -306,6 +294,14 @@ const modulePharmacy = moduleScreen('pharmacy', {
 });
 
 /* ----------------------------- OFFERS ----------------------------- */
+// The Shops module was replaced by Custom Order, so the MEERA20 voucher copy
+// names pharmacy instead of shopping.
+const OFFER_DESC_PATCH = {
+  MEERA20: L(
+    '৳২৯৯+ খাবার, গ্রোসারি ও ফার্মেসি অর্ডারে ২০% ছাড়, সর্বোচ্চ ৳১২০।',
+    'Get 20% off up to ৳120 on food, grocery and pharmacy orders over ৳299.',
+  ),
+};
 const offers = screen('page.offers', [
   section('offers_header', 'header_search', {
     variant: 'module',
@@ -325,7 +321,7 @@ const offers = screen('page.offers', [
         c2: o.c2,
         emoji: o.emoji,
         title: L(o.titleBn, o.titleEn),
-        desc: L(o.descBn, o.descEn),
+        desc: OFFER_DESC_PATCH[o.code] || L(o.descBn, o.descEn),
         action: { type: 'offers.apply', ref: o.code },
       })),
     },
@@ -336,7 +332,6 @@ const files = {
   'home.json': home,
   'module.food.json': moduleFood,
   'module.grocery.json': moduleGrocery,
-  'module.shops.json': moduleShops,
   'module.pharmacy.json': modulePharmacy,
   'page.offers.json': offers,
 };

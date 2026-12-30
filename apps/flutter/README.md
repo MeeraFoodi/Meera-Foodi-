@@ -1,7 +1,7 @@
-# Meera Foodi — Flutter customer app (v2.10.0)
+# Meera Foodi — Flutter customer app (v2.11.0)
 
 Native Flutter rebuild of the Meera Foodi super app (customer side only) in a
-RapidMart-style design: food, grocery, ride, shops, parcel and pharmacy, plus wallet,
+RapidMart-style design: food, grocery, ride, custom order, parcel and pharmacy, plus wallet,
 offers, favourites, messages and support.
 
 ## Structure
@@ -11,7 +11,7 @@ apps/flutter/
 ├─ lib/
 │  ├─ main.dart / app.dart        app bootstrap + root switcher (splash → onboarding → location → auth → shell)
 │  ├─ core/                       API client, place model, app state, catalogue, fare rules, location/geo, Google auth, i18n, navigation
-│  ├─ screens/                    splash, onboarding, location, auth, shell tabs, ride, parcel, product, store…
+│  ├─ screens/                    splash, onboarding, location, auth, shell tabs, ride, parcel, custom order, product, store…
 │  └─ widgets/                    shared page header, place search picker, map (OSM), route/fare widgets
 ├─ packages/
 │  ├─ meera_ui/                   design system (tokens, theme, buttons, cards, inputs, sheets, logo…)
@@ -44,7 +44,8 @@ are called; anything not built yet is shown as **শীঘ্রই আসছে
 - `GET /v1/geocode?q=&near=lat,lng` — place search across Bangladesh (shop, house, road, area, town) via Photon/Nominatim, merged after the bundled division/district/upazila matches.
 - `GET /v1/geocode/reverse?at=lat,lng` — reverse-geocoded address for GPS and the map pin picker.
 - `POST /v1/bookings` · `GET /v1/bookings/<id>` · `POST /v1/bookings/<id>/cancel` · `POST /v1/bookings/<id>/rate` — live Ride & Parcel booking, tracking, cancel and rating.
-- `POST /v1/orders` · `GET /v1/orders/<id>` · `POST /v1/orders/list` · `POST /v1/orders/<id>/cancel` · `POST /v1/orders/<id>/rate` · `POST /v1/orders/<id>/reviews` — real cash-on-delivery food / grocery / shop orders from the catalogue stores: server-priced items + variants, store delivery fee, 8-char `OD-…` id, delivery PIN for the customer, live rider GPS and stage-aware route, cancel before pickup, rating after delivery and per-item product reviews (1–5 stars + text, one per delivered item, pending admin moderation).
+- `POST /v1/orders` · `GET /v1/orders/<id>` · `POST /v1/orders/list` · `POST /v1/orders/<id>/cancel` · `POST /v1/orders/<id>/rate` · `POST /v1/orders/<id>/reviews` — real cash-on-delivery food / grocery / pharmacy orders from the catalogue stores: server-priced items + variants, store delivery fee, 8-char `OD-…` id, delivery PIN for the customer, live rider GPS and stage-aware route, cancel before pickup, rating after delivery and per-item product reviews (1–5 stars + text, one per delivered item, pending admin moderation).
+- `POST /v1/custom-orders` · `POST /v1/partner/media` — customer-described **Custom Order** (`CO-…` id): items not in the app (name, details, qty in pcs, per-piece price, optional photo uploaded first via `/v1/partner/media`), customer name/phone, delivery address and note. The Worker prices it as sum of quoted items + fixed service charge ৳20 + fixed delivery charge ৳60 = estimated total, dispatches to online riders (not stores), and returns the order id for live tracking (`GET /v1/orders/<id>`). The rider can add an extra charge when the real shop price is higher; the customer's tracking screen shows the updated total live on its 3.6 s poll.
 - `GET /v1/reviews?productId=…` — approved public product reviews + rating aggregate shown on the product page.
 - `POST /v1/notifications/list` — in-app inbox for this device's random `notifyKey`.
 - `POST /v1/notifications/register` — registers this phone's Firebase Cloud Messaging (FCM) token under the same random `notifyKey`, so the Worker can deliver background push for order / ride / parcel / support updates.
@@ -81,14 +82,34 @@ in-app inbox (`POST /v1/notifications/list`) keyed by a random device key that i
 attached to orders, bookings and support tickets; Help & Support sends real
 tickets (`/v1/support/tickets*`) with replies.
 
-Pharmacy + checkout offers (v2.10.0): the home module grid now shows six tiles —
-food, grocery, ride, shops, parcel and pharmacy (the old Offers tile on home was
-replaced by Pharmacy, with its own `module.pharmacy.json` definition, bundled
-art and `MfModules.pharmacy` style). Opening Pharmacy lists the pharmacy store
-and its products (medicine, health, baby, devices) and works exactly like the
-other modules: category filter, product page, cart and checkout. Offers remain
-on the bottom Offers tab and, during checkout, the coupon field lists all active
-offers as tappable chips that fill the coupon code for the server to validate.
+Pharmacy + checkout offers (v2.10.0): the home module grid shows six tiles —
+food, grocery, ride, custom order, parcel and pharmacy (Pharmacy replaced the
+old Offers tile on home, with its own `module.pharmacy.json` definition,
+bundled art and `MfModules.pharmacy` style). Opening Pharmacy lists the
+pharmacy store and its products (medicine, health, baby, devices) and works
+exactly like the other modules: category filter, product page, cart and
+checkout. Offers remain on the bottom Offers tab and, during checkout, the
+coupon field lists all active offers as tappable chips that fill the coupon
+code for the server to validate.
+
+Custom Order (v2.11.0): the Shops tile on the home module grid is replaced by
+**Custom Order / কাস্টম অর্ডার** (violet `#6D28D9`, own `module_custom.png` art
+and `module.custom.json`; the old Shops module/screens/copy are removed from
+the customer app — legacy shop catalogue entries are filtered out on load).
+Customers can ask a rider to buy items not available in the app from a shop,
+factory, home or anywhere else: per item name + details, quantity (pcs),
+per-piece price and an optional photo (picked with `image_picker`, resized to
+≤ 450 KB, uploaded to `/v1/partner/media`), with **+ Add more item** for
+multiple lines. Name auto-fills when signed in, mobile auto-fills (else manual,
+Bangladeshi number validation), delivery address via the map pin picker and an
+optional note. The live estimate shows Estimated items + Service charge ৳20 +
+Delivery charge ৳60 = Estimated total. Placing the order sends it to riders,
+not stores. `CustomOrderTrackScreen` shows live status, rider + call, the item
+list with photos, the bill breakdown (including any extra charge the rider
+adds, updating live on the 3.6 s poll), delivery PIN, rating and cancel
+before pickup. Constants `_kServiceCharge = 20` / `_kDeliveryCharge = 60` in
+`lib/screens/custom_order_screen.dart` mirror the Worker
+(`services/cloudflare-worker/src/custom_orders.mjs`).
 
 Runtime permissions (v2.9.0): the native `xyz.meerafoodi.app/permissions`
 channel in `MainActivity.kt` reports notifications, fine/coarse location and
@@ -127,14 +148,14 @@ while open, and Orders/Messages refresh from the server when opened.
 cd apps/flutter
 flutter pub get
 flutter analyze     # 0 issues
-flutter test        # 148 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, push registration, per-screen layout (360/320 px, bn/en)
+flutter test        # 162 tests: pure logic, place search/merge, bundled BD locations/hierarchy/search, Google flow, booking/tracking, order checkout/tracking, Custom Order form/estimate/live tracking, push registration, per-screen layout (360/320 px, bn/en)
 flutter run         # needs an attached Android device
 ```
 
 Local APK builds are done by GitHub Actions:
 `.github/workflows/flutter-android.yml` (Flutter 3.50.4, signs with
 `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS`,
-writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.10.0.apk` and publishes the `v2.10.0` GitHub Release).
+writes `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` secret, uploads `MeeraFoodi-v2.11.0.apk` and publishes the `v2.11.0` GitHub Release).
 
 Release signing is read from `android/key.properties` (git-ignored). Without
 it, local release builds fall back to the debug key.

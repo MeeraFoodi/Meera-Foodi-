@@ -4,7 +4,7 @@
 Usage: python3 tool/gen_art.py   (needs Pillow)
 Outputs:
   assets/art/onboarding_{1,2,3}.png   1080x1080 onboarding posters
-  assets/art/module_{food,grocery,ride,shops,parcel,offers}.png  512x512 cut-outs
+  assets/art/module_{food,grocery,ride,custom,parcel,offers,pharmacy}.png  512x512 cut-outs
 """
 import os
 from PIL import Image, ImageDraw, ImageFilter
@@ -327,25 +327,30 @@ def mod_ride(d):
         d.ellipse([wx - 26, 350, wx + 26, 402], fill=hex2rgb("#ECEEE9"))
 
 
-def mod_shops(d):
-    # awning
-    stripes = [BRAND, "#FFF7EC", BRAND, "#FFF7EC", BRAND, "#FFF7EC"]
-    x0, x1 = 86, 426
-    w = (x1 - x0) / len(stripes)
-    for i, c in enumerate(stripes):
-        d.rectangle([x0 + i * w, 120, x0 + (i + 1) * w, 200], fill=hex2rgb(c))
-    for i in range(len(stripes)):
-        cx = x0 + i * w + w / 2
-        d.ellipse([cx - w / 2, 178, cx + w / 2, 226], fill=hex2rgb(stripes[i]))
-    # body
-    d.rounded_rectangle([104, 220, 408, 420], radius=20, fill=hex2rgb("#FFF7EC"))
-    d.rounded_rectangle([136, 256, 250, 352], radius=14, fill=hex2rgb("#9CC2FF"))
-    d.rounded_rectangle([282, 256, 376, 420], radius=14, fill=hex2rgb("#E0A94A"))
-    d.ellipse([358, 332, 372, 346], fill=hex2rgb(INK))
-    # sign
-    d.rounded_rectangle([168, 60, 344, 120], radius=22, fill=hex2rgb(VIOLET))
-    d.ellipse([216, 76, 232, 92], fill=hex2rgb(WHITE))
-    d.rounded_rectangle([248, 78, 304, 90], radius=6, fill=hex2rgb(WHITE))
+def mod_custom(d):
+    # Custom Order: a violet shopping bag holding a white checklist with a
+    # small plus badge — "tell us what to buy and we fetch it".
+    d.ellipse([82, 392, 430, 440], fill=hex2rgb("#3B1D82", 45))
+    # handle
+    d.arc([188, 84, 324, 236], 180, 360, fill=hex2rgb("#5B21B6"), width=18)
+    # bag body
+    d.rounded_rectangle([112, 158, 400, 424], radius=28, fill=hex2rgb(VIOLET))
+    d.rounded_rectangle([132, 184, 380, 404], radius=22, fill=hex2rgb("#7C3AED"))
+    # checklist card
+    d.rounded_rectangle([176, 212, 336, 376], radius=18, fill=hex2rgb("#FFF7EC"))
+    for i, y in enumerate((244, 292, 340)):
+        d.ellipse([194, y, 222, y + 28], fill=hex2rgb(VIOLET_SOFT))
+        d.line([(199, y + 14), (205, y + 20), (217, y + 8)], fill=hex2rgb(VIOLET), width=6)
+        w = 78 if i < 2 else 56
+        d.rounded_rectangle([236, y + 8, 236 + w, y + 20], radius=6, fill=hex2rgb("#C4B5FD"))
+    # plus badge
+    d.ellipse([346, 112, 446, 212], fill=hex2rgb(WHITE))
+    d.ellipse([362, 128, 430, 196], fill=hex2rgb(VIOLET_SOFT))
+    d.rectangle([388, 142, 404, 182], fill=hex2rgb(VIOLET))
+    d.rectangle([374, 154, 418, 170], fill=hex2rgb(VIOLET))
+    # sparkles
+    for cx, cy, r, col in ((92, 176, 10, AMBER), (420, 300, 8, "#A78BFA"), (78, 320, 7, "#A78BFA")):
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=hex2rgb(col))
 
 
 def mod_parcel(d):
@@ -394,7 +399,7 @@ def main():
     cutout("module_food.png", mod_food)
     cutout("module_grocery.png", mod_grocery)
     cutout("module_ride.png", mod_ride)
-    cutout("module_shops.png", mod_shops)
+    cutout("module_custom.png", mod_custom)
     cutout("module_parcel.png", mod_parcel)
     cutout("module_offers.png", mod_offers)
     cutout("module_pharmacy.png", mod_pharmacy)

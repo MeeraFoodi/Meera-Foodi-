@@ -39,15 +39,24 @@ import {
   kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe
 } from "./bookings.mjs";
 
-const ORDER_ID_RE = /^OD-[A-F0-9]{10}$/;
+// OD- = catalog orders, CO- = custom orders (customer describes items; the rider buys them).
+const ORDER_ID_RE = /^(?:OD|CO)-[A-F0-9]{10}$/;
+const CUSTOM_ORDER_ID_RE = /^CO-[A-F0-9]{10}$/;
 export const ORDER_ACTIVE_STATUSES = ["accepted", "arrived", "picked_up"];
 const ORDER_TRACK_TTL_SEC = 3600;
 
 export function isOrderId(id) { return ORDER_ID_RE.test(String(id || "")); }
+export function isCustomOrderId(id) { return CUSTOM_ORDER_ID_RE.test(String(id || "")); }
 export function orderIsActive(status) { return ORDER_ACTIVE_STATUSES.includes(status); }
 
-function orderHistory(order, at, action, by, note) {
+export function orderHistory(order, at, action, by, note) {
   order.history = (order.history || []).concat([{ at, action, by, note: note || "" }]).slice(-40);
+}
+function orderNoun(order) {
+  return order && (order.service === "custom" || order.kind === "custom") ? "Custom order" : "Order";
+}
+function orderNounBn(order) {
+  return order && (order.service === "custom" || order.kind === "custom") ? "কাস্টম অর্ডার" : "অর্ডার";
 }
 
 function publicPoint(p) {
@@ -90,6 +99,8 @@ export function customerOrderView(order, riderLocation) {
     items: order.items,
     itemCount: order.itemCount,
     subtotal: order.subtotal,
+    serviceCharge: Number(order.serviceCharge) || 0,
+    extraCharge: Number(order.extraCharge) || 0,
     deliveryFee: order.deliveryFee,
     discount: order.discount || 0,
     couponCode: order.couponCode || "",
@@ -136,9 +147,11 @@ export function riderOrderView(order, { forOffer = false } = {}) {
     items: order.items,
     itemCount: order.itemCount,
     subtotal: order.subtotal,
+    serviceCharge: Number(order.serviceCharge) || 0,
+    extraCharge: Number(order.extraCharge) || 0,
     deliveryFee: order.deliveryFee,
     total: order.total,
-    // `fare` is the cash the rider collects at the door (items + delivery fee).
+    // `fare` is the cash the rider collects at the door (items + delivery fee + extra).
     fare: order.total,
     distanceM: order.distanceM,
     durationS: order.durationS,
@@ -571,8 +584,8 @@ async function customerCancelOrder(env, req, id) {
   try { await env.KV.delete("trk:" + order.id); } catch (e) {}
   await pushNotification(env, order.notifyKey, {
     kind: "order", ref: order.id,
-    title: "Order " + order.id + " cancelled",
-    titleBn: "অর্ডার " + order.id + " বাতিল হয়েছে",
+    title: orderNoun(order) + " " + order.id + " cancelled",
+    titleBn: orderNounBn(order) + " " + order.id + " বাতিল হয়েছে",
     body: "Your order was cancelled. No cash was charged.",
     bodyBn: "আপনার অর্ডারটি বাতিল হয়েছে। কোনো টাকা কাটা হয়নি।"
   });
@@ -691,12 +704,17 @@ async function riderAcceptOrder(env, id, app, origin) {
   await env.KV.put("rider:active:" + app.id, order.id);
   await kvPutJson(env, "rtrip:" + app.id + ":" + String(order.createdAt).padStart(14, "0") + "-" + order.id, order.id);
   await kvIndexAdd(env, "rtrips:" + app.id, order.id);
+  const custom = order.service === "custom";
   await pushNotification(env, order.notifyKey, {
     kind: "order", ref: order.id,
     title: "Rider accepted " + order.id,
     titleBn: "রাইডার নিয়েছেন " + order.id,
-    body: (order.rider.name || "Your rider") + " is heading to " + order.store.en + ".",
-    bodyBn: (order.rider.name || "রাইডার") + " দোকানে যাচ্ছেন — " + order.store.bn + "।"
+    body: custom
+      ? (order.rider.name || "Your rider") + " is going to buy your items and deliver to you."
+      : (order.rider.name || "Your rider") + " is heading to " + order.store.en + ".",
+    bodyBn: custom
+      ? (order.rider.name || "রাইডার") + " আপনার পণ্যগুলো কিনে আপনার ঠিকানায় পৌঁছে দেবেন।"
+      : (order.rider.name || "রাইডার") + " দোকানে যাচ্ছেন — " + order.store.bn + "।"
   });
   return jres({ ok: true, booking: riderOrderView(order) });
 }
@@ -762,9 +780,13 @@ async function riderDeliverOrder(env, req, id, app) {
   await clearActive(env, app.id, order.id);
   try { await env.KV.delete("trk:" + order.id); } catch (e) {}
   if (order.deliveryFee > 0) {
+    const custom = order.service === "custom";
+    const note = custom
+      ? "Cash collected " + order.total + " (items " + order.subtotal + " + extra " + (Number(order.extraCharge) || 0) + " + service " + (Number(order.serviceCharge) || 0) + " + delivery " + order.deliveryFee + ")"
+      : "Cash collected " + order.total + " (items " + order.subtotal + " + delivery " + order.deliveryFee + ")";
     await addLedger(env, app.id, {
       type: "earning", amount: order.deliveryFee, title: "Delivery fee " + order.id,
-      note: "Cash collected " + order.total + " (items " + order.subtotal + " + delivery " + order.deliveryFee + ")", ref: order.id
+      note, ref: order.id
     });
     if (order.commission > 0) {
       await addLedger(env, app.id, {
@@ -775,8 +797,8 @@ async function riderDeliverOrder(env, req, id, app) {
   }
   await pushNotification(env, order.notifyKey, {
     kind: "order", ref: order.id,
-    title: "Order " + order.id + " delivered",
-    titleBn: "অর্ডার " + order.id + " ডেলিভারি হয়েছে",
+    title: orderNoun(order) + " " + order.id + " delivered",
+    titleBn: orderNounBn(order) + " " + order.id + " ডেলিভারি হয়েছে",
     body: "Delivered by " + ((order.rider && order.rider.name) || "your rider") + ". Thank you for ordering with Meera Foodi!",
     bodyBn: "ডেলিভারি সম্পন্ন করেছেন " + ((order.rider && order.rider.name) || "রাইডার") + "। মীরা ফুডির সাথে থাকার জন্য ধন্যবাদ!"
   });
@@ -791,6 +813,14 @@ async function riderCancelOrder(env, id, app) {
   const order = loaded.order;
   if (!["accepted", "arrived"].includes(order.status)) return jres({ ok: false, error: "invalid_status", status: order.status }, 409);
   const now = Date.now();
+  // A custom order's extra charge belongs to the rider who added it: drop it
+  // when the order goes back to the pool so the customer's total resets.
+  const custom = order.store && order.store.service === "custom";
+  const hadExtra = custom && (Number(order.extraCharge) || 0) > 0;
+  if (custom) {
+    order.extraCharge = 0;
+    order.total = Number(order.subtotal) + Number(order.serviceCharge || 0) + Number(order.deliveryFee);
+  }
   order.status = "searching";
   order.riderId = "";
   order.rider = null;
@@ -804,6 +834,15 @@ async function riderCancelOrder(env, id, app) {
   await clearActive(env, app.id, order.id);
   await env.KV.put("decline:" + order.id + ":" + app.id, "1", { expirationTtl: 900 });
   try { await env.KV.delete("trk:" + order.id); } catch (e) {}
+  if (hadExtra) {
+    await pushNotification(env, order.notifyKey, {
+      kind: "order", ref: order.id,
+      title: "Custom order " + order.id + " is being reassigned",
+      titleBn: "কাস্টম অর্ডার " + order.id + " আবার রাইডার খোঁজা হচ্ছে",
+      body: "The rider gave up the order and the extra charge was removed. Cash total is back to " + order.total + " BDT. Searching for a rider again.",
+      bodyBn: "রাইডার অর্ডারটি ছেড়ে দিয়েছেন এবং অতিরিক্ত চার্জ বাদ দেওয়া হয়েছে। মোট ফের " + order.total + " টাকা। আবার রাইডার খোঁজা হচ্ছে।"
+    }).catch(() => null);
+  }
   return jres({ ok: true, booking: null, searchingAgain: true });
 }
 

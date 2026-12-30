@@ -172,6 +172,7 @@ class _SupportScreenState extends State<SupportScreen> {
       (state.t('faq1Q'), state.t('faq1A')),
       (state.t('faq2Q'), state.t('faq2A')),
       (state.t('faq3Q'), state.t('faq3A')),
+      (state.t('faq4Q'), state.t('faq4A')),
     ];
 
     return Scaffold(

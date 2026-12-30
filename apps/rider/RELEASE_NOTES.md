@@ -1,3 +1,32 @@
+## Meera Foodi Rider — Android APK (v1.7.0)
+
+The separate Android app for **approved Meera Foodi riders**. v1.7.0 adds **Custom Orders** from the customer app: riders receive customer-described shopping requests, buy the items, add an extra charge when the real price is higher, and deliver with the customer's 4-digit PIN.
+
+### New in v1.7.0
+- **Custom Order requests (`CO-…`)** — when a customer orders items that are not in the app (from a shop, factory, home or anywhere else), the request goes to online riders, not stores. The offer card shows the customer's full item list — name, details, quantity, per-piece price, line total and optional photo thumbnail — plus the bill breakdown (**Estimated items + service charge ৳20 + delivery charge ৳60 = total to collect**) and your delivery earning. Custom Orders use the violet module accent and a note/edit icon.
+- **Shopping flow without a fixed shop** — there is no store point to navigate to: the offer explains to buy the items as described. Accept → **I've reached the shopping area** → **I've bought the items** (no store PIN) → the in-app turn instructions and **Navigate** button point to the customer's delivery address → **Complete delivery** with the customer's **4-digit delivery PIN**. The map shows only the delivery address and your live position, and ETA/km chips that do not apply are hidden.
+- **Add extra charge when the shop price is higher** — while the order is accepted, arrived or picked up, the active panel has **Add extra charge** (later **Edit extra charge**). Enter the extra amount in taka; the sheet previews the new cash total, validates the 0–৳100,000 range and saves it to the Worker, which recomputes the order total, shows the new amount on your card and **pushes the customer's app live**. The extra charge is shown on the bill breakdown and included in the **cash to collect** reminder; setting it to 0 removes it.
+- **Give-up resets the extra charge** — if you give up a Custom Order before pickup, your extra charge is removed so the order returns to the pool at the customer's original quoted total, and the customer is notified.
+- **Everything from v1.6.0 stays** — automatic first-launch notification prompt, complete Permissions sheet, updater resume re-check, sequential location permission flow, background GPS foreground service, background push notifications, blue/violet/cream/navy design with semantic success/danger, one-tap external navigation, in-app turn-by-turn instructions, live route/ETA, food/grocery/pharmacy delivery orders with the 4-digit delivery PIN, original looping request ringtone + vibration, nearby-first dispatch and cash earning ledger.
+
+### Payment & limits (honest notes)
+- **Cash only** in this release. For catalog orders collect the full cash total shown (items + delivery fee) at handoff; for Custom Orders collect the full bill shown (estimated items + service charge + delivery charge + extra charge). Your ledger records the delivery fee (+) and platform commission (−); the extra charge is money you paid at the shop, not rider income. In-app payout requests are not built yet.
+- **Battery & OEM notes** — the foreground notification is low priority (silent, no vibration). Some phone makers' aggressive battery savers may still stop background updates unless you allow the app to run without battery restrictions. Tracking never runs while you are offline with no active trip.
+- **Orders cannot be cancelled after pickup** — complete the handoff with the customer's 4-digit delivery PIN; before pickup you can give the order up and it is re-queued to other online riders (a Custom Order's extra charge is reset).
+- **Extra charge limits** — whole taka from 0 to ৳100,000, and the total cannot exceed ৳400,000. The customer sees the updated total live on their tracking screen.
+- **External navigation** requires a map app that accepts Google Maps / `geo:` links on your phone; in-app turn instructions fall back to distance/ETA if steps are unavailable.
+- **Google sign-in** uses the Chrome Custom Tab flow (`meerafoodirider://oauth`), not a native Google picker.
+
+### Notes
+- App id `xyz.meerafoodi.rider`, version `1.7.0` (8). Minimum Android 7.0 (API 24).
+- Signed with the Meera Foodi release keystore (same certificate as the Meera Foodi customer app), so future Rider updates install in place.
+- Permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS`, `ACCESS_COARSE_LOCATION` / `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_LOCATION` / `WAKE_LOCK`, `REQUEST_INSTALL_PACKAGES`.
+- Map tiles: © OpenStreetMap contributors. Routing: OpenRouteService / OSRM via the Meera Foodi Worker.
+- Website: [meerafoodi.xyz](https://meerafoodi.xyz) · Rider portal: [meerafoodi.xyz/rider](https://meerafoodi.xyz/rider) · API: [api.meerafoodi.xyz](https://api.meerafoodi.xyz)
+- Built on Flutter 3.50.4. `flutter analyze` clean; 30 automated tests pass.
+
+---
+
 ## Meera Foodi Rider — Android APK (v1.6.0)
 
 The separate Android app for **approved Meera Foodi riders**. v1.6.0 makes runtime permissions complete and automatic on first use, and keeps the v1.5.0 background GPS and push flows.

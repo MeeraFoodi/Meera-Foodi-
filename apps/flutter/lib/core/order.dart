@@ -108,6 +108,7 @@ class MfOrderItem {
     required this.unitPrice,
     required this.qty,
     required this.lineTotal,
+    this.imageUrl = '',
   });
 
   final String productId;
@@ -120,6 +121,9 @@ class MfOrderItem {
   final int unitPrice;
   final int qty;
   final int lineTotal;
+
+  /// Uploaded item photo URL (custom orders; empty for catalog items).
+  final String imageUrl;
 
   String name(bool isBn) => isBn ? nameBn : nameEn;
   String variant(bool isBn) => isBn ? variantBn : variantEn;
@@ -135,6 +139,7 @@ class MfOrderItem {
         unitPrice: (j['unitPrice'] as num?)?.toInt() ?? 0,
         qty: (j['qty'] as num?)?.toInt() ?? 0,
         lineTotal: (j['lineTotal'] as num?)?.toInt() ?? 0,
+        imageUrl: (j['imageUrl'] ?? '').toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -148,6 +153,7 @@ class MfOrderItem {
         'unitPrice': unitPrice,
         'qty': qty,
         'lineTotal': lineTotal,
+        if (imageUrl.isNotEmpty) 'imageUrl': imageUrl,
       };
 }
 
@@ -178,6 +184,8 @@ class MfOrder {
     required this.createdAt,
     required this.updatedAt,
     this.batchId = '',
+    this.serviceCharge = 0,
+    this.extraCharge = 0,
     this.discount = 0,
     this.couponCode = '',
     this.couponSkipped = '',
@@ -213,6 +221,11 @@ class MfOrder {
   final List<MfOrderItem> items;
   final int itemCount;
   final int subtotal;
+  final int serviceCharge;
+
+  /// Extra item cost added by the rider when the real shop price is higher
+  /// than the customer's quoted price (custom orders; live-updated).
+  final int extraCharge;
   final int deliveryFee;
   final int discount;
   final String couponCode;
@@ -250,6 +263,8 @@ class MfOrder {
     }
     return null;
   }
+
+  bool get isCustom => service == 'custom' || id.startsWith('CO-');
 
   bool get isActive =>
       status == 'searching' || status == 'accepted' || status == 'arrived' || status == 'picked_up';
@@ -297,6 +312,8 @@ class MfOrder {
       items: items,
       itemCount: (j['itemCount'] as num?)?.toInt() ?? items.fold<int>(0, (s, e) => s + e.qty),
       subtotal: (j['subtotal'] as num?)?.toInt() ?? 0,
+      serviceCharge: (j['serviceCharge'] as num?)?.toInt() ?? 0,
+      extraCharge: (j['extraCharge'] as num?)?.toInt() ?? 0,
       deliveryFee: (j['deliveryFee'] as num?)?.toInt() ?? 0,
       discount: (j['discount'] as num?)?.toInt() ?? 0,
       couponCode: (j['couponCode'] ?? '').toString(),
@@ -339,6 +356,8 @@ class MfOrder {
         'items': items.map((e) => e.toJson()).toList(),
         'itemCount': itemCount,
         'subtotal': subtotal,
+        'serviceCharge': serviceCharge,
+        'extraCharge': extraCharge,
         'deliveryFee': deliveryFee,
         'discount': discount,
         'couponCode': couponCode,

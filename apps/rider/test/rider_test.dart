@@ -224,6 +224,161 @@ http.Client _fakeClient({String loginMode = 'ok'}) => MockClient((req) async {
       return _json({'ok': false, 'error': 'not_found'}, 404);
     });
 
+
+Map<String, dynamic> _customOrderJson({
+  String id = 'CO-A1B2C3D4E5',
+  String status = 'searching',
+  bool forOffer = false,
+  int extraCharge = 0,
+  String? imageUrl,
+  int? earning,
+}) {
+  final total = 740 + 20 + 60 + extraCharge;
+  return {
+    'id': id,
+    'kind': 'order',
+    'service': 'custom',
+    'status': status,
+    'payment': 'cash',
+    'store': {
+      'id': 'custom',
+      'service': 'custom',
+      'en': 'Custom Order',
+      'bn': 'কাস্টম অর্ডার',
+      'emoji': '🛍️',
+      'fee': 60,
+      'areaEn': '',
+      'areaBn': '',
+      'lat': 23.75,
+      'lng': 90.38,
+    },
+    'pickup': {'name': 'Custom Order', 'label': 'House 12, Road 5, Dhanmondi', 'lat': 23.75, 'lng': 90.38},
+    'drop': {'name': 'Home', 'label': 'House 12, Road 5, Dhanmondi', 'lat': 23.75, 'lng': 90.38},
+    'items': [
+      {
+        'productId': 'custom',
+        'variantIndex': 0,
+        'nameEn': 'Sugar',
+        'nameBn': 'চিনি',
+        'variantEn': '2 kg packet',
+        'variantBn': '২ কেজের প্যাকেট',
+        'emoji': '🛍️',
+        'unitPrice': 120,
+        'qty': 2,
+        'lineTotal': 240,
+        if (imageUrl != null) 'imageUrl': imageUrl,
+      },
+      {
+        'productId': 'custom',
+        'variantIndex': 0,
+        'nameEn': 'Fan blade',
+        'nameBn': 'ফ্যানের ব্লেড',
+        'variantEn': '',
+        'variantBn': '',
+        'emoji': '🛍️',
+        'unitPrice': 250,
+        'qty': 2,
+        'lineTotal': 500,
+      },
+    ],
+    'itemCount': 4,
+    'subtotal': 740,
+    'serviceCharge': 20,
+    'extraCharge': extraCharge,
+    'deliveryFee': 60,
+    'total': total,
+    'fare': total,
+    'distanceM': 0,
+    'durationS': 0,
+    'km': 0,
+    'commission': 9,
+    'riderEarning': 51,
+    'note': 'Call before delivery',
+    'customer': {'name': 'Rahim Uddin', 'phone': forOffer ? '' : '+8801812345678'},
+    'createdAt': 1798500000000,
+    'updatedAt': 1798500100000,
+    'expiresAt': 1798500120000,
+    'acceptedAt': status == 'searching' ? 0 : 1798500010000,
+    'arrivedAt': status == 'arrived' || status == 'picked_up' || status == 'delivered' ? 1798500020000 : 0,
+    'startedAt': status == 'picked_up' || status == 'delivered' ? 1798500030000 : 0,
+    'pickedUpAt': status == 'picked_up' || status == 'delivered' ? 1798500030000 : 0,
+    'completedAt': status == 'delivered' ? 1798500040000 : 0,
+    'deliveredAt': status == 'delivered' ? 1798500040000 : 0,
+    'cancelledAt': 0,
+    'cancelBy': '',
+    if (earning != null) 'earning': earning,
+  };
+}
+
+http.Client _customOrderClient({
+  String mode = 'offer',
+  String activeStatus = 'accepted',
+  List<Map<String, dynamic>>? calls,
+}) {
+  var status = mode == 'active' ? activeStatus : 'searching';
+  var extra = 0;
+  var delivered = false;
+  Map<String, dynamic> booking({int? earning}) => _customOrderJson(status: status, extraCharge: extra, earning: earning);
+  return MockClient((req) async {
+    final path = req.url.path;
+    Map<String, dynamic> body = const {};
+    if (req.body.isNotEmpty) {
+      try {
+        body = (jsonDecode(req.body) as Map).cast<String, dynamic>();
+      } catch (_) {}
+    }
+    calls?.add({'path': path, 'body': body});
+    if (path == '/v1/rider/me') {
+      return _json({
+        'ok': true,
+        'rider': _riderJson(online: true, activeBooking: mode == 'active' && !delivered ? booking() : null),
+        'fees': _feesJson(),
+        'serverTime': 1798500200000,
+      });
+    }
+    if (path == '/v1/rider/requests') {
+      final active = mode == 'active' && !delivered ? booking() : null;
+      final offer = mode == 'offer' ? _customOrderJson(status: 'searching', forOffer: true) : null;
+      return _json({
+        'ok': true,
+        'online': true,
+        'serverTime': 1798500200000,
+        'booking': active,
+        'requests': offer == null ? const [] : [offer],
+        'pollMs': 4000,
+      });
+    }
+    if (path == '/v1/rider/orders/CO-A1B2C3D4E5/accept') {
+      status = 'accepted';
+      return _json({'ok': true, 'booking': booking()});
+    }
+    if (path == '/v1/rider/orders/CO-A1B2C3D4E5/arrive') {
+      status = 'arrived';
+      return _json({'ok': true, 'booking': booking()});
+    }
+    if (path == '/v1/rider/orders/CO-A1B2C3D4E5/pickup') {
+      status = 'picked_up';
+      return _json({'ok': true, 'booking': booking()});
+    }
+    if (path == '/v1/rider/orders/CO-A1B2C3D4E5/extra') {
+      extra = (body['extra'] as num?)?.toInt() ?? 0;
+      return _json({'ok': true, 'booking': booking(), 'extraCharge': extra, 'total': 820 + extra});
+    }
+    if (path == '/v1/rider/orders/CO-A1B2C3D4E5/deliver') {
+      if (body['otp'] != '4821') return _json({'ok': false, 'error': 'invalid_otp'}, 400);
+      status = 'delivered';
+      delivered = true;
+      return _json({'ok': true, 'booking': booking(earning: 51)});
+    }
+    if (path == '/v1/rider/orders/CO-A1B2C3D4E5/cancel') {
+      status = 'searching';
+      return _json({'ok': true, 'booking': null, 'searchingAgain': true});
+    }
+    if (path == '/v1/route') return _json({'ok': false, 'error': 'route_failed'}, 404);
+    return _json({'ok': false, 'error': 'not_found'}, 404);
+  });
+}
+
 Future<RiderState> _state(http.Client client, {Map<String, Object> prefs = const {}}) async {
   SharedPreferences.setMockInitialValues({'mr.lang': 'bn', ...prefs});
   final p = await SharedPreferences.getInstance();
@@ -532,8 +687,8 @@ void main() {
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
     expect(release.version, '1.4.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.6.0');
-    expect(mfIsNewerVersion('1.6.1', kAppVersion), isTrue);
+    expect(kAppVersion, '1.7.0');
+    expect(mfIsNewerVersion('1.7.1', kAppVersion), isTrue);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
@@ -1163,6 +1318,208 @@ void main() {
     expect(find.text('রাস্তার দিকনির্দেশনা'), findsOneWidget);
     expect(find.textContaining('বাঁয়ে ঘুরুন'), findsWidgets);
     expect(find.textContaining('Mirpur Rd'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+    state.tracker.stop();
+  });
+
+
+  test('custom order model parses charges, item photos and violet helpers', () async {
+    final o = MfRideBooking.fromJson(_customOrderJson(
+      status: 'accepted',
+      extraCharge: 80,
+      imageUrl: 'https://api.meerafoodi.xyz/v1/media/abcdef0123456789abcdef01',
+    ));
+    expect(o.isOrder, isTrue);
+    expect(o.isCustom, isTrue);
+    expect(o.service, 'custom');
+    expect(o.accentService, 'custom');
+    expect(o.serviceCharge, 20);
+    expect(o.extraCharge, 80);
+    expect(o.subtotal, 740);
+    expect(o.deliveryFee, 60);
+    expect(o.total, 900);
+    expect(o.fare, 900);
+    expect(o.items.first.imageUrl, endsWith('/v1/media/abcdef0123456789abcdef01'));
+    expect(o.items.last.imageUrl, isEmpty);
+    expect(o.storeName(false), 'Custom Order');
+    expect(o.storeName(true), 'কাস্টম অর্ডার');
+    final cached = MfRideBooking.tryParse(o.toJson());
+    expect(cached!.isCustom, isTrue);
+    expect(cached.serviceCharge, 20);
+    expect(cached.extraCharge, 80);
+    expect(cached.total, 900);
+    expect(cached.items.first.imageUrl, o.items.first.imageUrl);
+    expect(MfRideBooking.fromJson(_customOrderJson()).isCustom, isTrue);
+    expect(MfRideBooking.fromJson(_orderJson(service: 'food')).isCustom, isFalse);
+
+    expect(kindAccent('order', 'custom'), RiderColors.secondary);
+    expect(serviceIcon('order', 'custom'), Icons.edit_note_rounded);
+    expect(serviceLabel(await _state(_customOrderClient()), 'custom'), 'কাস্টম অর্ডার');
+    final st = await _state(_customOrderClient());
+    final en = await _state(_customOrderClient(), prefs: {'mr.lang': 'en'});
+    expect(serviceLabel(en, 'custom'), 'Custom Order');
+    expect(bookingTitle(st, o), 'কাস্টম অর্ডার');
+    expect(bookingTitle(en, o), 'Custom Order');
+    expect(statusLabel(st, MfRideBooking.fromJson(_customOrderJson(status: 'accepted'))), 'পণ্য কিনতে যাচ্ছেন');
+    expect(statusLabel(st, MfRideBooking.fromJson(_customOrderJson(status: 'arrived'))), 'কেনাকাটার জায়গায় পৌঁছেছেন');
+    expect(statusLabel(st, MfRideBooking.fromJson(_customOrderJson(status: 'picked_up'))), 'ডেলিভারির পথে');
+    expect(statusLabel(en, MfRideBooking.fromJson(_customOrderJson(status: 'accepted'))), 'Heading to buy items');
+    expect(orderItemLine(st, o.items.first), '২× চিনি (২ কেজের প্যাকেট)');
+    expect(RiderApi.isOrderId('CO-A1B2C3D4E5'), isTrue);
+    expect(RiderApi.isOrderId('OD-A1B2C3D4E5'), isTrue);
+    expect(RiderApi.isOrderId('RD-A1B2C3D4E5'), isFalse);
+    expect(riderRouteStage(hasActive: true, status: 'picked_up', hasOffer: false, isCustom: true), RiderRouteStage.toPickup);
+    expect(riderRouteStage(hasActive: true, status: 'picked_up', hasOffer: false), RiderRouteStage.trip);
+    expect(st.t('errInvalidExtra'), isNotEmpty);
+    expect(en.t('errOrderTooLarge'), isNotEmpty);
+    st.tracker.stop();
+    en.tracker.stop();
+  });
+
+  test('rider API and state run a custom order: extra price, arrive, pickup, delivery PIN', () async {
+    final calls = <Map<String, dynamic>>[];
+    final api = RiderApi(client: _customOrderClient(calls: calls));
+    final extra = await api.extraPrice('rider-token', 'CO-A1B2C3D4E5', 75);
+    expect(extra.extraCharge, 75);
+    expect(extra.total, 895);
+    expect(calls.last['path'], '/v1/rider/orders/CO-A1B2C3D4E5/extra');
+    expect(calls.last['body'], {'extra': 75});
+
+    final state = await _state(
+      _customOrderClient(mode: 'offer', calls: calls),
+      prefs: {'mr.token': 'rider-token', 'mr.profile': jsonEncode(_riderJson())},
+    );
+    expect(await state.pollRequests(), isTrue);
+    expect(state.requests.single.isCustom, isTrue);
+    final accepted = await state.accept('CO-A1B2C3D4E5');
+    expect(accepted.isCustom, isTrue);
+    expect(state.active?.status, 'accepted');
+    final updated = await state.addExtraPrice(60);
+    expect(updated.extraCharge, 60);
+    expect(updated.total, 880);
+    expect(state.active?.extraCharge, 60);
+    expect(state.active?.fare, 880);
+    expect((await state.arrive()).status, 'arrived');
+    expect((await state.pickupOrder()).status, 'picked_up');
+    await expectLater(
+      state.deliverOrder('0000'),
+      throwsA(isA<RiderApiException>().having((e) => e.code, 'code', 'invalid_otp')),
+    );
+    final done = await state.deliverOrder('4821');
+    expect(done.isCompleted, isTrue);
+    expect(done.earning, 51);
+    expect(state.active, isNull);
+    expect(calls.where((c) => c['path'] == '/v1/rider/orders/CO-A1B2C3D4E5/accept'), isNotEmpty);
+    state.tracker.stop();
+  });
+
+  testWidgets('home screen shows a custom order offer with items, bill breakdown and no store point', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = await _state(_customOrderClient(mode: 'offer'), prefs: {
+      'mr.token': 'rider-token',
+      'mr.profile': jsonEncode(_riderJson()),
+    });
+    await tester.pumpWidget(_wrap(state, HomeScreen(onPaused: (_) {}, onResumed: (_) {})));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('নতুন কাস্টম অর্ডারের অনুরোধ'), findsOneWidget);
+    expect(find.text('কাস্টম অর্ডার'), findsWidgets);
+    expect(find.text('গ্রাহকের পণ্য তালিকা'), findsOneWidget);
+    expect(find.text('২× চিনি (২ কেজের প্যাকেট)'), findsOneWidget);
+    expect(find.text('২× ফ্যানের ব্লেড'), findsOneWidget);
+    expect(find.text('পণ্যের আনুমানিক দাম'), findsOneWidget);
+    expect(find.text('সার্ভিস চার্জ'), findsOneWidget);
+    expect(find.text('ডেলিভারি চার্জ'), findsOneWidget);
+    expect(find.text('৳৮২০'), findsWidgets);
+    expect(find.text('গ্রহণ করুন'), findsOneWidget);
+    expect(find.text('দোকানের দিকে যান'), findsNothing);
+    expect(find.text('দোকান'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    state.tracker.stop();
+  });
+
+  testWidgets('active custom order lets the rider add an extra charge and updates the cash total', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = await _state(_customOrderClient(mode: 'active', activeStatus: 'accepted'), prefs: {
+      'mr.token': 'rider-token',
+      'mr.profile': jsonEncode(_riderJson(activeBooking: _customOrderJson(status: 'accepted'))),
+    });
+    await tester.pumpWidget(_wrap(state, HomeScreen(onPaused: (_) {}, onResumed: (_) {})));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('চলতি কাস্টম অর্ডার'), findsOneWidget);
+    expect(find.text('পণ্য কিনতে যাচ্ছেন'), findsOneWidget);
+    expect(find.text('কেনাকাটার জায়গায় পৌঁছেছি'), findsOneWidget);
+    expect(find.text('দোকানের দিকে যান'), findsNothing);
+    expect(find.text('অতিরিক্ত চার্জ যোগ করুন'), findsOneWidget);
+    expect(find.text('কোনো অতিরিক্ত চার্জ নেই'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('অতিরিক্ত চার্জ যোগ করুন'));
+    await tester.tap(find.text('অতিরিক্ত চার্জ যোগ করুন'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('নতুন মোট নগদ'), findsWidgets);
+    await tester.enterText(find.byKey(const ValueKey('extra-amount')), '80');
+    await tester.pump();
+    expect(find.text('৳৯০০'), findsWidgets);
+    await tester.tap(find.text('অতিরিক্ত চার্জ সংরক্ষণ করুন'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    expect(tester.takeException(), isNull);
+    expect(state.active?.extraCharge, 80);
+    expect(state.active?.total, 900);
+    expect(state.active?.fare, 900);
+    expect(find.textContaining('৳৯০০'), findsWidgets);
+    expect(find.text('+৳৮০'), findsWidgets);
+    expect(find.text('অতিরিক্ত চার্জ পরিবর্তন করুন'), findsOneWidget);
+    expect(find.text('অতিরিক্ত চার্জ যোগ করুন'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    state.tracker.stop();
+  });
+
+  testWidgets('picked-up custom order navigates to the delivery address and completes with the PIN', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = await _state(_customOrderClient(mode: 'active', activeStatus: 'picked_up'), prefs: {
+      'mr.token': 'rider-token',
+      'mr.profile': jsonEncode(_riderJson(activeBooking: _customOrderJson(status: 'picked_up'))),
+    });
+    await tester.pumpWidget(_wrap(state, HomeScreen(onPaused: (_) {}, onResumed: (_) {})));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('চলতি কাস্টম অর্ডার'), findsOneWidget);
+    expect(find.text('ডেলিভারির পথে'), findsOneWidget);
+    expect(find.text('ডেলিভারি ঠিকানার দিকে যান'), findsOneWidget);
+    expect(find.text('ডেলিভারি সম্পন্ন করুন'), findsOneWidget);
+    expect(find.text('অতিরিক্ত চার্জ যোগ করুন'), findsOneWidget);
+    await tester.ensureVisible(find.text('ডেলিভারি সম্পন্ন করুন'));
+    await tester.tap(find.text('ডেলিভারি সম্পন্ন করুন'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(find.text('গ্রাহকের ৪ সংখ্যার ডেলিভারি পিন'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '4821');
+    await tester.tap(find.text('ডেলিভারি সম্পন্ন করুন').last);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    expect(tester.takeException(), isNull);
+    expect(find.text('ডেলিভারি সম্পন্ন'), findsOneWidget);
+    expect(state.active, isNull);
     await tester.pumpWidget(const SizedBox());
     state.tracker.stop();
   });

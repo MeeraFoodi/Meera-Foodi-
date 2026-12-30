@@ -7,7 +7,7 @@ import '../core/nav.dart';
 import '../core/screens_repo.dart';
 import '../core/ui.dart';
 
-/// Food / Grocery / Shops module page rendered from its bundled JSON
+/// Food / Grocery / Pharmacy module page rendered from its bundled JSON
 /// definition (`module.<module>.json`) with an in-page category filter.
 class ModuleScreen extends StatefulWidget {
   const ModuleScreen({
@@ -17,10 +17,10 @@ class ModuleScreen extends StatefulWidget {
     this.initialCategory,
   });
 
-  /// Screen definition key: `food`, `grocery` or `shops`.
+  /// Screen definition key: `food`, `grocery` or `pharmacy`.
   final String module;
 
-  /// Catalogue service key: `food`, `grocery` or `shop`.
+  /// Catalogue service key: `food`, `grocery` or `pharmacy`.
   final String service;
 
   final String? initialCategory;

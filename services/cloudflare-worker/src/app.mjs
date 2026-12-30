@@ -18,6 +18,7 @@ import { handleAdminRoute, adminOrigin } from "./admin.mjs";
 import { handlePartnerRoute } from "./partners.mjs";
 import { handleBookingRoute } from "./bookings.mjs";
 import { handleOrderRoute } from "./orders.mjs";
+import { handleCustomOrderRoute } from "./custom_orders.mjs";
 import { handleReviewRoute } from "./reviews.mjs";
 import { handleEngagementRoute } from "./engagement.mjs";
 import { fcmConfigured } from "./push.mjs";
@@ -911,6 +912,15 @@ async function route(req, env, fetchImpl, url, p, method) {
   if (p.startsWith("/v1/notifications/") || p.startsWith("/v1/support/")) {
     try {
       const res = await handleEngagementRoute(req, env, p, method, url);
+      if (res) return res;
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
+  /* Custom orders (customer-described items bought by a rider) + rider extra price. */
+  if (p === "/v1/custom-orders" || p.startsWith("/v1/custom-orders/") || /^\/v1\/rider\/orders\/[A-Za-z0-9-]{4,40}\/extra$/.test(p)) {
+    try {
+      const res = await handleCustomOrderRoute(req, env, p, method, url);
       if (res) return res;
     } catch (e) {
       return json({ ok: false, error: "server_error" }, 500);

@@ -45,8 +45,8 @@
                 "en": "20% off your order"
               },
               "desc": {
-                "bn": "৳২৯৯+ খাবার, গ্রোসারি ও শপিং অর্ডারে ২০% ছাড়, সর্বোচ্চ ৳১২০।",
-                "en": "Get 20% off up to ৳120 on food, grocery and shopping orders over ৳299."
+                "bn": "৳২৯৯+ খাবার, গ্রোসারি ও ফার্মেসি অর্ডারে ২০% ছাড়, সর্বোচ্চ ৳১২০।",
+                "en": "Get 20% off up to ৳120 on food, grocery and pharmacy orders over ৳299."
               },
               "action": {
                 "type": "offers.apply",
