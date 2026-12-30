@@ -4,6 +4,14 @@
     <string name="brand_title">Meera Foodi</string>
     <string name="brand_sub">Merchant app</string>
     <string name="refresh">রিফ্রেশ</string>
+    <string name="loading_title">Meera Foodi Merchant</string>
+    <string name="loading_sub">মার্চেন্ট পোর্টাল লোড হচ্ছে…</string>
+    <string name="try_again">আবার চেষ্টা করুন</string>
+    <string name="open_in_browser">ব্রাউজারে খুলুন</string>
+    <string name="fatal_title">অ্যাপটি শুরু করতে সমস্যা হয়েছে</string>
+    <string name="fatal_body">সাময়িক সমস্যা হয়েছে। আবার চেষ্টা করুন; সমস্যা থাকলে ব্রাউজারে মার্চেন্ট পোর্টাল খুলুন।</string>
+    <string name="webview_error_title">ব্রাউজার ইঞ্জিন পাওয়া যায়নি</string>
+    <string name="webview_error_body">অ্যাপটি চালাতে Android System WebView দরকার। Play Store থেকে Android System WebView আপডেট করুন, তারপর আবার চেষ্টা করুন।</string>
     <string name="no_app">কোনো অ্যাপ পাওয়া যায়নি</string>
     <string name="no_browser">Google সাইন-ইনের জন্য ব্রাউজার পাওয়া যায়নি</string>
     <string name="back_again">প্রস্থান করতে আরেকবার চাপুন</string>

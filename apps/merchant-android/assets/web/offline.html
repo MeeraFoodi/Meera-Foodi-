@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Meera Foodi Merchant</title>
+<style>
+  @font-face{font-family:"Hind Siliguri";src:url("https://appassets.androidplatform.net/fonts/HindSiliguri-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+  @font-face{font-family:"Hind Siliguri";src:url("https://appassets.androidplatform.net/fonts/HindSiliguri-SemiBold.ttf") format("truetype");font-weight:600;font-display:swap}
+  @font-face{font-family:"Hind Siliguri";src:url("https://appassets.androidplatform.net/fonts/HindSiliguri-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
+  @font-face{font-family:"Poppins";src:url("https://appassets.androidplatform.net/fonts/Poppins-SemiBold.ttf") format("truetype");font-weight:600;font-display:swap}
+  @font-face{font-family:"Poppins";src:url("https://appassets.androidplatform.net/fonts/Poppins-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#FEF6E5;color:#0E1626}
+  body{font-family:"Hind Siliguri",system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;align-items:center;justify-content:center;padding:22px 16px 30px}
+  .wrap{width:100%;max-width:420px}
+  .card{background:#fff;border:1px solid #F3E3C8;border-radius:26px;padding:26px 20px 22px;text-align:center;box-shadow:0 16px 40px rgba(200,68,11,.10),0 2px 6px rgba(14,22,38,.05)}
+  .logo-plate{width:132px;height:132px;margin:0 auto 14px;padding:8px;background:#fff;border:1px solid #F6E7CF;border-radius:28px;box-shadow:0 8px 22px rgba(200,68,11,.10);display:flex;align-items:center;justify-content:center}
+  .logo-plate img{width:100%;height:100%;object-fit:contain;display:block;border-radius:20px}
+  .eyebrow{font-family:"Poppins",sans-serif;font-weight:700;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#C8440B;margin:0 0 6px}
+  h1{font-family:"Hind Siliguri",sans-serif;font-weight:700;font-size:21px;line-height:1.35;margin:0 0 8px;color:#0E1626}
+  p.lead{margin:0 auto 16px;max-width:320px;color:#6B5E4E;font-size:14.5px;line-height:1.7}
+  .chips{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin:0 0 18px}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:#FFF4E3;border:1px solid #F3E0C2;color:#7A4A24;font-size:12px;font-weight:600}
+  .chip .dot{width:7px;height:7px;border-radius:50%;background:#C8440B}
+  .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:15px;border:0;font-family:"Hind Siliguri",sans-serif;font-weight:700;font-size:16px;cursor:pointer;text-decoration:none;transition:transform .12s ease,box-shadow .12s ease}
+  .btn:active{transform:scale(.985)}
+  .btn-primary{background:#C8440B;color:#fff;box-shadow:0 10px 22px rgba(200,68,11,.28);margin-bottom:10px}
+  .btn-ghost{background:#FFF8EC;color:#7A3B10;border:1px solid #F0DCBE}
+  .foot{margin:16px 0 0;text-align:center;color:#9A8A75;font-size:12px}
+  .foot strong{color:#C8440B;font-weight:700}
+  @media (max-height:620px){
+    body{align-items:flex-start;padding-top:16px}
+    .logo-plate{width:104px;height:104px;border-radius:22px}
+    .card{padding:20px 18px 18px}
+  }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card">
+      <div class="logo-plate">
+        <img src="https://appassets.androidplatform.net/brand/logo-full.png" alt="Meera Foodi">
+      </div>
+      <p class="eyebrow">Meera Foodi Merchant</p>
+      <h1>ইন্টারনেট সংযোগ পাওয়া যায়নি</h1>
+      <p class="lead">মার্চেন্ট পোর্টাল খুলতে ইন্টারনেট বা মোবাইল ডেটা চালু করুন, তারপর আবার চেষ্টা করুন। আপনার লগইন ও তথ্য নিরাপদ আছে।</p>
+      <div class="chips">
+        <span class="chip"><span class="dot"></span> meerafoodi.xyz/merchant</span>
+        <span class="chip">নিরাপদ HTTPS</span>
+      </div>
+      <button type="button" class="btn btn-primary" onclick="retry()">আবার চেষ্টা করুন</button>
+      <button type="button" class="btn btn-ghost" onclick="openBrowser()">ব্রাউজারে খুলুন</button>
+      <p class="foot"><strong>Meera Foodi</strong> Merchant • Android app</p>
+    </section>
+  </main>
+  <script>
+    function retry() {
+      try {
+        if (window.AndroidMerchant && typeof window.AndroidMerchant.reload === "function") {
+          window.AndroidMerchant.reload();
+          return;
+        }
+      } catch (e) {}
+      location.href = "https://meerafoodi.xyz/merchant/";
+    }
+    function openBrowser() {
+      try {
+        if (window.AndroidMerchant && typeof window.AndroidMerchant.openExternal === "function") {
+          window.AndroidMerchant.openExternal("https://meerafoodi.xyz/merchant/");
+          return;
+        }
+      } catch (e) {}
+      window.open("https://meerafoodi.xyz/merchant/", "_blank");
+    }
+  </script>
+</body>
+</html>

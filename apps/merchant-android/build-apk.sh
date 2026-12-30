@@ -35,8 +35,8 @@ if [ -z "$PLATFORM_JAR" ] || [ ! -f "$PLATFORM_JAR" ]; then
   exit 1
 fi
 
-VERSION_NAME="${VERSION_NAME:-1.0.0}"
-VERSION_CODE="${VERSION_CODE:-1}"
+VERSION_NAME="${VERSION_NAME:-1.0.1}"
+VERSION_CODE="${VERSION_CODE:-2}"
 BUILD="$HERE/build"
 OUT="$BUILD/MeeraFoodiMerchant-v$VERSION_NAME.apk"
 
@@ -46,12 +46,18 @@ echo "==> Version: $VERSION_NAME ($VERSION_CODE)"
 rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex"
 
-# 1. Compile resources and link the base APK.
+# 1. Compile resources and link the base APK, bundling brand assets, fonts
+#    and the offline page from assets/ (served through appassets.androidplatform.net).
+if [ ! -d "$HERE/assets" ]; then
+  echo "ERROR: missing assets directory: $HERE/assets" >&2
+  exit 1
+fi
 "$AAPT2" compile --dir "$HERE/res" -o "$BUILD/res.zip"
 "$AAPT2" link \
   -o "$BUILD/base-unsigned.apk" \
   -I "$PLATFORM_JAR" \
   --manifest "$HERE/AndroidManifest.xml" \
+  -A "$HERE/assets" \
   --java "$BUILD/gen" \
   --min-sdk-version 23 \
   --target-sdk-version 34 \

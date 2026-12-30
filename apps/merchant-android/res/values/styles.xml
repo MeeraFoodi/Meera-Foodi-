@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Simple solid theme: the native brand header, loading overlay and
+         offline page provide the launch visuals, with no custom starting
+         window drawable. -->
     <style name="Theme.MeeraMerchant" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/brand_cream</item>
         <item name="android:colorPrimary">@color/brand_red</item>
@@ -9,11 +12,5 @@
         <item name="android:navigationBarColor">@color/white</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowActionModeOverlay">true</item>
-    </style>
-
-    <!-- Starting window shown by the OS before the WebView draws its first frame. -->
-    <style name="Theme.MeeraMerchant.Splash" parent="Theme.MeeraMerchant">
-        <item name="android:windowBackground">@drawable/splash_window</item>
     </style>
 </resources>

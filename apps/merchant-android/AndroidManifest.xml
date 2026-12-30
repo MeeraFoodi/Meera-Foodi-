@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="xyz.meerafoodi.merchant"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="2"
+    android:versionName="1.0.1">
 
     <!-- Merchant Android app shell: loads the Meera Foodi merchant portal over https.
          INTERNET is used for the portal (meerafoodi.xyz), the API (api.meerafoodi.xyz)
@@ -26,7 +26,6 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|locale|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.MeeraMerchant.Splash"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

@@ -5,7 +5,7 @@ import { pick } from "@/lib/hooks";
 import { apiBase } from "@/lib/livemap";
 import type { Locale } from "@/lib/types";
 
-export const MERCHANT_VERSION = "1.0.0";
+export const MERCHANT_VERSION = "1.0.1";
 export const MERCHANT_APK_NAME = `MeeraFoodiMerchant-v${MERCHANT_VERSION}.apk`;
 export const MERCHANT_APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/merchant-v${MERCHANT_VERSION}/${MERCHANT_APK_NAME}`;
 export const MERCHANT_RELEASES_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases";
