@@ -20,7 +20,7 @@ export function createInitialState(): AppState {
       perKmFee: 15,
       riderPerKmFee: 12,
       maintenanceMode: false,
-      appVersion: "2.10.0",
+      appVersion: "2.11.0",
       forceUpdate: false,
     },
     locale: "bn",
@@ -34,7 +34,7 @@ export const serviceCatalog = [
   { key: "shop", emoji: "🛍️", bn: "কেনাকাটা", en: "Shop", descBn: "গ্যাজেট থেকে ফ্যাশন", descEn: "Gadgets to fashion", color: "#6D28D9", soft: "#E7DDFB" },
   { key: "ride", emoji: "🏍️", bn: "রাইড", en: "Ride", descBn: "বাইক, সিএনজি, কার", descEn: "Bike, CNG, car", color: "#1D4ED8", soft: "#CFE2F1" },
   { key: "parcel", emoji: "📦", bn: "পার্সেল", en: "Parcel", descBn: "দ্রুত ডেলিভারি", descEn: "Fast local delivery", color: "#B45309", soft: "#FBE7C6" },
-  { key: "custom", emoji: "✍️", bn: "কাস্টম অর্ডার", en: "Custom", descBn: "যা লাগবে লিখে দিন", descEn: "Tell us what you need", color: "#B45309", soft: "#FEF1DC" },
+  { key: "custom", emoji: "🛍️", bn: "কাস্টম অর্ডার", en: "Custom Order", descBn: "যেকোনো দোকান থেকে যা লাগবে, রাইডার কিনে আনবে", descEn: "Anything from any shop, bought by a rider", color: "#6D28D9", soft: "#E7DDFB" },
   { key: "pharmacy", emoji: "💊", bn: "ফার্মেসি", en: "Pharmacy", descBn: "ঔষধ ও স্বাস্থ্যসেবা", descEn: "Medicine & health", color: "#0369A1", soft: "#E0F2FE" },
 ] as const;
 

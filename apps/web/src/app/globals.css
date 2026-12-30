@@ -1,6 +1,6 @@
 /* Meera Foodi v2 design system — super-app palette: burnt-orange home header,
-   one accent per service module (grocery green, ride blue, shops purple, parcel
-   amber) over warm cream paper. Brand logo files are never altered here. */
+   one accent per service module (grocery green, ride blue, custom order
+   purple, parcel amber) over warm cream paper. Brand logo files are never altered here. */
 :root {
   --red: #C8440B;            /* primary / home header */
   --red-dark: #A63708;
@@ -11,7 +11,7 @@
   --green-soft-tint: #D7EAD0;
   --ride: #1D4ED8;           /* ride accent */
   --ride-soft: #CFE2F1;
-  --shops: #6D28D9;          /* shops accent */
+  --shops: #6D28D9;          /* custom order / violet accent */
   --shops-soft: #E7DDFB;
   --parcel: #B45309;
   --parcel-soft: #FBE7C6;
@@ -1299,7 +1299,7 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
 
 /* ==========================================================================
    v2.0 super-app redesign — burnt-orange home band, module bento tiles,
-   per-module accents (grocery green, ride blue, shops purple, parcel amber)
+   per-module accents (grocery green, ride blue, custom order purple, parcel amber)
    ========================================================================== */
 .brand-accent { color: var(--red); }
 .header .brand-accent { color: #FFD9A8; }
@@ -1363,7 +1363,7 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
 .rm-mod.food { grid-column: span 3; background: linear-gradient(135deg, #E8590C 0%, #C8440B 100%); }
 .rm-mod.grocery { grid-column: span 3; background: linear-gradient(135deg, #1E9A4E 0%, #15803D 100%); }
 .rm-mod.ride { grid-column: span 2; background: linear-gradient(135deg, #2F63E8 0%, #1D4ED8 100%); }
-.rm-mod.shops { grid-column: span 2; background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%); }
+.rm-mod.custom { grid-column: span 2; background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%); }
 .rm-mod.parcel { grid-column: span 2; background: linear-gradient(135deg, #D97706 0%, #B45309 100%); }
 .rm-mod > * { position: relative; z-index: 1; }
 .rm-mod-top { display: flex; align-items: center; gap: 10px; }
@@ -1391,7 +1391,7 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
 
 @media (max-width: 1024px) {
   .rm-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rm-mod.food, .rm-mod.grocery, .rm-mod.ride, .rm-mod.shops { grid-column: span 1; }
+  .rm-mod.food, .rm-mod.grocery, .rm-mod.ride, .rm-mod.custom { grid-column: span 1; }
   .rm-mod.parcel { grid-column: span 2; }
 }
 @media (max-width: 600px) {
@@ -1409,7 +1409,7 @@ a.list-row:hover, button.list-row:hover { background: var(--surface-2); }
   .rm-mod .rm-mod-sub { display: none; }
   .rm-mod .rm-mod-go { padding: 5px 10px; font-size: 11.5px; }
   .rm-mod.food, .rm-mod.grocery { grid-column: span 1; }
-  .rm-mod.ride, .rm-mod.shops { grid-column: span 1; }
+  .rm-mod.ride, .rm-mod.custom { grid-column: span 1; }
   .rm-mod.parcel { grid-column: span 2; }
 }
 

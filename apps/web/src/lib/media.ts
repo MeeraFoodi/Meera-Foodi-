@@ -56,7 +56,7 @@ export const PHOTO_BANNERS: PhotoBanner[] = [
   { img: "/img/banners/offer.jpg", to: "/offers/", kicker: ["Limited time offer", "সীমিত সময়ের অফার"], title: ["MEERA20 — 20% off your order", "MEERA20 — সব অর্ডারে ২০% ছাড়"], sub: ["Up to ৳120 off · min order ৳299", "সর্বোচ্চ ৳১২০ ছাড় · ন্যূনতম ৳২৯৯"], cta: ["See offers", "অফার নিন"] },
   { img: "/img/banners/ride.jpg", to: "/ride/", kicker: ["Quick rides", "দ্রুত রাইড"], title: ["Bike, CNG or car — wherever you go", "বাইক, সিএনজি বা কার — যেখানে যাবেন"], sub: ["Fair fares, live tracking & trusted riders", "সঠিক ভাড়া, লাইভ ট্র্যাকিং ও বিশ্বস্ত রাইডার"], cta: ["Book a ride", "রাইড বুক করুন"] },
   { img: "/img/banners/parcel.jpg", to: "/parcel/", kicker: ["Parcel delivery", "পার্সেল ডেলিভারি"], title: ["Documents to gifts — send in a blink", "ডকুমেন্ট থেকে গিফট — পাঠান নিমিষে"], sub: ["Track live on the map, handover secured by OTP", "লাইভ ম্যাপে ট্র্যাক করুন, OTP-তে নিরাপদ হস্তান্তর"], cta: ["Send a parcel", "পার্সেল পাঠান"] },
-  { img: "/img/banners/shop.jpg", to: "/stores/?service=shop", kicker: ["Shopping", "শপিং"], title: ["Gadgets to fashion — new collection", "গ্যাজেট থেকে ফ্যাশন — নতুন কালেকশন"], sub: ["Best prices at Gadget Hub & Deshi Fashion", "গ্যাজেট হাব ও দেশি ফ্যাশনের সেরা দাম"], cta: ["Start shopping", "শপিং করুন"] },
+  { img: "/img/banners/offer.jpg", to: "/custom/", kicker: ["Custom Order", "কাস্টম অর্ডার"], title: ["Anything from any shop — a rider buys it", "যেকোনো দোকান থেকে যা লাগবে — রাইডার কিনে আনবে"], sub: ["Describe it in the Android app · service ৳20 + delivery ৳60", "Android অ্যাপে লিখে দিন · সার্ভিস ৳২০ + ডেলিভারি ৳৬০"], cta: ["Custom Order", "কাস্টম অর্ডার"] },
 ];
 
 /** Live map of Dhaka built from OpenStreetMap tiles (zoom 13) — bounds of /img/map/dhaka.jpg. */

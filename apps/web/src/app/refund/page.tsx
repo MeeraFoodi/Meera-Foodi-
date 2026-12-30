@@ -39,7 +39,7 @@ export default function RefundPage() {
           hBn: "ভুল, ক্ষতিগ্রস্ত বা অনুপস্থিত পণ্য",
           items: [
             { en: "If an item is wrong, damaged or missing, contact support from the Help page or email support@meerafoodi.xyz right after delivery with your order number and a photo if possible. After verification we arrange a replacement or refund for the affected item.", bn: "ভুল, ক্ষতিগ্রস্ত বা অনুপস্থিত পণ্য পেলে ডেলিভারির পরপরই সাহায্য পেজ থেকে সাপোর্ট টিকেট পাঠান বা অর্ডার নম্বর ও সম্ভব হলে ছবিসহ support@meerafoodi.xyz-এ লিখুন। যাচাই করে আক্রান্ত পণ্যের বদল বা টাকা ফেরতের ব্যবস্থা করা হবে।" },
-            { en: "Custom requests depend on what was agreed with support before any cash payment.", bn: "কাস্টম রিকোয়েস্ট ক্যাশ পেমেন্টের আগে সাপোর্টের সাথে যা ঠিক হয়েছে তার ওপর নির্ভর করে।" },
+            { en: "Custom Order cash totals include your estimated item prices + service charge ৳20 + delivery charge ৳60 + any extra charge the rider added when the real shop price was higher; pay the full total in cash at delivery.", bn: "কাস্টম অর্ডারের মোট নগদে আপনার দেওয়া পণ্যের আনুমানিক দাম + সার্ভিস চার্জ ৳২০ + ডেলিভারি চার্জ ৳৬০ + দোকানের আসল দাম বেশি হলে রাইডারের যোগ করা অতিরিক্ত চার্জ থাকে; হাতে পেয়ে সম্পূর্ণ টাকা ক্যাশ দিন।" },
           ],
         },
         {

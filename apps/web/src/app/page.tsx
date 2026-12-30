@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   ShoppingBasket,
   Sparkles,
-  Store,
+  ClipboardList,
   Timer,
   UtensilsCrossed,
   Wallet,
@@ -62,16 +62,16 @@ const modules = [
     ctaBn: "রাইড বুক করুন",
   },
   {
-    key: "shop",
-    href: "/stores/?service=shop",
-    cls: "shops",
-    Icon: Store,
-    en: "Shops",
-    bn: "শপ",
-    subEn: "Gadgets & fashion",
-    subBn: "গ্যাজেট ও ফ্যাশন",
-    ctaEn: "Start shopping",
-    ctaBn: "শপিং করুন",
+    key: "custom",
+    href: "/custom/",
+    cls: "custom",
+    Icon: ClipboardList,
+    en: "Custom Order",
+    bn: "কাস্টম অর্ডার",
+    subEn: "Anything from any shop — a rider buys it",
+    subBn: "যেকোনো দোকান থেকে যা লাগবে — রাইডার কিনে আনবে",
+    ctaEn: "Order custom",
+    ctaBn: "কাস্টম অর্ডার করুন",
   },
   {
     key: "parcel",
@@ -133,20 +133,20 @@ const verticals = [
     service: "custom",
     img: "/img/banners/offer.jpg",
     emoji: "✍️",
-    color: "#C8440B",
-    soft: "#FFE7D6",
-    btn: "btn-primary",
-    en: "Custom request",
+    color: "#6D28D9",
+    soft: "#E7DDFB",
+    btn: "btn-purple",
+    en: "Custom Order",
     bn: "কাস্টম অর্ডার",
-    descEn: "Custom requests are coming soon — describe it, set a budget and get a quote.",
-    descBn: "কাস্টম অর্ডার শীঘ্রই আসছে — কী দরকার লিখে জানান, বাজেট দিন।",
-    ctaEn: "See details",
-    ctaBn: "বিস্তারিত দেখুন",
+    descEn: "Need something from a shop, factory or home? Describe it in the Android app — a rider buys it and delivers it.",
+    descBn: "দোকান, ফ্যাক্টরি বা বাসা থেকে কিছু লাগবে? Android অ্যাপে লিখে দিন — রাইডার কিনে আপনার কাছে পৌঁছে দেবে।",
+    ctaEn: "Custom Order",
+    ctaBn: "কাস্টম অর্ডার",
   },
 ];
 
 const steps = [
-  { n: 1, en: "Choose a service", bn: "সেবা বেছে নিন", dEn: "Food, grocery, ride, shops or parcel.", dBn: "খাবার, গ্রোসারি, রাইড, শপ বা পার্সেল।" },
+  { n: 1, en: "Choose a service", bn: "সেবা বেছে নিন", dEn: "Food, grocery, ride, custom order, parcel or pharmacy.", dBn: "খাবার, গ্রোসারি, রাইড, কাস্টম অর্ডার, পার্সেল বা ফার্মেসি।" },
   { n: 2, en: "Order in a few taps", bn: "কয়েক ট্যাপে অর্ডার", dEn: "Add to cart, pick an address, apply a coupon and confirm.", dBn: "কার্টে যোগ করুন, ঠিকানা বাছুন, কুপন দিন — কনফার্ম!" },
   { n: 3, en: "Track every step", bn: "প্রতিটি ধাপ দেখুন", dEn: "Store confirmation, rider pickup and delivery status in real time.", dBn: "দোকানের কনফার্ম, রাইডার পিকআপ আর ডেলিভারি — সব আপডেট।" },
   { n: 4, en: "Pay on delivery", bn: "হাতে পেয়ে পেমেন্ট", dEn: "Cash on delivery only right now; online payment is coming soon.", dBn: "এখন শুধু ক্যাশ অন ডেলিভারি; অনলাইন পেমেন্ট শীঘ্রই আসছে।" },
@@ -202,8 +202,8 @@ export default function HomePage() {
           </h1>
           <p className="rm-hero-sub rise">
             {t(
-              "Hot food, fresh bazar, gadgets, parcels and rides — order in Bangla, pay cash on delivery. Online payment is coming soon.",
-              "গরম খাবার, তাজা বাজার, গ্যাজেট, পার্সেল আর রাইড — বাংলায় অর্ডার করুন, হাতে পেয়ে ক্যাশ দিন। অনলাইন পেমেন্ট শীঘ্রই আসছে।",
+              "Hot food, fresh bazar, custom orders, parcels and rides — order in Bangla, pay cash on delivery. Online payment is coming soon.",
+              "গরম খাবার, তাজা বাজার, কাস্টম অর্ডার, পার্সেল আর রাইড — বাংলায় অর্ডার করুন, হাতে পেয়ে ক্যাশ দিন। অনলাইন পেমেন্ট শীঘ্রই আসছে।",
             )}
           </p>
           <form className="rm-search rise" onSubmit={submit} role="search">
@@ -397,11 +397,11 @@ export default function HomePage() {
         <section className="card card-pad-lg" style={{ display: "flex", gap: 18, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
             <div className="eyebrow">{t("Meera Foodi app", "মীরা ফুডি অ্যাপ")}</div>
-            <h2 style={{ fontSize: 22 }}>{t("Get the new v2.10.0 app for Android", "নতুন v2.10.0 অ্যাপ নিন Android-এর জন্য")}</h2>
+            <h2 style={{ fontSize: 22 }}>{t("Get the new v2.11.0 app for Android", "নতুন v2.11.0 অ্যাপ নিন Android-এর জন্য")}</h2>
             <p className="small muted" style={{ marginTop: 6, maxWidth: 560 }}>
               {t(
-                "Food, grocery, ride, shops, parcel and pharmacy — the redesigned customer app is a free APK download.",
-                "খাবার, গ্রোসারি, রাইড, শপ, পার্সেল ও ফার্মেসি — নতুন ডিজাইনের কাস্টমার অ্যাপ বিনামূল্যে APK হিসেবে ডাউনলোড করুন।",
+                "Food, grocery, ride, custom order, parcel and pharmacy — the redesigned customer app is a free APK download.",
+                "খাবার, গ্রোসারি, রাইড, কাস্টম অর্ডার, পার্সেল ও ফার্মেসি — নতুন ডিজাইনের কাস্টমার অ্যাপ বিনামূল্যে APK হিসেবে ডাউনলোড করুন।",
               )}
             </p>
           </div>
