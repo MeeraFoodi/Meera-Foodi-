@@ -5,7 +5,7 @@ import { pick } from "@/lib/hooks";
 import { apiBase } from "@/lib/livemap";
 import type { Locale } from "@/lib/types";
 
-export const RIDER_VERSION = "1.5.0";
+export const RIDER_VERSION = "1.6.0";
 export const RIDER_APK_NAME = `MeeraFoodiRider-v${RIDER_VERSION}.apk`;
 export const RIDER_APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/rider-v${RIDER_VERSION}/${RIDER_APK_NAME}`;
 export const RIDER_RELEASES_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases";
@@ -17,7 +17,7 @@ interface RiderRelease {
   sha256: string;
 }
 
-const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 56414822, sha256: "b1a04163c355a6fdae5b63fa18513844c19d4102d7f46dd9e8c067656568c450" };
+const FALLBACK: RiderRelease = { version: RIDER_VERSION, apkUrl: RIDER_APK_URL, size: 56414882, sha256: "6d19ef1e1fe78977b5fd9e40ea814ccf52d0f39ad36c81e0d9ae50d1184f5c39" };
 
 function sizeLabel(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
@@ -26,7 +26,7 @@ function sizeLabel(bytes: number): string {
 
 /** Download card for the Meera Foodi Rider Android app. Reads the latest
  * published rider APK from the Worker (`/v1/app/latest/rider`) and falls back
- * to the v1.5.0 GitHub release link when the request fails. */
+ * to the v1.6.0 GitHub release link when the request fails. */
 export function RiderDownload({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [rel, setRel] = useState<RiderRelease>(FALLBACK);
@@ -95,8 +95,8 @@ export function RiderDownload({ locale, compact = false }: { locale: Locale; com
       </p>
       <p className="hint mt-1">
         {t(
-          "v1.5.0 keeps live background GPS running through an Android foreground service with a silent low-priority notification while you are online on a trip, and stops it when you go offline — with automatic notification and foreground→background location permission prompts (plus a Settings shortcut and re-check on resume if denied). It also keeps v1.4.0 background push notifications for new ride (matching vehicle type), parcel and delivery order requests, the Rider-only blue/violet palette with cream (light) and navy (dark) backgrounds, one-tap Navigate to pickup/store or drop, in-app turn-by-turn road instructions, labelled pickup/drop pins with live route/ETA, food/grocery/shop delivery orders (store, items, cash total, delivery PIN), nearby-first dispatch and one-tap calling. Limits: cash payment only (no in-app payout yet); push only reaches riders whose online state is fresh; orders cannot be cancelled after pickup; external navigation needs a map app that accepts Google Maps/geo links; in-app updates download new Rider APKs inside the app.",
-          "v1.5.0-এ অনলাইন অবস্থায় ট্রিপ চলাকালীন Android ফোরগ্রাউন্ড সার্ভিস ও নীরব লো-প্রায়োরিটি নোটিফিকেশনসহ ব্যাকগ্রাউন্ডে লাইভ GPS চালু থাকে এবং অফলাইনে গেলে বন্ধ হয়ে যায় — নোটিফিকেশন ও ফোরগ্রাউন্ড→ব্যাকগ্রাউন্ড লোকেশন পারমিশন দরকারের সময়েই স্বয়ংক্রিয়ভাবে চাওয়া হয় (না দিলে Settings শর্টকাট ও অ্যাপে ফিরলে আবার যাচাই)। আগের v1.4.0-এর রাইড (মিলিয়ে যানবাহন), পার্সেল ও ডেলিভারি অর্ডারের ব্যাকগ্রাউন্ড পুশ নোটিফিকেশন, রাইডারের নীল/ভায়োলেট রূপ (লাইটে ক্রিম, ডার্কে নেভি), পিকআপ/দোকান বা গন্তব্যে এক ট্যাপে Navigate, অ্যাপের ভেতরে রাস্তার দিকনির্দেশনা, নামলেখা পিন ও লাইভ রুট/ইটিএ, খাবার/গ্রোসারি/শপ ডেলিভারি অর্ডার (দোকান, পণ্য, মোট নগদ, ডেলিভারি পিন), কাছের রাইডারকে আগে ডিসপ্যাচ আর এক ট্যাপে কলও আছে। সীমাবদ্ধতা: শুধু ক্যাশ পেমেন্ট (অ্যাপ থেকে পেআউট এখনো নেই); পুশ শুধু অনলাইন অবস্থা তাজা থাকা রাইডারদের কাছে যায়; পণ্য তোলার পর অর্ডার বাতিল করা যায় না; বাইরের নেভিগেশনের জন্য Google Maps/geo লিংক নেয় এমন ম্যাপ অ্যাপ লাগে; অ্যাপের ভেতর থেকেই নতুন রাইডার APK আপডেট ডাউনলোড হয়।",
+          "v1.6.0 asks for Android 13+ notification permission once automatically on first launch (never doubled, and declining never blocks going online), adds app-update install access to Profile → Permissions with Allow and notification/location/app Settings shortcuts, and re-checks install access on resume so the updater resumes automatically once granted. It keeps live background GPS running through an Android foreground service with a silent low-priority notification while you are online or on a trip and stops it when you go offline, with the sequential foreground→background location prompt and Settings fallback. Also kept: v1.4.0 background push notifications for new ride (matching vehicle type), parcel and delivery order requests, the Rider-only blue/violet palette with cream (light) and navy (dark) backgrounds, one-tap Navigate to pickup/store or drop, in-app turn-by-turn road instructions, labelled pickup/drop pins with live route/ETA, food/grocery/shop delivery orders (store, items, cash total, delivery PIN), nearby-first dispatch and one-tap calling. Limits: cash payment only (no in-app payout yet); push only reaches riders whose online state is fresh; orders cannot be cancelled after pickup; external navigation needs a map app that accepts Google Maps/geo links; in-app updates download new Rider APKs inside the app.",
+          "v1.6.0-এ প্রথমবার খুললেই Android 13+ নোটিফিকেশনের অনুমতি একবার স্বয়ংক্রিয়ভাবে চাওয়া হয় (দুবার নয়, না দিলেও অনলাইনে যাওয়া আটকায় না), Profile → Permissions-এ অ্যাপ আপডেট ইনস্টলের অবস্থা ও Allow বোতাম এবং নোটিফিকেশন/লোকেশন/অ্যাপ Settings শর্টকাট যোগ হয়েছে, আর Settings থেকে ফিরলে ইনস্টল অনুমতি আবার যাচাই করে অনুমতি মিললে আপডেট নিজেই ইনস্টলার খোলে। আগের মতোই অনলাইনে বা ট্রিপ চলাকালীন Android ফোরগ্রাউন্ড সার্ভিস ও নীরব লো-প্রায়োরিটি নোটিফিকেশনসহ ব্যাকগ্রাউন্ডে লাইভ GPS চলে ও অফলাইনে গেলে বন্ধ হয়, সঙ্গে ফোরগ্রাউন্ড→ব্যাকগ্রাউন্ড লোকেশন প্রম্পট ও Settings ফলব্যাক আছে। এছাড়া আগের v1.4.0-এর রাইড (মিলিয়ে যানবাহন), পার্সেল ও ডেলিভারি অর্ডারের ব্যাকগ্রাউন্ড পুশ নোটিফিকেশন, রাইডারের নীল/ভায়োলেট রূপ (লাইটে ক্রিম, ডার্কে নেভি), পিকআপ/দোকান বা গন্তব্যে এক ট্যাপে Navigate, অ্যাপের ভেতরে রাস্তার দিকনির্দেশনা, নামলেখা পিন ও লাইভ রুট/ইটিএ, খাবার/গ্রোসারি/শপ ডেলিভারি অর্ডার (দোকান, পণ্য, মোট নগদ, ডেলিভারি পিন), কাছের রাইডারকে আগে ডিসপ্যাচ আর এক ট্যাপে কলও আছে। সীমাবদ্ধতা: শুধু ক্যাশ পেমেন্ট (অ্যাপ থেকে পেআউট এখনো নেই); পুশ শুধু অনলাইন অবস্থা তাজা থাকা রাইডারদের কাছে যায়; পণ্য তোলার পর অর্ডার বাতিল করা যায় না; বাইরের নেভিগেশনের জন্য Google Maps/geo লিংক নেয় এমন ম্যাপ অ্যাপ লাগে; অ্যাপের ভেতর থেকেই নতুন রাইডার APK আপডেট ডাউনলোড হয়।",
         )}
       </p>
       {rel.sha256 ? (
