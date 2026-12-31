@@ -10,7 +10,7 @@ class MfStrings {
 
   static const Map<String, List<String>> _t = {
     // Generic
-    'appName': ['মীরা ফুডি রাইডার', 'Meera Foodi Rider'],
+    'appName': ['MF Rider', 'MF Rider'],
     'tagline': ['প্রতিটি ট্রিপ, সহজ ও নিরাপদ', 'Every trip, simple and safe'],
     'ok': ['ঠিক আছে', 'OK'],
     'close': ['বন্ধ করুন', 'Close'],
@@ -35,7 +35,7 @@ class MfStrings {
 
     // Auth
     'loginTitle': ['রাইডার লগইন', 'Rider login'],
-    'loginSub': ['অনুমোদিত মীরা ফুডি রাইডাররা এখানে লগইন করেন।', 'Approved Meera Foodi riders log in here.'],
+    'loginSub': ['অনুমোদিত রাইডাররা এখানে লগইন করেন।', 'Approved riders log in here.'],
     'loginNote': ['শুধু অনুমোদিত রাইডার অ্যাকাউন্ট দিয়ে লগইন করা যায়। আবেদন করতে ভিজিট করুন meerafoodi.xyz/rider', 'Only approved rider accounts can log in. Apply at meerafoodi.xyz/rider'],
     'phoneTab': ['মোবাইল', 'Mobile'],
     'emailTab': ['ইমেইল', 'Email'],
@@ -104,7 +104,7 @@ class MfStrings {
     'locationServicesOff': ['ফোনের GPS বন্ধ আছে। লোকেশন চালু করে আবার চেষ্টা করুন।', 'Phone GPS is off. Turn on location and try again.'],
     'openSettings': ['সেটিংস খুলুন', 'Open settings'],
     'locationUnavailable': ['লোকেশন পাওয়া যাচ্ছে না — GPS চালু করে আবার চেষ্টা করুন।', 'Location unavailable — turn on GPS and try again.'],
-    'permissionDeniedForever': ['লোকেশন অনুমতি বন্ধ আছে। ফোনের সেটিংসে মীরা ফুডি রাইডারকে লোকেশন অনুমতি দিন।', 'Location permission is turned off. Allow location for Meera Foodi Rider in phone settings.'],
+    'permissionDeniedForever': ['লোকেশন অনুমতি বন্ধ আছে। ফোনের সেটিংসে MF Rider-কে লোকেশন অনুমতি দিন।', 'Location permission is turned off. Allow location for MF Rider in phone settings.'],
     'grantPermission': ['অনুমতি দিন', 'Allow'],
     'offerNew': ['নতুন ট্রিপের অনুরোধ', 'New trip request'],
     'offerExpires': ['গৃহীত না হলে {s} সেকেন্ডে বাতিল হবে', 'Expires in {s}s if not accepted'],
@@ -184,7 +184,7 @@ class MfStrings {
     'bgLocationLater': ['পরে', 'Later'],
     'bgLocationOff': ['ব্যাকগ্রাউন্ড লোকেশন বন্ধ — অ্যাপ বন্ধ থাকলে লোকেশন আপডেট হবে না।', 'Background location off — location will not update while the app is closed.'],
     'bgLocationEnabled': ['ব্যাকগ্রাউন্ড লোকেশন চালু হয়েছে', 'Background location enabled'],
-    'bgLocationNotifTitle': ['মীরা ফুডি রাইডার — লাইভ লোকেশন', 'Meera Foodi Rider — live location'],
+    'bgLocationNotifTitle': ['MF Rider — লাইভ লোকেশন', 'MF Rider — live location'],
     'bgLocationNotifText': ['লোকেশন শেয়ার হচ্ছে — অনলাইন ও চলতি ট্রিপের সময়।', 'Sharing live location while online or on a trip.'],
     'locationPermissionOn': ['লোকেশন অনুমতি চালু আছে', 'Location permission is on'],
     'locationPermissionOff': ['লোকেশন অনুমতি বন্ধ', 'Location permission is off'],

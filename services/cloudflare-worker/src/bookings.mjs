@@ -819,7 +819,7 @@ async function riderLocation(env, req, app) {
   const cur = await activeRecordFor(env, app.id);
   if (cur) {
     const rec = cur.record;
-    const track = { lat: loc.lat, lng: loc.lng, at: now, kind: rec.kind, status: rec.status, name: "Meera Foodi Rider" };
+    const track = { lat: loc.lat, lng: loc.lng, at: now, kind: rec.kind, status: rec.status, name: "MF Rider" };
     if (loc.heading !== undefined) track.heading = loc.heading;
     if (loc.speed !== undefined) track.speed = loc.speed;
     if (loc.accuracy !== undefined) track.accuracy = loc.accuracy;

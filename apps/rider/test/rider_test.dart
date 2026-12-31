@@ -559,8 +559,8 @@ void main() {
     }
     final bn = MfStrings(true);
     final en = MfStrings(false);
-    expect(bn('appName'), contains('রাইডার'));
-    expect(en('appName'), 'Meera Foodi Rider');
+    expect(bn('appName'), 'MF Rider');
+    expect(en('appName'), 'MF Rider');
     expect(bn('offerExpires', args: {'s': '12'}), contains('12'));
     expect(en('offerExpires', args: {'s': '12'}), contains('12s'));
     expect(en('missing_key'), 'missing_key');
@@ -687,9 +687,9 @@ void main() {
     final release = MfAppRelease.fromJson((await api.latestRiderRelease())!);
     expect(release.version, '1.4.1');
     expect(release.hasApk, isTrue);
-    expect(kAppVersion, '1.8.1');
-    expect(mfIsNewerVersion('1.8.2', kAppVersion), isTrue);
-    expect(mfIsNewerVersion('1.8.1', kAppVersion), isFalse);
+    expect(kAppVersion, '1.8.2');
+    expect(mfIsNewerVersion('1.8.3', kAppVersion), isTrue);
+    expect(mfIsNewerVersion('1.8.2', kAppVersion), isFalse);
 
     final blocked = RiderApi(client: _fakeClient(loginMode: 'blocked'));
     await expectLater(
@@ -768,14 +768,14 @@ void main() {
     final bn = await _state(_fakeClient());
     await tester.pumpWidget(_wrap(bn, const LoginScreen()));
     await tester.pump();
-    expect(find.text('মীরা ফুডি রাইডার'), findsOneWidget);
+    expect(find.text('MF Rider'), findsOneWidget);
     expect(find.text('OTP পাঠান'), findsOneWidget);
     expect(find.text('Google দিয়ে চালিয়ে যান'), findsOneWidget);
 
     final en = await _state(_fakeClient(), prefs: {'mr.lang': 'en'});
     await tester.pumpWidget(_wrap(en, const LoginScreen()));
     await tester.pump();
-    expect(find.text('Meera Foodi Rider'), findsOneWidget);
+    expect(find.text('MF Rider'), findsOneWidget);
     expect(find.text('Send OTP'), findsOneWidget);
   });
 

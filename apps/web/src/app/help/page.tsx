@@ -33,8 +33,8 @@ const faqs = [
   {
     qEn: "How do live maps, GPS tracking, SMS and email work?",
     qBn: "লাইভ ম্যাপ, GPS ট্র্যাকিং, SMS ও ইমেইল কীভাবে কাজ করে?",
-    aEn: "Maps use MapLibre with OpenStreetMap tiles, and road routes and times come from our API. Orders, rides and parcels are placed on our server and track the real rider status, OTP and live rider GPS in the browser. Riders share phone GPS from the Meera Foodi Rider app. OTP SMS and email codes are sent from our API. Your session and device inbox live in this browser; in-app notifications and support replies arrive in the Notifications page and support thread.",
-    aBn: "ম্যাপে MapLibre ও OpenStreetMap টাইলস ব্যবহার হয়, আর রাস্তার রুট ও সময় আসে আমাদের API থেকে। অর্ডার, রাইড ও পার্সেল আমাদের সার্ভারে যায় এবং ব্রাউজারেই আসল রাইডার স্ট্যাটাস, OTP ও লাইভ GPS দেখা যায়। রাইডাররা Meera Foodi Rider অ্যাপ থেকে ফোনের GPS শেয়ার করেন। OTP SMS ও ইমেইল কোড আমাদের API পাঠায়। আপনার সেশন ও ডিভাইস ইনবক্স এই ব্রাউজারে থাকে; ইন-অ্যাপ নোটিফিকেশন ও সাপোর্টের উত্তর নোটিফিকেশন পেজে ও সাপোর্ট থ্রেডে দেখা যায়।",
+    aEn: "Maps use MapLibre with OpenStreetMap tiles, and road routes and times come from our API. Orders, rides and parcels are placed on our server and track the real rider status, OTP and live rider GPS in the browser. Riders share phone GPS from the MF Rider app. OTP SMS and email codes are sent from our API. Your session and device inbox live in this browser; in-app notifications and support replies arrive in the Notifications page and support thread.",
+    aBn: "ম্যাপে MapLibre ও OpenStreetMap টাইলস ব্যবহার হয়, আর রাস্তার রুট ও সময় আসে আমাদের API থেকে। অর্ডার, রাইড ও পার্সেল আমাদের সার্ভারে যায় এবং ব্রাউজারেই আসল রাইডার স্ট্যাটাস, OTP ও লাইভ GPS দেখা যায়। রাইডাররা MF Rider অ্যাপ থেকে ফোনের GPS শেয়ার করেন। OTP SMS ও ইমেইল কোড আমাদের API পাঠায়। আপনার সেশন ও ডিভাইস ইনবক্স এই ব্রাউজারে থাকে; ইন-অ্যাপ নোটিফিকেশন ও সাপোর্টের উত্তর নোটিফিকেশন পেজে ও সাপোর্ট থ্রেডে দেখা যায়।",
   },
 ];
 

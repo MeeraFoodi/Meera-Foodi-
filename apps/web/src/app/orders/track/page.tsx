@@ -235,7 +235,7 @@ function TrackOrderPageInner() {
                   <p className="hint grow" style={{ minWidth: 180 }}>{t("Share the OTP only after you receive your order. Pay the rider cash at the door.", "অর্ডার হাতে পাওয়ার পরেই OTP শেয়ার করুন। দরজায় রাইডারকে ক্যাশ দিন।")}</p>
                 </div>
               ) : null}
-              <p className="hint mt-2">{t("When your rider turns on GPS sharing in the Meera Foodi Rider app, their live position appears on the map below.", "রাইডার Meera Foodi Rider অ্যাপে GPS শেয়ার চালু করলে নিচের ম্যাপে তাঁর লাইভ অবস্থান দেখা যাবে।")}</p>
+              <p className="hint mt-2">{t("When your rider turns on GPS sharing in the MF Rider app, their live position appears on the map below.", "রাইডার MF Rider অ্যাপে GPS শেয়ার চালু করলে নিচের ম্যাপে তাঁর লাইভ অবস্থান দেখা যাবে।")}</p>
             </section>
           ) : null}
 

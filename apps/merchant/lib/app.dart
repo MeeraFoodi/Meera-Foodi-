@@ -110,7 +110,7 @@ class _MeeraMerchantAppState extends State<MeeraMerchantApp> with WidgetsBinding
           };
           final stage = _stage;
           return MaterialApp(
-            title: 'Meera Foodi Merchant',
+            title: 'MF Merchant',
             debugShowCheckedModeBanner: false,
             theme: MerchantTheme.light(),
             darkTheme: MerchantTheme.dark(),

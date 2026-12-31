@@ -16,8 +16,8 @@ void main() {
     test('bn and en lookups + args replacement', () {
       final bn = MfStrings(true);
       final en = MfStrings(false);
-      expect(bn('appName'), 'মীরা ফুডি মার্চেন্ট');
-      expect(en('appName'), 'Meera Foodi Merchant');
+      expect(bn('appName'), 'MF Merchant');
+      expect(en('appName'), 'MF Merchant');
       expect(bn('homeGreeting', args: {'name': 'রহিম'}), contains('রহিম'));
       expect(en('homeGreeting', args: {'name': 'Rahim'}), 'Welcome, Rahim');
       expect(en('missing_key_xyz'), 'missing_key_xyz');

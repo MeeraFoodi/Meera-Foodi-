@@ -74,7 +74,7 @@ class _MeeraRiderAppState extends State<MeeraRiderApp> {
           };
           final stage = _stage;
           return MaterialApp(
-            title: 'Meera Foodi Rider',
+            title: 'MF Rider',
             debugShowCheckedModeBanner: false,
             theme: RiderTheme.light(),
             darkTheme: RiderTheme.dark(),

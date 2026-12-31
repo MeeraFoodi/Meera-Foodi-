@@ -72,9 +72,9 @@ class LocationTracker {
         distanceFilter: 5,
         intervalDuration: const Duration(seconds: 5),
         foregroundNotificationConfig: ForegroundNotificationConfig(
-          notificationTitle: notificationTitle?.call() ?? 'Meera Foodi Rider',
+          notificationTitle: notificationTitle?.call() ?? 'MF Rider',
           notificationText: notificationText?.call() ?? 'Sharing live location while online or on a trip.',
-          notificationChannelName: 'Meera Foodi Rider — live location',
+          notificationChannelName: 'MF Rider — live location',
           notificationIcon: const AndroidResource(name: 'ic_stat_rider', defType: 'drawable'),
           enableWakeLock: true,
           setOngoing: true,

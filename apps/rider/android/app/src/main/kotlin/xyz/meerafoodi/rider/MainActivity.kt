@@ -46,12 +46,12 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
-            val offers = NotificationChannel("meera_updates", "Meera Foodi Rider offers", NotificationManager.IMPORTANCE_HIGH)
+            val offers = NotificationChannel("meera_updates", "MF Rider offers", NotificationManager.IMPORTANCE_HIGH)
             offers.description = "New ride, parcel and delivery requests"
             manager?.createNotificationChannel(offers)
             val live = NotificationChannel(
                 LOCATION_CHANNEL_ID,
-                "Meera Foodi Rider — live location",
+                "MF Rider — live location",
                 NotificationManager.IMPORTANCE_LOW,
             )
             live.description = "Shown while you are online or on an active trip so customers can follow your live location."

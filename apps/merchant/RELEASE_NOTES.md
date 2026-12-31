@@ -1,3 +1,17 @@
+## Meera Foodi Merchant — Android APK (v2.0.2)
+
+The separate Android app for **approved Meera Foodi merchants**, now named **MF Merchant** everywhere Android and the app show its name.
+
+### New in v2.0.2
+- **Renamed to MF Merchant** — the Android launcher label, in-app title, dashboard/login/profile labels and notifications now show **MF Merchant** instead of Meera Foodi Merchant. App id, sign-in, approval flow, data and updates are unchanged.
+- **Everything from v2.0.1 stays** — supplied Merchant icon, native Flutter dashboard, phone OTP + Google login, merchant registration and approval gate, live orders/store controls/products/earnings/payouts, automatic SHA-256-verified in-app updates, Bangla/English and light/dark themes.
+
+### Notes
+- App id `xyz.meerafoodi.merchant`, version `2.0.2` (5). Minimum Android 7.0 (API 24).
+- Signed with the same Meera Foodi release keystore as v2.0.1, so it updates in place.
+
+---
+
 ## Meera Foodi Merchant — Android APK (v2.0.1)
 
 The separate Android app for **approved Meera Foodi merchants**, now with the supplied new Meera Foodi Merchant icon everywhere the app shows its brand.

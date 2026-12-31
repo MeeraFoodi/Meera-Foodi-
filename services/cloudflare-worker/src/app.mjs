@@ -626,7 +626,7 @@ async function handleGoogleCallback(ctx) {
   const isMerchantWeb = stateRec && stateRec.app === "merchant_web";
   const site = String(cfg(env, "PUBLIC_SITE_URL") || "https://meerafoodi.xyz").replace(/\/$/, "");
   const replyScheme = isRiderApp ? cfg(env, "APP_RIDER_SCHEME") : isMerchantApp ? cfg(env, "APP_MERCHANT_SCHEME") : cfg(env, "APP_SCHEME");
-  const replyLabel = isRiderApp ? "Meera Foodi Rider" : isMerchantApp ? "Meera Foodi Merchant" : isMerchantWeb ? "মার্চেন্ট পোর্টাল" : "Meera Foodi";
+  const replyLabel = isRiderApp ? "MF Rider" : isMerchantApp ? "MF Merchant" : isMerchantWeb ? "মার্চেন্ট পোর্টাল" : "Meera Foodi";
   const backUrl = isMerchantWeb ? site + "/merchant/?google_error=access_denied" : "";
   const fail = (title, message, status) => html(errorPage(title, message, replyScheme, replyLabel, backUrl), status);
   if (oauthErr || !code) return fail("সাইন-ইন বাতিল হয়েছে", "Google অনুমতি দেওয়া হয়নি। আবার চেষ্টা করুন।", 400);

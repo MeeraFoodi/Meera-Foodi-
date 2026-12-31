@@ -12,7 +12,7 @@ class MfStrings {
 
   static const Map<String, List<String>> _t = {
     // Generic
-    'appName': ['মীরা ফুডি মার্চেন্ট', 'Meera Foodi Merchant'],
+    'appName': ['MF Merchant', 'MF Merchant'],
     'tagline': ['আপনার দোকান, এক অ্যাপে', 'Your shop, in one app'],
     'ok': ['ঠিক আছে', 'OK'],
     'close': ['বন্ধ করুন', 'Close'],

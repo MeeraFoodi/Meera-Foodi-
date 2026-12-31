@@ -261,7 +261,7 @@ export async function sendRiderPush(env, riderId, input) {
   const stored = await storedToken(env, "fcm:rider:" + riderId);
   if (!stored) return { ok: false, skipped: true };
   const res = await sendFcm(env, stored.token, {
-    title: (input && (input.titleBn || input.title)) || "Meera Foodi Rider",
+    title: (input && (input.titleBn || input.title)) || "MF Rider",
     body: (input && (input.bodyBn || input.body)) || "",
     data: {
       type: "offer",

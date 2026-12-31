@@ -5,7 +5,7 @@ import { pick } from "@/lib/hooks";
 import { apiBase } from "@/lib/livemap";
 import type { Locale } from "@/lib/types";
 
-export const MERCHANT_VERSION = "2.0.1";
+export const MERCHANT_VERSION = "2.0.2";
 export const MERCHANT_APK_NAME = `MeeraFoodiMerchant-v${MERCHANT_VERSION}.apk`;
 export const MERCHANT_APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/merchant-v${MERCHANT_VERSION}/${MERCHANT_APK_NAME}`;
 export const MERCHANT_RELEASES_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases";
@@ -24,9 +24,9 @@ function sizeLabel(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Light download card for the Meera Foodi Merchant Android app. Reads the
+/** Light download card for the MF Merchant Android app. Reads the
  * latest published merchant APK from the Worker (`/v1/app/latest/merchant`)
- * and falls back to the v2.0.1 GitHub release link when the request fails. */
+ * and falls back to the v2.0.2 GitHub release link when the request fails. */
 export function MerchantDownload({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [rel, setRel] = useState<MerchantRelease>(FALLBACK);
@@ -61,15 +61,15 @@ export function MerchantDownload({ locale, compact = false }: { locale: Locale; 
           <span>M</span>
         </div>
         <div className="grow">
-          <div className="eyebrow">{t("Meera Foodi Merchant app", "মীরা ফুডি মার্চেন্ট অ্যাপ")}</div>
+          <div className="eyebrow">{t("MF Merchant app", "MF Merchant অ্যাপ")}</div>
           <h3>
-            {t("Meera Foodi Merchant", "মীরা ফুডি মার্চেন্ট")}{" "}
+            {t("MF Merchant", "MF Merchant")}{" "}
             <span className="badge badge-amber">{t("Android app", "Android অ্যাপ")}</span>
           </h3>
           <p className="hint">
             {t(
-              "Manage your shop, orders, products and earnings from the Merchant Android app — the same phone OTP or Google sign-in as the Meera Foodi app, and it updates itself when a new version is released.",
-              "মার্চেন্ট Android অ্যাপ থেকে দোকান, অর্ডার, পণ্য ও আয় সামলান — Meera Foodi অ্যাপের মতোই ফোন OTP বা Google দিয়ে সাইন-ইন, আর নতুন সংস্করণ এলে অ্যাপ নিজেই আপডেট চেক করে।",
+              "Manage your shop, orders, products and earnings from the MF Merchant Android app — the same phone OTP or Google sign-in as the Meera Foodi app, and it updates itself when a new version is released.",
+              "MF Merchant Android অ্যাপ থেকে দোকান, অর্ডার, পণ্য ও আয় সামলান — Meera Foodi অ্যাপের মতোই ফোন OTP বা Google দিয়ে সাইন-ইন, আর নতুন সংস্করণ এলে অ্যাপ নিজেই আপডেট চেক করে।",
             )}
           </p>
         </div>
@@ -82,7 +82,7 @@ export function MerchantDownload({ locale, compact = false }: { locale: Locale; 
       </div>
       <div className="row-wrap mt-2">
         <a href={rel.apkUrl} className="btn btn-primary" rel="noreferrer">
-          ⬇️ {t("Download Merchant APK", "মার্চেন্ট APK ডাউনলোড করুন")}
+          ⬇️ {t("Download MF Merchant APK", "MF Merchant APK ডাউনলোড করুন")}
         </a>
         {!compact ? (
           <a href={MERCHANT_RELEASES_URL} className="btn" target="_blank" rel="noreferrer">

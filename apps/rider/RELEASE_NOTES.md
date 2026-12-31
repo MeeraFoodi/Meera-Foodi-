@@ -1,3 +1,17 @@
+## Meera Foodi Rider — Android APK (v1.8.2)
+
+The separate Android app for **approved Meera Foodi riders**, now named **MF Rider** everywhere Android and the app show its name.
+
+### New in v1.8.2
+- **Renamed to MF Rider** — the Android launcher label, in-app title/login/home/profile labels, notification channels and background-location notification now show **MF Rider** instead of Meera Foodi Rider. App id, sign-in, approval flow, dispatch, data and updates are unchanged.
+- **Everything from v1.8.1 stays** — supplied Rider icon with black launcher background, partner-store preparation stages and rejection handling, Custom Orders with extra charge, background GPS, push notifications, in-app updates and the Rider palette.
+
+### Notes
+- App id `xyz.meerafoodi.rider`, version `1.8.2` (11). Minimum Android 7.0 (API 24).
+- Signed with the same Meera Foodi release keystore as v1.8.1, so it updates in place.
+
+---
+
 ## Meera Foodi Rider — Android APK (v1.8.1)
 
 The separate Android app for **approved Meera Foodi riders**, now with the supplied new Meera Foodi Rider icon everywhere the app shows its brand.
