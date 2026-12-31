@@ -17,7 +17,7 @@ interface MerchantRelease {
   sha256: string;
 }
 
-const FALLBACK: MerchantRelease = { version: MERCHANT_VERSION, apkUrl: MERCHANT_APK_URL, size: 58876457, sha256: "68c17453c16a82bd482ba0693520fddced3f381499a5e8daf60c4f9117e0ed92" };
+const FALLBACK: MerchantRelease = { version: MERCHANT_VERSION, apkUrl: MERCHANT_APK_URL, size: 58876449, sha256: "fc893e1797739f98c88faaa35a5d8784bf5cd7bb1b7b9221b6e706be77606edf" };
 
 function sizeLabel(bytes: number): string {
   if (!bytes || bytes <= 0) return "";
