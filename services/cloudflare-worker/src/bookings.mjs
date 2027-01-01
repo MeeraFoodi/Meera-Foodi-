@@ -31,8 +31,9 @@
 
 import { orderOffersFor, riderOrderView, isOrderId, orderIsActive } from "./orders.mjs";
 import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
-import { registerRiderPush, notifyOnlineRiders } from "./push.mjs";
+import { registerRiderPush, notifyOnlineRiders, sendRiderPush } from "./push.mjs";
 import { publicPartnerProfileRequest, submitPartnerProfileChange } from "./profiles.mjs";
+import { getSettings, findCustomerBlock, partnerSuspended, effectivePartnerPct } from "./platform.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -276,16 +277,20 @@ export function estimatePickupEtaS(distanceM, kind, service) {
   const speed = (kind === "ride" ? speeds[service] : 20) || 20;
   return Math.max(60, Math.round((distanceM / 1000 / speed) * 3600 + 60));
 }
-export function fareFor(kind, service, distanceM) {
+export function fareFor(kind, service, distanceM, pricing) {
   const km = Math.round((distanceM / 1000) * 10) / 10;
   if (kind === "ride") {
-    const v = RIDE_SERVICES[service];
+    const custom = pricing && pricing.ride && pricing.ride[service];
+    const v = custom && Number.isFinite(Number(custom.base)) && Number.isFinite(Number(custom.perKm))
+      ? { base: Number(custom.base), perKm: Number(custom.perKm) } : RIDE_SERVICES[service];
     if (!v) return null;
     return { km, fare: round5(v.base + v.perKm * km) };
   }
-  const base = PARCEL_BASES[service];
-  if (base === undefined) return null;
-  return { km, fare: round5(base + PARCEL_PER_KM * km) };
+  const customBase = pricing && pricing.parcel ? Number(pricing.parcel[service]) : NaN;
+  const base = Number.isFinite(customBase) ? customBase : PARCEL_BASES[service];
+  if (base === undefined || !Number.isFinite(base)) return null;
+  const perKm = pricing && Number.isFinite(Number(pricing.parcelPerKm)) ? Number(pricing.parcelPerKm) : PARCEL_PER_KM;
+  return { km, fare: round5(base + perKm * km) };
 }
 
 /* ------------------------------ views ------------------------------------ */
@@ -383,6 +388,7 @@ export async function riderAuth(env, req) {
   if (!payload || payload.kind !== "rider" || !payload.sub) return { error: jres({ ok: false, error: "invalid_token" }, 401) };
   const app = await kvGetJson(env, "papp:" + payload.sub);
   if (!app || app.type !== "rider") return { error: jres({ ok: false, error: "invalid_token" }, 401) };
+  if (partnerSuspended(app)) return { error: jres({ ok: false, error: "account_suspended", accountStatus: "suspended" }, 403) };
   if (app.status !== "approved") return { error: jres({ ok: false, error: "not_approved", status: app.status }, 403) };
   return { app };
 }
@@ -526,6 +532,9 @@ async function riderLogin(env, req) {
   // successful login, whichever identifier found the application. For example
   // one phone-OTP login makes the same rider visible to Google/email login.
   await ensurePartnerIndexes(env, app);
+  if (partnerSuspended(app)) {
+    return jres({ ok: false, error: "account_suspended", accountStatus: "suspended", reason: app.suspendReason || "" }, 403);
+  }
   if (app.status !== "approved") {
     const code = app.status === "pending_review" ? "application_pending"
       : app.status === "needs_info" ? "application_needs_info"
@@ -650,9 +659,14 @@ async function createBooking(env, req) {
   const body = parsed.data;
   const kind = body.kind === "ride" ? "ride" : body.kind === "parcel" ? "parcel" : "";
   if (!kind) return jres({ ok: false, error: "invalid_kind" }, 400);
+  const settings = await getSettings(env);
+  if (settings.maintenance) return jres({ ok: false, error: "maintenance", message: settings.maintenanceMessage }, 503);
+  if (!settings.features[kind]) return jres({ ok: false, error: "service_disabled", service: kind }, 403);
+  if (!settings.payments.cash) return jres({ ok: false, error: "cod_disabled" }, 403);
+  if (body.payment && String(body.payment) !== "cash") return jres({ ok: false, error: "online_payment_unavailable" }, 403);
   const service = cleanStr(body.service, 20).toLowerCase();
   if (kind === "ride" && !RIDE_SERVICES[service]) return jres({ ok: false, error: "invalid_service" }, 400);
-  if (kind === "parcel" && PARCEL_BASES[service] === undefined) return jres({ ok: false, error: "invalid_service" }, 400);
+  if (kind === "parcel" && !(service in PARCEL_BASES)) return jres({ ok: false, error: "invalid_service" }, 400);
 
   const pickup = normPoint(body.pickup, "pickup");
   if (pickup.error) return jres({ ok: false, error: pickup.error, field: "pickup" }, 400);
@@ -670,10 +684,12 @@ async function createBooking(env, req) {
   const phone = normalizeBdPhone(c.phone);
   if (name.length < 2) return jres({ ok: false, error: "invalid_customer_name", field: "name" }, 400);
   if (!phone) return jres({ ok: false, error: "invalid_phone", field: "phone" }, 400);
+  const blk = await findCustomerBlock(env, { phone });
+  if (blk) return jres({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
   const note = cleanStr(body.note, 240);
   if (kind === "parcel" && note.length < 2) return jres({ ok: false, error: "parcel_note_required", field: "note" }, 400);
 
-  const quote = fareFor(kind, service, distanceM);
+  const quote = fareFor(kind, service, distanceM, settings.pricing);
   if (!quote) return jres({ ok: false, error: "invalid_service" }, 400);
   const fees = await riderFees(env);
   const commissionPct = kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
@@ -916,7 +932,8 @@ async function riderRequests(env, req, app) {
     if (!inFallbackWindow && nearby.length > 0 && !nearby.some((r) => r.id === app.id)) continue;
     const view = riderBookingView(b, { forOffer: true });
     // Live commission for this rider's fee schedule (same values are locked on accept).
-    const pct = b.kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
+    const basePct = b.kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
+    const pct = await effectivePartnerPct(env, app.id, basePct, "rider");
     view.commission = Math.round((b.fare * pct) / 100);
     view.riderEarning = b.fare - view.commission;
     view.pickupDistanceM = dist;
@@ -959,7 +976,8 @@ async function riderAccept(env, id, app, origin) {
     return jres({ ok: false, error: "already_on_trip", bookingId: cur.record.id }, 409);
   }
   const fees = await riderFees(env);
-  const pct = booking.kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
+  const basePct = booking.kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
+  const pct = await effectivePartnerPct(env, app.id, basePct, "rider");
   const commission = Math.round((booking.fare * pct) / 100);
   const now = Date.now();
   const rating = await riderRating(env, app.id);
@@ -1167,6 +1185,178 @@ export async function adminBookings(env, url) {
     return Object.assign(v, { riderId: b.riderId || "", commissionPct: b.commissionPct || 0, history: b.history || [] });
   });
   return jres({ ok: true, bookings: out, total: out.length, stats });
+}
+
+/* ------------------------------ admin actions ---------------------------- */
+export async function adminEditBooking(env, req, id, ctx) {
+  if (!BOOKING_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const booking = await kvGetJson(env, "book:" + id);
+  if (!booking) return jres({ ok: false, error: "not_found" }, 404);
+  const parsed = await readJsonLimited(req, 4096);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const b = parsed.data && typeof parsed.data === "object" ? parsed.data : {};
+  const oldC = booking.customer || {};
+  const name = b.customerName !== undefined ? cleanStr(b.customerName, 60) : String(oldC.name || "");
+  let phone = String(oldC.phone || "");
+  if (b.customerPhone !== undefined) {
+    let d = digits(b.customerPhone);
+    if (d.length === 11 && d.startsWith("01")) d = "880" + d.slice(1);
+    else if (d.length === 10 && d.startsWith("1")) d = "880" + d;
+    phone = d ? "+" + d : "";
+  }
+  const note = b.note !== undefined ? cleanStr(b.note, 240) : String(booking.note || "");
+  const dropLabel = b.dropLabel !== undefined ? cleanStr(b.dropLabel, 120) : String((booking.drop && booking.drop.label) || "");
+  if (name.length < 2) return jres({ ok: false, error: "invalid_name" }, 400);
+  if (b.customerPhone !== undefined && !phone) return jres({ ok: false, error: "invalid_phone" }, 400);
+  if (phone && !/^\+\d{8,15}$/.test(phone)) return jres({ ok: false, error: "invalid_phone" }, 400);
+  const now = Date.now();
+  const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+  const before = { name: oldC.name || "", phone: oldC.phone || "", note: booking.note || "", dropLabel: (booking.drop && booking.drop.label) || "" };
+  booking.customer = Object.assign({}, oldC, { name, phone });
+  if (booking.drop && dropLabel) booking.drop = Object.assign({}, booking.drop, { label: dropLabel });
+  booking.note = note;
+  booking.updatedAt = now;
+  bookingHistory(booking, now, "edited", "admin", "contact/details updated by admin");
+  await kvPutJson(env, "book:" + booking.id, booking);
+  await pushNotification(env, booking.notifyKey, {
+    kind: booking.kind, ref: booking.id,
+    title: "Booking " + booking.id + " details updated",
+    titleBn: "বুকিং " + booking.id + " এর তথ্য হালনাগাদ হয়েছে",
+    body: "Support updated your booking contact or note. Please check the booking screen.",
+    bodyBn: "সাপোর্ট আপনার বুকিংয়ের যোগাযোগ বা নোট হালনাগাদ করেছে। বুকিং স্ক্রিনে দেখুন।"
+  }).catch(() => null);
+  if (ctx && typeof ctx.log === "function") {
+    try { await ctx.log("booking.edited", { id: booking.id, before, name, phone, dropLabel, note, by }); } catch (e) {}
+  }
+  const v = customerView(booking, null); delete v.pickupOtp;
+  return jres({ ok: true, booking: v });
+}
+
+export async function adminAssignBooking(env, req, id, ctx) {
+  if (!BOOKING_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const booking = await kvGetJson(env, "book:" + id);
+  if (!booking) return jres({ ok: false, error: "not_found" }, 404);
+  await expireIfStale(env, booking);
+  if (!["searching", "accepted", "arrived"].includes(booking.status)) {
+    return jres({ ok: false, error: "invalid_status", status: booking.status }, 409);
+  }
+  const parsed = await readJsonLimited(req, 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const riderId = String(parsed.data.riderId || "").trim().toUpperCase();
+  if (!/^R-[A-F0-9]{6}$/.test(riderId)) return jres({ ok: false, error: "invalid_rider" }, 400);
+  const app = await kvGetJson(env, "papp:" + riderId);
+  if (!app || app.type !== "rider") return jres({ ok: false, error: "not_found" }, 404);
+  if (app.status !== "approved") return jres({ ok: false, error: "rider_not_approved" }, 409);
+  if (booking.riderId === riderId) return jres({ ok: false, error: "already_assigned" }, 409);
+  const cur = await activeRecordFor(env, riderId);
+  if (cur && cur.record.id !== booking.id) return jres({ ok: false, error: "rider_busy", activeId: cur.record.id }, 409);
+  const vehicle = String((app.data && app.data.vehicleType) || "").toLowerCase();
+  if (booking.kind === "ride" && booking.service !== vehicle) return jres({ ok: false, error: "vehicle_mismatch" }, 403);
+  const fees = await riderFees(env);
+  const basePct = booking.kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
+  const pct = await effectivePartnerPct(env, riderId, basePct, "rider");
+  const commission = Math.round((Number(booking.fare) || 0) * pct / 100);
+  const oldRider = booking.riderId || "";
+  const now = Date.now();
+  if (oldRider && oldRider !== riderId) await clearActive(env, oldRider, booking.id);
+  const origin = new URL(req.url).origin;
+  const rating = await riderRating(env, riderId);
+  const trips = await riderTripsCount(env, riderId);
+  booking.status = "accepted";
+  booking.riderId = riderId;
+  booking.rider = {
+    name: (app.data && app.data.fullName) || "Rider",
+    phone: (app.data && app.data.phone) || "",
+    vehicleType: (app.data && app.data.vehicleType) || "",
+    vehicleModel: (app.data && app.data.vehicleModel) || "",
+    vehicleReg: (app.data && app.data.vehicleReg) || "",
+    vehiclePhotoUrl: app.data && app.data.vehiclePhoto ? origin + "/v1/media/" + app.data.vehiclePhoto : null,
+    rating: rating.rating,
+    trips
+  };
+  booking.commissionPct = pct;
+  booking.commission = commission;
+  booking.riderEarning = Number(booking.fare || 0) - commission;
+  booking.acceptedAt = now;
+  booking.arrivedAt = 0;
+  booking.updatedAt = now;
+  bookingHistory(booking, now, "assigned", "admin", oldRider ? "reassigned from " + oldRider : "manual assignment");
+  await kvPutJson(env, "book:" + booking.id, booking);
+  await kvIndexRemove(env, "open:books", booking.id);
+  await env.KV.put("rider:active:" + riderId, booking.id);
+  await kvPutJson(env, "rtrip:" + riderId + ":" + String(booking.createdAt).padStart(14, "0") + "-" + booking.id, booking.id);
+  await kvIndexAdd(env, "rtrips:" + riderId, booking.id);
+  await pushNotification(env, booking.notifyKey, {
+    kind: booking.kind, ref: booking.id,
+    title: "Rider assigned to " + booking.id,
+    titleBn: "বুকিং " + booking.id + "-এ রাইডার নিয়োগ হয়েছে",
+    body: (booking.rider.name || "A rider") + " is heading to your pickup point.",
+    bodyBn: (booking.rider.name || "রাইডার") + " আপনার পিকআপ পয়েন্টে আসছেন।"
+  }).catch(() => null);
+  await sendRiderPush(env, riderId, {
+    kind: booking.kind, ref: booking.id,
+    title: (booking.kind === "ride" ? "Ride " : "Parcel ") + booking.id + " assigned to you",
+    titleBn: "বুকিং " + booking.id + " আপনাকে দেওয়া হয়েছে",
+    body: "Collect " + (Number(booking.fare) || 0) + " BDT (cash). Open the app to start.",
+    bodyBn: "ক্যাশ " + (Number(booking.fare) || 0) + " টাকা নিতে হবে। শুরু করতে অ্যাপ খুলুন।"
+  }).catch(() => null);
+  if (ctx && typeof ctx.log === "function") {
+    try { await ctx.log("booking.assigned", { id: booking.id, riderId, from: oldRider }); } catch (e) {}
+  }
+  const v = customerView(booking, null); delete v.pickupOtp;
+  return jres({ ok: true, booking: v });
+}
+
+export async function adminCancelBooking(env, req, id, ctx) {
+  if (!BOOKING_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const booking = await kvGetJson(env, "book:" + id);
+  if (!booking) return jres({ ok: false, error: "not_found" }, 404);
+  await expireIfStale(env, booking);
+  if (["completed", "cancelled", "expired"].includes(booking.status)) {
+    return jres({ ok: false, error: "already_finished", status: booking.status }, 409);
+  }
+  const parsed = await readJsonLimited(req, 1024);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const reason = cleanStr(parsed.data.reason, 200) || "admin_cancelled";
+  const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+  const now = Date.now();
+  const hadRider = booking.riderId || "";
+  booking.status = "cancelled";
+  booking.cancelBy = "admin";
+  booking.cancelReason = reason;
+  booking.cancelledAt = now;
+  booking.updatedAt = now;
+  bookingHistory(booking, now, "cancelled", "admin", reason);
+  await kvPutJson(env, "book:" + booking.id, booking);
+  await kvIndexRemove(env, "open:books", booking.id);
+  if (hadRider) await clearActive(env, hadRider, booking.id);
+  try { await env.KV.delete("trk:" + booking.id); } catch (e) {}
+  await pushNotification(env, booking.notifyKey, {
+    kind: booking.kind, ref: booking.id,
+    title: (booking.kind === "ride" ? "Ride " : "Parcel ") + booking.id + " cancelled by support",
+    titleBn: (booking.kind === "ride" ? "রাইড " : "পার্সেল ") + booking.id + " সাপোর্ট থেকে বাতিল হয়েছে",
+    body: "Reason: " + reason + ". No cash was charged.",
+    bodyBn: "কারণ: " + reason + "। কোনো টাকা কাটা হয়নি।"
+  }).catch(() => null);
+  return jres({ ok: true, booking: (() => { const v = customerView(booking, null); delete v.pickupOtp; return v; })(), hadRider });
+}
+
+export async function adminMessageBookingCustomer(env, req, id) {
+  if (!BOOKING_ID_RE.test(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const booking = await kvGetJson(env, "book:" + id);
+  if (!booking) return jres({ ok: false, error: "not_found" }, 404);
+  const parsed = await readJsonLimited(req, 2048);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const text = cleanStr(parsed.data.text, 400);
+  if (text.length < 2) return jres({ ok: false, error: "message_required" }, 400);
+  const ok = await pushNotification(env, booking.notifyKey, {
+    kind: "support", ref: booking.id,
+    title: "Message about " + booking.id,
+    titleBn: booking.id + " সম্পর্কে বার্তা",
+    body: text,
+    bodyBn: text
+  }).catch(() => false);
+  return jres({ ok: true, delivered: !!ok });
 }
 
 /* ------------------------------- routing --------------------------------- */

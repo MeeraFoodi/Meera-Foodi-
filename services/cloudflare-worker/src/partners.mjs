@@ -29,7 +29,7 @@
  *  - Cloudflare KV free tier allows ~1,000 writes/day; fine for onboarding + catalogue pilot, not high-volume orders.
  */
 
-import { adminBookings, ledgerEntries, kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe, ensurePartnerIndexes } from "./bookings.mjs";
+import { adminBookings, ledgerEntries, kvIndexAdd, kvIndexRemove, kvIndexRead, kvListSafe, ensurePartnerIndexes, activeRecordFor, clearActive } from "./bookings.mjs";
 import { adminReviews, decideReview, ratingAgg } from "./reviews.mjs";
 import { adminOrders } from "./orders.mjs";
 import { merchantCategoryInfo, merchantStoreFromApp } from "./merchant_catalog.mjs";
@@ -39,7 +39,10 @@ import {
   merchantInsights, partnerPayoutsList, partnerPayoutRequest, handleMerchantAdmin
 } from "./merchant_ops.mjs";
 import { handleCouponAdmin } from "./coupons.mjs";
-import { getStoreState } from "./store_state.mjs";
+import { getStoreState, applyStoreAction, readStoreStateRaw } from "./store_state.mjs";
+import { getSettings, partnerAccountStatus, partnerSuspended, getPartnerOverride } from "./platform.mjs";
+import { pushNotification } from "./engagement.mjs";
+import { sendRiderPush } from "./push.mjs";
 import {
   adminCustomerProfileRequests, adminPartnerProfileRequests, decideCustomerProfile,
   publicPartnerProfileRequest, submitPartnerProfileChange
@@ -412,7 +415,9 @@ async function validateApplication(env, type, d, fees) {
 function publicApplication(app) {
   return {
     id: app.id, type: app.type, status: app.status, autoVerified: !!app.autoVerified, issues: app.issues || [],
+    accountStatus: partnerAccountStatus(app), suspendedAt: app.suspendedAt || 0, suspendReason: app.suspendReason || "",
     faceCheck: app.faceCheck || "manual_review",
+    verification: app.verification || {},
     submittedAt: app.submittedAt, updatedAt: app.updatedAt, autoVerifiedAt: app.autoVerifiedAt || 0,
     reviewDueAt: app.reviewDueAt || 0, approvedAt: app.approvedAt || 0, rejectedAt: app.rejectedAt || 0,
     reviewNote: app.reviewNote || "", reviewCount: (app.history || []).length,
@@ -429,6 +434,16 @@ async function indexKey(env, kind, type, value) {
   const v = kind === "nid" ? await sha256hex("nid:" + value) : value;
   return "pidx:" + kind + ":" + type + ":" + v;
 }
+function pdelIndexKey(kind, type, value) {
+  const v = kind === "email" ? String(value || "").trim().toLowerCase() : String(value || "").trim();
+  return "pdelidx:" + kind + ":" + type + ":" + v;
+}
+/** True when this phone/email belongs to a permanently deleted partner account. */
+export async function partnerDeleted(env, type, kind, value) {
+  const v = String(value || "").trim();
+  if (!type || !v) return false;
+  try { return !!(await env.KV.get(pdelIndexKey(kind, type, v))); } catch (e) { return false; }
+}
 async function submitApplication(env, req, existing) {
   const ip = clientIp(req);
   if (!existing && await bumpDaily(env, "cnt:ip:" + ip + ":" + new Date().toISOString().slice(0, 10) + ":papply", 12)) return jres({ ok: false, error: "rate_limited" }, 429);
@@ -437,9 +452,23 @@ async function submitApplication(env, req, existing) {
   const body = parsed.data;
   const type = existing ? existing.type : (body.type === "rider" ? "rider" : body.type === "merchant" ? "merchant" : "");
   if (!type) return jres({ ok: false, error: "invalid_type" }, 400);
+  if (!existing) {
+    const settings = await getSettings(env);
+    if (settings.maintenance) return jres({ ok: false, error: "maintenance", message: settings.maintenanceMessage }, 503);
+    if (type === "rider" && !settings.features.riderApply) return jres({ ok: false, error: "applications_closed" }, 403);
+    if (type === "merchant" && !settings.features.merchantApply) return jres({ ok: false, error: "applications_closed" }, 403);
+  }
   if (existing && existing.status === "approved") return jres({ ok: false, error: "already_approved" }, 409);
   const fees = await getFees(env);
   const data = normalizeApplicationData(type, body.data || {});
+  if (!existing) {
+    if (data.phone && await partnerDeleted(env, type, "phone", data.phone)) {
+      return jres({ ok: false, error: "account_deleted" }, 403);
+    }
+    if (data.email && await partnerDeleted(env, type, "email", data.email)) {
+      return jres({ ok: false, error: "account_deleted" }, 403);
+    }
+  }
   const issues = await validateApplication(env, type, data, fees);
   const now = Date.now();
   const id = existing ? existing.id : newAppId(type);
@@ -535,6 +564,7 @@ export async function findPartnerByEmail(env, type, email) {
   return hit || null;
 }
 export async function partnerLoginPayload(env, app) {
+  if (partnerSuspended(app)) return { ok: false, error: "account_suspended", accountStatus: "suspended", reason: app.suspendReason || "" };
   const now = Math.floor(Date.now() / 1000);
   const token = await signPartnerToken(env, { kind: "partner", sub: app.id, typ: app.type, iat: now, exp: now + PARTNER_TOKEN_TTL_SEC });
   return { ok: true, application: publicApplication(app), token, reviewSlaHours: 24 };
@@ -548,6 +578,7 @@ async function partnerAuth(env, req) {
   if (!payload) return null;
   const app = await kvGetJson(env, "papp:" + payload.sub);
   if (!app || app.type !== payload.typ) return null;
+  if (partnerSuspended(app)) return null;
   return app;
 }
 async function updateAccount(env, req, app) {
@@ -793,6 +824,7 @@ export async function handlePartnerRoute(req, env, p, method, url) {
     if (!/^[RM]-[A-F0-9]{6}$/.test(id) || !phone) return jres({ ok: false, error: "not_found" }, 404);
     const app = await kvGetJson(env, "papp:" + id);
     if (!app || app.data.phone !== phone) return jres({ ok: false, error: "not_found" }, 404);
+    if (partnerSuspended(app)) return jres({ ok: false, error: "account_suspended", accountStatus: "suspended" }, 403);
     const now = Math.floor(Date.now() / 1000);
     const token = await signPartnerToken(env, { kind: "partner", sub: id, typ: app.type, iat: now, exp: now + PARTNER_TOKEN_TTL_SEC });
     return jres({ ok: true, application: publicApplication(app), token, reviewSlaHours: 24, restored: true });
@@ -952,6 +984,233 @@ async function rebuildCatalogueIndex(env) {
   }
   return { ok: true, partners: appIds.length, products: prodIds.length, repaired };
 }
+async function kvGetOverrideRaw(env, partnerId) {
+  try { const raw = await env.KV.get("poverride:" + partnerId); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+
+/** Unified activity timeline for a partner profile (history + audit + orders/bookings/ledger). */
+export async function partnerTimeline(env, app) {
+  const out = [];
+  for (const h of app.history || []) out.push({ at: h.at || 0, kind: "history", title: h.action || "history", detail: [h.by, h.note].filter(Boolean).join(" · ") });
+  try {
+    const audKeys = await kvListSafe(env, "adm:aud:", 600);
+    for (const k of audKeys || []) {
+      const rec = await kvGetJson(env, k);
+      if (!rec || !rec.detail || typeof rec.detail !== "object") continue;
+      const d = rec.detail;
+      if (d.id !== app.id && d.partnerId !== app.id) continue;
+      out.push({ at: rec.at || 0, kind: "audit", title: rec.action || "audit", detail: JSON.stringify(d).slice(0, 240), by: rec.adminId || "" });
+    }
+  } catch (e) {}
+  if (app.type === "rider") {
+    try {
+      for (const k of (await kvListSafe(env, "order:", 250)) || []) {
+        const o = await kvGetJson(env, k);
+        if (o && o.riderId === app.id) out.push({ at: o.updatedAt || o.createdAt || 0, kind: "order", title: "Order " + o.id + " · " + o.status, detail: "৳" + (Number(o.total) || 0) });
+      }
+      for (const k of (await kvListSafe(env, "book:", 250)) || []) {
+        const b = await kvGetJson(env, k);
+        if (b && b.riderId === app.id) out.push({ at: b.updatedAt || b.createdAt || 0, kind: "booking", title: (b.kind === "ride" ? "Ride " : "Parcel ") + b.id + " · " + b.status, detail: "৳" + (Number(b.fare) || 0) });
+      }
+    } catch (e) {}
+  } else if (app.type === "merchant") {
+    try {
+      for (const k of (await kvListSafe(env, "order:", 250)) || []) {
+        const o = await kvGetJson(env, k);
+        if (o && (o.storeId === app.id || (o.store && o.store.id === app.id))) out.push({ at: o.updatedAt || o.createdAt || 0, kind: "order", title: "Order " + o.id + " · " + o.status, detail: "৳" + (Number(o.total) || 0) + " · " + (o.merchantStatus || "") });
+      }
+    } catch (e) {}
+  }
+  try {
+    const led = await ledgerEntries(env, app.id);
+    for (const e of led.entries.slice(0, 80)) out.push({ at: e.at || 0, kind: "ledger", title: (e.title || e.type) + " · " + (Number(e.amount) > 0 ? "+" : "") + "৳" + Math.abs(Number(e.amount) || 0), detail: [e.type, e.ref, e.note].filter(Boolean).join(" · ") });
+  } catch (e) {}
+  out.sort((a, b) => (b.at || 0) - (a.at || 0));
+  return out.slice(0, 120);
+}
+
+/** Admin direct edit + account actions used by routes and bulk operations. */
+export async function partnerAccountAction(env, id, opts) {
+  const o = opts || {};
+  const action = String(o.action || "");
+  const reason = cleanStr(o.reason, 300);
+  const confirm = cleanStr(o.confirm, 80).toUpperCase();
+  const by = o.by || "admin";
+  const log = typeof o.log === "function" ? o.log : async () => {};
+  const app = await kvGetJson(env, "papp:" + id);
+  if (!app) return { ok: false, error: "not_found", status: 404 };
+  if (!["suspend", "activate", "delete"].includes(action)) return { ok: false, error: "invalid_action", status: 400 };
+  if ((action === "suspend" || action === "delete") && reason.length < 2) return { ok: false, error: "reason_required", status: 400 };
+  if ((action === "delete" || action === "suspend") && confirm !== app.id.toUpperCase()) return { ok: false, error: "confirm_required", expected: app.id, status: 400 };
+  const now = Date.now();
+  if (action === "delete") {
+    let removedProducts = 0;
+    const snapshotProducts = [];
+    if (app.type === "merchant") {
+      try {
+        const prods = await merchantProducts(env, app.id);
+        for (const pr of prods) {
+          snapshotProducts.push(pr);
+          await env.KV.delete("prod:" + pr.id);
+          await kvIndexRemove(env, "prods:all", pr.id);
+          removedProducts += 1;
+        }
+      } catch (e) {}
+    }
+    const phone = String((app.data && app.data.phone) || "");
+    const email = String((app.data && app.data.email) || "").toLowerCase();
+    const snapshot = {
+      app, products: snapshotProducts,
+      storeState: app.type === "merchant" ? await readStoreStateRaw(env, app.id) : {},
+      override: await kvGetOverrideRaw(env, app.id), onlineState: app.type === "rider" ? await kvGetJson(env, "rider:state:" + app.id) : null
+    };
+    if (phone) { try { await env.KV.delete("pidx:phone:" + app.type + ":" + phone); } catch (e) {} }
+    if (email) { try { await env.KV.delete("pidx:email:" + app.type + ":" + email); } catch (e) {} }
+    await env.KV.delete("papp:" + app.id);
+    await kvIndexRemove(env, "papps:all", app.id);
+    await kvIndexRemove(env, "online:riders", app.id);
+    await kvPutJson(env, "pdel:" + app.id, { id: app.id, type: app.type, phone, email, name: app.type === "rider" ? (app.data && app.data.fullName) || "" : (app.data && app.data.shopName) || "", at: now, by, reason, removedProducts, snapshot });
+    if (phone) { try { await env.KV.put(pdelIndexKey("phone", app.type, phone), app.id); } catch (e) {} }
+    if (email) { try { await env.KV.put(pdelIndexKey("email", app.type, email), app.id); } catch (e) {} }
+    await log("partner.deleted", { id: app.id, type: app.type, reason, removedProducts });
+    return { ok: true, body: { ok: true, deleted: true, id: app.id, type: app.type, removedProducts } };
+  }
+  if (action === "suspend") {
+    app.accountStatus = "suspended";
+    app.suspendedAt = now;
+    app.suspendReason = reason;
+    app.suspendedBy = by;
+    app.updatedAt = now;
+    app.history = (app.history || []).concat([{ at: now, action: "admin_suspended", by, note: reason }]).slice(-30);
+    await kvPutJson(env, "papp:" + app.id, app);
+    await kvIndexRemove(env, "online:riders", app.id);
+    if (app.type === "rider") {
+      await kvPutJson(env, "rider:state:" + app.id, { online: false, at: now });
+      try { await sendRiderPush(env, app.id, { title: "Account suspended", body: "Your rider account is suspended: " + reason, kind: "account", ref: app.id }); } catch (e) {}
+    }
+    await log("partner.suspended", { id: app.id, type: app.type, reason });
+    return { ok: true, body: { ok: true, application: publicApplication(app) } };
+  }
+  app.accountStatus = "active";
+  app.suspendedAt = 0;
+  app.suspendReason = "";
+  app.suspendedBy = "";
+  app.updatedAt = now;
+  app.history = (app.history || []).concat([{ at: now, action: "admin_activated", by, note: reason || "reactivated" }]).slice(-30);
+  await kvPutJson(env, "papp:" + app.id, app);
+  if (app.type === "rider") {
+    try { await sendRiderPush(env, app.id, { title: "Account reactivated", body: "Your rider account is active again.", kind: "account", ref: app.id }); } catch (e) {}
+  }
+  await log("partner.activated", { id: app.id, type: app.type });
+  return { ok: true, body: { ok: true, application: publicApplication(app) } };
+}
+
+/** Restore a permanently deleted partner from the deletion snapshot (if present). */
+export async function restorePartner(env, id, opts) {
+  const o = opts || {};
+  const by = o.by || "admin";
+  const log = typeof o.log === "function" ? o.log : async () => {};
+  if (await kvGetJson(env, "papp:" + id)) return { ok: false, error: "already_active", status: 409 };
+  const del = await kvGetJson(env, "pdel:" + id);
+  if (!del) return { ok: false, error: "not_found", status: 404 };
+  const snap = del.snapshot || null;
+  if (!snap || !snap.app) return { ok: false, error: "no_snapshot", status: 409 };
+  const app = Object.assign({}, snap.app);
+  const now = Date.now();
+  app.accountStatus = "active";
+  app.suspendedAt = 0; app.suspendReason = ""; app.suspendedBy = "";
+  app.updatedAt = now;
+  app.history = (app.history || []).concat([{ at: now, action: "admin_restored", by, note: cleanStr(o.reason, 200) || "restored from deletion snapshot" }]).slice(-40);
+  await kvPutJson(env, "papp:" + id, app);
+  await ensurePartnerIndexes(env, app);
+  const phone = String((app.data && app.data.phone) || "");
+  const email = String((app.data && app.data.email) || "").toLowerCase();
+  if (phone) { try { await env.KV.delete(pdelIndexKey("phone", app.type, phone)); } catch (e) {} }
+  if (email) { try { await env.KV.delete(pdelIndexKey("email", app.type, email)); } catch (e) {} }
+  let restoredProducts = 0;
+  for (const pr of (Array.isArray(snap.products) ? snap.products : [])) {
+    if (!pr || !pr.id) continue;
+    await kvPutJson(env, "prod:" + pr.id, pr);
+    await kvIndexAdd(env, "prods:all", pr.id);
+    restoredProducts += 1;
+  }
+  if (snap.storeState && typeof snap.storeState === "object") {
+    const rawStore = Object.assign({}, snap.storeState, { closed: false, pausedUntil: 0, busyUntil: 0, updatedAt: now });
+    await env.KV.put("storestate:" + id, JSON.stringify(rawStore));
+  }
+  if (snap.override) await kvPutJson(env, "poverride:" + id, snap.override);
+  await env.KV.delete("pdel:" + id);
+  await log("partner.restored", { id, type: app.type, restoredProducts });
+  return { ok: true, body: { ok: true, restored: true, id, type: app.type, restoredProducts, application: publicApplication(app) } };
+}
+
+/** Full partner profile bundle for unified People profiles and the application screen. */
+export async function buildPartnerDetail(env, app, origin) {
+  await ensurePartnerIndexes(env, app);
+  const ledger = await ledgerEntries(env, app.id);
+  const products = app.type === "merchant" ? (await merchantProducts(env, app.id)).map(x => productView(x, origin)) : [];
+  const store = app.type === "merchant" ? await getStoreState(env, app.id) : null;
+  const override = await getPartnerOverride(env, app.id);
+  const rstate = app.type === "rider" ? await kvGetJson(env, "rider:state:" + app.id) : null;
+  const online = !!(rstate && rstate.online && Date.now() - (rstate.at || 0) < 120000);
+  const activeId = await env.KV.get("rider:active:" + app.id);
+  let active = null;
+  if (activeId) {
+    const ord = await kvGetJson(env, "order:" + activeId);
+    if (ord) active = { id: ord.id, kind: "order", status: ord.status, total: Number(ord.total) || 0, customer: ord.customer ? ord.customer.name : "", phone: ord.customer ? ord.customer.phone : "", storeName: ord.store ? (ord.store.en || ord.store.name || "") : "" };
+    else {
+      const bk = await kvGetJson(env, "book:" + activeId);
+      if (bk) active = { id: bk.id, kind: bk.kind || "booking", status: bk.status, total: Number(bk.fare) || 0, customer: bk.customer ? bk.customer.name : "", phone: bk.customer ? bk.customer.phone : "", pickup: bk.pickup ? bk.pickup.label || bk.pickup.areaId || "" : "", drop: bk.drop ? bk.drop.label || bk.drop.areaId || "" : "" };
+    }
+  }
+  let reviews = [];
+  try {
+    const prodIds = new Set(products.map((p) => p.id));
+    let ids = await kvIndexRead(env, "rev:all");
+    if (ids === null) { const k = await kvListSafe(env, "review:", 500); ids = k ? k.map((x) => x.slice(7)) : []; }
+    for (const rid of (ids || []).slice(-500)) {
+      const r = await kvGetJson(env, "review:" + rid);
+      if (!r) continue;
+      if (r.storeId !== app.id && !prodIds.has(r.productId)) continue;
+      reviews.push({ id: r.id, productId: r.productId, productName: r.productNameEn || r.productNameBn || "", orderId: r.orderId || "", customerName: r.customerName || "", stars: r.stars, text: r.text, status: r.status, rejectReason: r.rejectReason || "", createdAt: r.createdAt || 0 });
+    }
+    reviews.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  } catch (e) {}
+  const timeline = await partnerTimeline(env, app);
+  let orderRows = [], bookingRows = [];
+  try {
+    const okeys = await kvListSafe(env, "order:", 400);
+    const oreads = await Promise.all((okeys || []).map(async (k) => kvGetJson(env, k)));
+    for (const o of oreads) {
+      if (!o) continue;
+      const mine = app.type === "merchant" ? (o.storeId === app.id || (o.store && o.store.id === app.id)) : o.riderId === app.id;
+      if (!mine) continue;
+      orderRows.push({
+        id: o.id, status: o.status, merchantStatus: o.merchantStatus || "", service: o.store ? o.store.service : "",
+        storeName: o.store ? (o.store.en || o.store.name || "") : "", customer: o.customer ? o.customer.name || "" : "",
+        phone: o.customer ? o.customer.phone || "" : "", total: Number(o.total) || 0, payment: o.payment || "cash",
+        createdAt: Number(o.createdAt) || 0, riderId: o.riderId || ""
+      });
+    }
+    orderRows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    if (app.type === "rider") {
+      const bkeys = await kvListSafe(env, "book:", 400);
+      const breads = await Promise.all((bkeys || []).map(async (k) => kvGetJson(env, k)));
+      for (const b of breads) {
+        if (!b || b.riderId !== app.id) continue;
+        bookingRows.push({
+          id: b.id, kind: b.kind || "booking", service: b.service || "", status: b.status,
+          customer: b.customer ? b.customer.name || "" : "", phone: b.customer ? b.customer.phone || "" : "",
+          fare: Number(b.fare) || 0, pickup: b.pickup ? (b.pickup.label || b.pickup.areaId || "") : "",
+          drop: b.drop ? (b.drop.label || b.drop.areaId || "") : "", createdAt: Number(b.createdAt) || 0
+        });
+      }
+      bookingRows.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+  } catch (e) {}
+  return { application: Object.assign(publicApplication(app), { history: app.history || [], verification: app.verification || {}, accountStatus: app.accountStatus || "active", suspendReason: app.suspendReason || "", suspendedAt: app.suspendedAt || 0 }), ledger, products, fees: await getFees(env), store, override, online, activeId: activeId || "", active, timeline, reviews: reviews.slice(0, 80), orderRows: orderRows.slice(0, 100), bookingRows: bookingRows.slice(0, 100) };
+}
+
 async function adminOverview(env) {
   const { apps, limited } = await listApplicationsState(env);
   const now = Date.now();
@@ -1057,11 +1316,205 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
   if (one && method === "GET") {
     const app = await kvGetJson(env, "papp:" + one[1]);
     if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    const detail = await buildPartnerDetail(env, app, new URL(req.url).origin);
+    return jres(Object.assign({ ok: true }, detail));
+  }
+  /* Restore a permanently deleted partner from the deletion snapshot. */
+  const rest = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/restore$/.exec(p);
+  if (rest && method === "POST") {
+    let body = {};
+    try { const parsedR = await readJsonLimited(req, 2048); if (!parsedR.error && parsedR.data) body = parsedR.data; } catch (e) {}
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const r = await restorePartner(env, rest[1], { by, reason: body.reason, log });
+    if (!r.ok) return jres({ ok: false, error: r.error }, r.status || 400);
+    return jres(r.body);
+  }
+
+  /* Admin direct edit of partner profile fields (name, phone, email, shop/rider details). */
+  const pedit = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/edit$/.exec(p);
+  if (pedit && method === "POST") {
+    const app = await kvGetJson(env, "papp:" + pedit[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    const parsed = await readJsonLimited(req, 32 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const patch = parsed.data && parsed.data.data && typeof parsed.data.data === "object" ? parsed.data.data : null;
+    if (!patch) return jres({ ok: false, error: "data_required" }, 400);
+    const note = cleanStr(parsed.data.note, 200);
+    const before = app.data || {};
+    const merged = Object.assign({}, before);
+    const allowed = app.type === "rider"
+      ? ["fullName", "phone", "email", "nidNumber", "licenceNumber", "vehicleType", "vehicleModel", "vehicleReg", "notes", "presentAddress", "permanentAddress", "account"]
+      : ["shopName", "ownerName", "phone", "email", "category", "nidNumber", "tradeLicenceNo", "notes", "presentAddress", "permanentAddress", "account"];
+    for (const k of allowed) if (patch[k] !== undefined) {
+      if (k === "presentAddress" || k === "permanentAddress") merged[k] = Object.assign({}, merged[k] || {}, patch[k] || {});
+      else if (k === "account") merged[k] = Object.assign({}, merged[k] || {}, patch[k] || {});
+      else merged[k] = patch[k];
+    }
+    const next = normalizeApplicationData(app.type, merged);
+    if (!next.phone) return jres({ ok: false, error: "invalid_phone" }, 400);
+    if (patch.email !== undefined && String(patch.email || "").trim() && !next.email) return jres({ ok: false, error: "invalid_email" }, 400);
+    if (app.type === "rider") {
+      if (next.fullName.length < 2) return jres({ ok: false, error: "invalid_name" }, 400);
+      if (!VEHICLE_TYPES.includes(next.vehicleType)) return jres({ ok: false, error: "invalid_vehicle" }, 400);
+      if (next.licenceNumber.length < 5) return jres({ ok: false, error: "invalid_licence" }, 400);
+    } else {
+      if (next.shopName.length < 2 || next.ownerName.length < 2) return jres({ ok: false, error: "invalid_name" }, 400);
+      const fees0 = await getFees(env);
+      if (!fees0.merchant.categories.some(c => c.id === next.category)) return jres({ ok: false, error: "invalid_category" }, 400);
+    }
+    const oldPhone = String(before.phone || "");
+    const oldEmail = String(before.email || "").toLowerCase();
+    if ((next.phone !== oldPhone || (next.email || "") !== oldEmail) && note.length < 2) {
+      return jres({ ok: false, error: "note_required" }, 400);
+    }
+    if (next.phone !== oldPhone) {
+      const existingId = await env.KV.get("pidx:phone:" + app.type + ":" + next.phone);
+      if (existingId && existingId !== app.id) return jres({ ok: false, error: "phone_in_use" }, 409);
+    }
+    if (next.email && next.email !== oldEmail) {
+      const existingId = await env.KV.get("pidx:email:" + app.type + ":" + next.email);
+      if (existingId && existingId !== app.id) return jres({ ok: false, error: "email_in_use" }, 409);
+    }
+    if (oldPhone && oldPhone !== next.phone) { try { await env.KV.delete("pidx:phone:" + app.type + ":" + oldPhone); } catch (e) {} }
+    if (oldEmail && oldEmail !== next.email) { try { await env.KV.delete("pidx:email:" + app.type + ":" + oldEmail); } catch (e) {} }
+    const now = Date.now();
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    app.data = next;
+    app.updatedAt = now;
+    app.history = (app.history || []).concat([{ at: now, action: "admin_edited", by, note: note || "profile details updated" }]).slice(-40);
+    await kvPutJson(env, "papp:" + app.id, app);
     await ensurePartnerIndexes(env, app);
-    const ledger = await ledgerEntries(env, app.id);
-    const origin = new URL(req.url).origin;
-    const products = app.type === "merchant" ? (await merchantProducts(env, app.id)).map(x => productView(x, origin)) : [];
-    return jres({ ok: true, application: Object.assign(publicApplication(app), { history: app.history || [] }), ledger, products, fees: await getFees(env) });
+    if (app.type === "merchant") {
+      try {
+        for (const pr of await merchantProducts(env, app.id)) {
+          if (pr.shopName !== next.shopName) { pr.shopName = next.shopName; await kvPutJson(env, "prod:" + pr.id, pr); }
+        }
+      } catch (e) {}
+    }
+    await log("partner.edited", { id: app.id, type: app.type, fields: Object.keys(patch).filter((k) => allowed.includes(k)), note });
+    return jres({ ok: true, application: publicApplication(app) });
+  }
+
+  /* Per-partner commission override (rider or merchant). Empty values fall back to the global fee schedule. */
+  const pcomm = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/commission$/.exec(p);
+  if (pcomm && method === "POST") {
+    const app = await kvGetJson(env, "papp:" + pcomm[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    const parsed = await readJsonLimited(req, 4 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const pctVal = (v) => {
+      if (v === null || v === undefined || v === "") return null;
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 && n <= 40 ? Math.round(n * 100) / 100 : NaN;
+    };
+    const riderPct = pctVal(parsed.data.riderPct);
+    const merchantPct = pctVal(parsed.data.merchantPct);
+    if (Number.isNaN(riderPct) || Number.isNaN(merchantPct)) return jres({ ok: false, error: "invalid_commission" }, 400);
+    if (cleanStr(parsed.data.confirm, 40).toUpperCase() !== "CONFIRM" && parsed.data.confirm !== true) return jres({ ok: false, error: "confirm_required" }, 400);
+    const now = Date.now();
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const rec = { riderPct, merchantPct, note: cleanStr(parsed.data.note, 200), updatedAt: now, updatedBy: by };
+    if (riderPct === null && merchantPct === null) await env.KV.delete("poverride:" + app.id);
+    else await kvPutJson(env, "poverride:" + app.id, rec);
+    app.history = (app.history || []).concat([{ at: now, action: "commission_override_updated", by, note: "rider " + (riderPct === null ? "default" : riderPct + "%") + ", merchant " + (merchantPct === null ? "default" : merchantPct + "%") + (rec.note ? " — " + rec.note : "") }]).slice(-40);
+    app.updatedAt = now;
+    await kvPutJson(env, "papp:" + app.id, app);
+    await log("partner.commission_updated", { id: app.id, type: app.type, riderPct, merchantPct, note: rec.note });
+    return jres({ ok: true, override: Object.assign({ partnerId: app.id }, rec) });
+  }
+
+  /* Verification decision (documents / face). Approving all also approves a clean application. */
+  const pver = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/verify$/.exec(p);
+  if (pver && method === "POST") {
+    const app = await kvGetJson(env, "papp:" + pver[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    const parsed = await readJsonLimited(req, 4 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const decision = String(parsed.data.decision || "");
+    if (!["approve", "reject"].includes(decision)) return jres({ ok: false, error: "invalid_decision" }, 400);
+    const note = cleanStr(parsed.data.note, 240);
+    if (decision === "reject" && note.length < 2) return jres({ ok: false, error: "note_required" }, 400);
+    const now = Date.now();
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const ver = Object.assign({}, app.verification || {});
+    ver.face = { status: decision === "approve" ? "approved" : "rejected", note, at: now, by };
+    ver.documents = { status: decision === "approve" ? "approved" : "rejected", note, at: now, by };
+    app.verification = ver;
+    app.faceCheck = decision === "approve" ? "manual_approved" : "manual_rejected";
+    let approvedApp = false;
+    if (decision === "approve" && app.status !== "approved" && !(app.issues || []).length) {
+      app.status = "approved"; app.approvedAt = now; app.rejectedAt = 0; app.reviewedBy = by; app.reviewNote = note || "verified by admin";
+      approvedApp = true;
+    }
+    app.updatedAt = now;
+    app.history = (app.history || []).concat([{ at: now, action: decision === "approve" ? "verification_approved" : "verification_rejected", by, note }]).slice(-40);
+    await kvPutJson(env, "papp:" + app.id, app);
+    await ensurePartnerIndexes(env, app);
+    await log(decision === "approve" ? "partner.verified" : "partner.verification_rejected", { id: app.id, type: app.type, note, approvedApp });
+    return jres({ ok: true, application: publicApplication(app), approvedApp });
+  }
+
+  /* Admin store availability for a merchant (open / paused / busy / closed + prep time, note, hours). */
+  const pstore = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/store$/.exec(p);
+  if (pstore && method === "POST") {
+    const app = await kvGetJson(env, "papp:" + pstore[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    if (app.type !== "merchant") return jres({ ok: false, error: "not_a_merchant" }, 400);
+    const parsed = await readJsonLimited(req, 4 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const body = parsed.data || {};
+    const action = body.action === "update" ? "update" : ["open", "pause", "busy", "tomorrow", "closed"].includes(String(body.action)) ? String(body.action) : "update";
+    const res = await applyStoreAction(env, app.id, Object.assign({}, body, { action }));
+    if (res.error) return jres({ ok: false, error: res.error }, 400);
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    await log("partner.store_updated", { id: app.id, action, status: res.state.status, prepMinutes: res.state.prepMinutes });
+    return jres({ ok: true, store: res.state });
+  }
+
+  /* Force a rider offline and release their active order/booking back to dispatch. */
+  const pun = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/unassign$/.exec(p);
+  if (pun && method === "POST") {
+    const app = await kvGetJson(env, "papp:" + pun[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    if (app.type !== "rider") return jres({ ok: false, error: "not_a_rider" }, 400);
+    const parsed = await readJsonLimited(req, 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    if (cleanStr(parsed.data.confirm, 80).toUpperCase() !== app.id.toUpperCase()) return jres({ ok: false, error: "confirm_required", expected: app.id }, 400);
+    const now = Date.now();
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const active = await activeRecordFor(env, app.id);
+    if (active) {
+      const rec = active.record;
+      if (active.isOrder) {
+        if (!["accepted", "arrived"].includes(rec.status)) return jres({ ok: false, error: "invalid_status", status: rec.status }, 409);
+        rec.status = "searching"; rec.riderId = ""; rec.rider = null; rec.acceptedAt = 0; rec.arrivedAt = 0; rec.updatedAt = now; rec.expiresAt = now + 120000;
+        rec.history = (rec.history || []).concat([{ at: now, action: "unassigned_by_admin", by, note: "released back to dispatch" }]).slice(-40);
+        await kvPutJson(env, "order:" + rec.id, rec);
+        await kvIndexAdd(env, "open:orders", rec.id);
+      } else {
+        if (!["accepted", "arrived"].includes(rec.status)) return jres({ ok: false, error: "invalid_status", status: rec.status }, 409);
+        rec.status = "searching"; rec.riderId = ""; rec.rider = null; rec.acceptedAt = 0; rec.arrivedAt = 0; rec.updatedAt = now; rec.expiresAt = now + 120000;
+        rec.history = (rec.history || []).concat([{ at: now, action: "unassigned_by_admin", by, note: "released back to dispatch" }]).slice(-40);
+        await kvPutJson(env, "book:" + rec.id, rec);
+        await kvIndexAdd(env, "open:books", rec.id);
+      }
+    }
+    await clearActive(env, app.id, active ? active.record.id : "");
+    await kvPutJson(env, "rider:state:" + app.id, { online: false, at: now });
+    await kvIndexRemove(env, "online:riders", app.id);
+    const releasedId = active ? active.record.id : "";
+    await log("partner.unassigned", { id: app.id, releasedId });
+    return jres({ ok: true, releasedId, online: false });
+  }
+
+  const acct = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/account$/.exec(p);
+  if (acct && method === "POST") {
+    const parsed = await readJsonLimited(req, 16 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const r = await partnerAccountAction(env, acct[1], { action: parsed.data.action, reason: parsed.data.reason, confirm: parsed.data.confirm, by, log });
+    if (!r.ok) return jres({ ok: false, error: r.error, expected: r.expected }, r.status || 400);
+    return jres(r.body);
   }
   const dec = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/decision$/.exec(p);
   if (dec && method === "POST") {
@@ -1190,6 +1643,20 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
     await kvPutJson(env, "prod:" + prod.id, prod);
     await log("product." + (decision === "approve" ? "approved" : "rejected"), { id: prod.id, merchantId: prod.merchantId, name: prod.name, note });
     return jres({ ok: true, product: productView(prod, new URL(req.url).origin) });
+  }
+  const pdel = /^\/v1\/admin\/ops\/products\/(P-[A-F0-9]{8})\/delete$/.exec(p);
+  if (pdel && method === "POST") {
+    const prod = await kvGetJson(env, "prod:" + pdel[1]);
+    if (!prod) return jres({ ok: false, error: "not_found" }, 404);
+    const parsed = await readJsonLimited(req, 4 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const reason = cleanStr(parsed.data.reason, 200);
+    if (reason.length < 2) return jres({ ok: false, error: "reason_required" }, 400);
+    if (cleanStr(parsed.data.confirm, 80).toUpperCase() !== prod.id.toUpperCase()) return jres({ ok: false, error: "confirm_required", expected: prod.id }, 400);
+    await env.KV.delete("prod:" + prod.id);
+    await kvIndexRemove(env, "prods:all", prod.id);
+    await log("product.deleted", { id: prod.id, merchantId: prod.merchantId, name: prod.name, reason });
+    return jres({ ok: true, deleted: true, id: prod.id });
   }
   /* Coupons + payouts + manual order dispatch / cancellation / customer messages. */
   const merchantRes = await handleMerchantAdmin(env, req, p, method, url, ctx);

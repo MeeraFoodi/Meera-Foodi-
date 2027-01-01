@@ -17,6 +17,8 @@
  * read the approved profile on their next refresh.
  */
 
+import { findCustomerBlock } from "./platform.mjs";
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const VEHICLE_TYPES = ["bike", "cng", "car", "bicycle"];
@@ -164,11 +166,14 @@ export async function handleCustomerProfileRoute(req, env, p, method) {
   const payload = await verifyCustomerToken(env, token);
   const identity = customerIdentity(payload);
   if (!payload || !identity) return jres({ ok: false, error: "invalid_token" }, 401);
+  const profile = await currentCustomerProfile(env, identity, payload);
+  const blk = await findCustomerBlock(env, { identity, phone: profile.phone || (identity.indexOf("phone:") === 0 ? identity.slice(6) : "") });
+  if (blk) return jres({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
 
   if (method === "GET" && p === "/v1/customer/profile") {
     return jres({
       ok: true,
-      profile: await currentCustomerProfile(env, identity, payload),
+      profile,
       request: publicCustomerRequest(await latestCustomerRequest(env, identity))
     });
   }

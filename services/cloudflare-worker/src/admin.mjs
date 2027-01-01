@@ -16,6 +16,7 @@
  */
 
 import { handlePartnerAdmin } from "./partners.mjs";
+import { handleControlAdmin } from "./control.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -28,7 +29,10 @@ const ADMIN_DEFAULTS = {
   ADMIN_CHALLENGE_TTL: "300",
   ADMIN_ENROLL_TTL: "900",
   ADMIN_MAX_FAILS: "10",
-  ADMIN_FAIL_WINDOW: "900"
+  ADMIN_FAIL_WINDOW: "900",
+  ADMIN_SETUP_TTL: "900",
+  ADMIN_MAX_PASSKEYS: "10",
+  ADMIN_RECOVERY_CODES: "8"
 };
 
 function acfg(env, key) {
@@ -281,6 +285,34 @@ async function verifyAssertion(env, passkey, cred, challenge, expectedType) {
   return { ok: true, signCount: parsed.signCount };
 }
 
+/** Verifies a WebAuthn registration response (attestation "none") and returns the public passkey fields. */
+async function verifyRegistration(env, cred, challenge) {
+  if (!cred || !cred.id || !cred.clientDataJSON || !cred.attestationObject) return { error: "bad_credential" };
+  let clientData;
+  try { clientData = JSON.parse(dec.decode(fromB64url(cred.clientDataJSON))); } catch (err) { return { error: "bad_client_data" }; }
+  if (clientData.type !== "webauthn.create") return { error: "bad_type" };
+  if (!safeEqual(clientData.challenge, challenge)) return { error: "bad_challenge" };
+  if (clientData.origin !== adminOrigin(env) || clientData.crossOrigin) return { error: "bad_origin" };
+  let att;
+  try { att = cborDecode(fromB64url(cred.attestationObject), 0)[0]; } catch (err) { return { error: "bad_attestation" }; }
+  if (!att || typeof att !== "object" || !(att.authData instanceof Uint8Array)) return { error: "bad_attestation" };
+  if (att.fmt !== "none") return { error: "attestation_unsupported" };
+  let parsed;
+  try { parsed = parseAuthData(att.authData); } catch (err) { return { error: "bad_auth_data" }; }
+  const rpIdHash = await sha256(enc.encode(adminHost(env)));
+  if (!safeEqual(b64url(parsed.rpIdHash), b64url(rpIdHash))) return { error: "bad_rp" };
+  if (!parsed.up || !parsed.uv || !parsed.at) return { error: "user_verification_required" };
+  if (parsed.credId !== cred.id) return { error: "credential_mismatch" };
+  const key = coseToJwk(parsed.coseKey);
+  if (!key) return { error: "unsupported_key" };
+  return {
+    passkey: {
+      id: cred.id, alg: key.alg, jwk: key.jwk, signCount: parsed.signCount || 0,
+      transports: Array.isArray(cred.transports) ? cred.transports.slice(0, 4).map(String) : []
+    }
+  };
+}
+
 /* --------------------------------- TOTP ---------------------------------- */
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 function base32Encode(bytes) {
@@ -325,12 +357,13 @@ async function matchTotpStep(secret, code) {
   }
   return null;
 }
-/** Verifies a TOTP code and blocks reuse of the same or an older step. */
-async function consumeTotp(env, secret, code) {
-  const matched = await matchTotpStep(secret, code);
+/** Verifies a TOTP code and blocks reuse of the same or an older step for this secret. */
+async function consumeTotpFor(env, totp, code) {
+  const matched = await matchTotpStep(totp.secret, code);
   if (matched == null) return null;
-  const last = parseInt((await env.KV.get("adm:totp:last")) || "0", 10) || 0;
-  if (matched <= last) return null;
+  const lastStored = parseInt(totp.lastStep || "0", 10) || 0;
+  const lastGlobal = parseInt((await env.KV.get("adm:totp:last")) || "0", 10) || 0;
+  if (matched <= Math.max(lastStored, lastGlobal)) return null;
   await env.KV.put("adm:totp:last", String(matched), { expirationTtl: 120 });
   return matched;
 }
@@ -388,7 +421,7 @@ async function enrollPasskeyOptions(env, req) {
     options: {
       challenge,
       rp: { name: acfg(env, "ADMIN_RP_NAME"), id: adminHost(env) },
-      user: { id: b64url(enc.encode("meera-foodi-admin:" + e.payload.jti.slice(0, 8))), name: "admin", displayName: "Meera Foodi Admin" },
+      user: { id: b64url(enc.encode("meera-foodi-admin")), name: "admin", displayName: "Meera Foodi Admin" },
       pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
       timeout: 60000,
       attestation: "none",
@@ -408,30 +441,11 @@ async function enrollPasskeyVerify(env, req) {
   try { chal = JSON.parse(chalRaw); } catch (err) { return json({ ok: false, error: "challenge_expired" }, 400); }
   if (chal.kind !== "reg" || chal.jti !== e.payload.jti) return json({ ok: false, error: "challenge_invalid" }, 400);
   await env.KV.delete("adm:chal:" + String(body.challengeId || ""));
-  const cred = body.credential;
-  if (!cred || !cred.id || !cred.clientDataJSON || !cred.attestationObject) return json({ ok: false, error: "bad_credential" }, 400);
-  let clientData;
-  try { clientData = JSON.parse(dec.decode(fromB64url(cred.clientDataJSON))); } catch (err) { return json({ ok: false, error: "bad_client_data" }, 400); }
-  if (clientData.type !== "webauthn.create") return json({ ok: false, error: "bad_type" }, 400);
-  if (!safeEqual(clientData.challenge, chal.challenge)) return json({ ok: false, error: "bad_challenge" }, 400);
-  if (clientData.origin !== adminOrigin(env) || clientData.crossOrigin) return json({ ok: false, error: "bad_origin" }, 400);
-  let att;
-  try { att = cborDecode(fromB64url(cred.attestationObject), 0)[0]; } catch (err) { return json({ ok: false, error: "bad_attestation" }, 400); }
-  if (!att || typeof att !== "object" || !(att.authData instanceof Uint8Array)) return json({ ok: false, error: "bad_attestation" }, 400);
-  if (att.fmt !== "none") return json({ ok: false, error: "attestation_unsupported" }, 400);
-  let parsed;
-  try { parsed = parseAuthData(att.authData); } catch (err) { return json({ ok: false, error: "bad_auth_data" }, 400); }
-  const rpIdHash = await sha256(enc.encode(adminHost(env)));
-  if (!safeEqual(b64url(parsed.rpIdHash), b64url(rpIdHash))) return json({ ok: false, error: "bad_rp" }, 400);
-  if (!parsed.up || !parsed.uv || !parsed.at) return json({ ok: false, error: "user_verification_required" }, 400);
-  if (parsed.credId !== cred.id) return json({ ok: false, error: "credential_mismatch" }, 400);
-  const key = coseToJwk(parsed.coseKey);
-  if (!key) return json({ ok: false, error: "unsupported_key" }, 400);
-  const passkey = {
-    id: cred.id, alg: key.alg, jwk: key.jwk, signCount: parsed.signCount || 0,
-    transports: Array.isArray(cred.transports) ? cred.transports.slice(0, 4).map(String) : [],
+  const reg = await verifyRegistration(env, body.credential, chal.challenge);
+  if (reg.error) return json({ ok: false, error: reg.error }, 400);
+  const passkey = Object.assign(reg.passkey, {
     label: String(body.label || "Passkey").slice(0, 40), createdAt: Date.now()
-  };
+  });
   await env.KV.put("adm:enrpass:" + e.payload.jti, JSON.stringify(passkey), { expirationTtl: parseInt(acfg(env, "ADMIN_ENROLL_TTL"), 10) || 900 });
   return json({ ok: true, next: "totp" });
 }
@@ -466,7 +480,7 @@ async function enrollFinish(env, req) {
   }
   const admin = {
     id: "adm_" + randomHex(6), role: "super_admin", createdAt: Date.now(),
-    passkeys: [passkey], totp: { secret: totp.secret, confirmedAt: Date.now() }, updatedAt: Date.now()
+    passkeys: [passkey], totp: { secret: totp.secret, confirmedAt: Date.now(), lastStep: step }, updatedAt: Date.now()
   };
   await env.KV.put("adm:totp:last", String(step), { expirationTtl: 120 });
   await putAdmin(env, admin);
@@ -478,11 +492,15 @@ async function enrollFinish(env, req) {
   return json({ ok: true, token: sess.token, expiresAt: sess.expiresAt, role: admin.role, method: sess.method, trustedUntil: sess.trustedUntil ? sess.trustedUntil * 1000 : null, trust, admin: adminInfo(admin) });
 }
 
+function remainingRecovery(admin) {
+  return (admin && Array.isArray(admin.recoveryCodes) ? admin.recoveryCodes : []).filter(c => c && !c.usedAt).length;
+}
 function adminInfo(admin) {
   return {
     id: admin.id, role: admin.role, createdAt: admin.createdAt,
     methods: { passkey: !!(admin.passkeys && admin.passkeys.length), totp: !!(admin.totp && admin.totp.secret) },
-    passkeyCount: admin.passkeys ? admin.passkeys.length : 0
+    passkeyCount: admin.passkeys ? admin.passkeys.length : 0,
+    recoveryCodesRemaining: remainingRecovery(admin)
   };
 }
 
@@ -611,11 +629,15 @@ async function loginTotp(env, req) {
   if (!admin || !admin.totp || !admin.totp.secret) return json({ ok: false, error: "not_enrolled" }, 409);
   const body = await readJson(req);
   if (!body) return json({ ok: false, error: "bad_request" }, 400);
-  const step = await consumeTotp(env, admin.totp.secret, body.code);
+  const step = await consumeTotpFor(env, admin.totp, body.code);
   if (step == null) {
     await bumpFail(env, ip);
     await audit(env, req, admin, "admin.login.failed", { method: "totp" });
     return json({ ok: false, error: "totp_invalid" }, 401);
+  }
+  if (step > (parseInt(admin.totp.lastStep || "0", 10) || 0)) {
+    admin.totp.lastStep = step;
+    await putAdmin(env, admin);
   }
   return finishLogin(env, req, admin, "totp", body);
 }
@@ -642,6 +664,272 @@ async function loginTrusted(env, req) {
   return json({ ok: true, token: sess.token, expiresAt: sess.expiresAt, role: admin.role, method: sess.method, trustedUntil: sess.trustedUntil ? sess.trustedUntil * 1000 : null, trust: null, admin: adminInfo(admin) });
 }
 
+/* --------------------------- account security ---------------------------- */
+async function listAllKeys(env, prefix) {
+  const out = [];
+  let cursor;
+  for (let page = 0; page < 20; page++) {
+    let res;
+    try { res = await env.KV.list({ prefix, cursor, limit: 1000 }); } catch (e) { break; }
+    for (const k of (res && res.keys) || []) out.push(k.name);
+    if (!res || res.list_complete !== false || !res.cursor) break;
+    cursor = res.cursor;
+  }
+  return out;
+}
+function publicPasskey(p) {
+  return { id: p.id, label: p.label || "Passkey", createdAt: p.createdAt || 0, transports: p.transports || [], lastUsedAt: p.lastUsedAt || null };
+}
+async function securityOverview(env, admin) {
+  return {
+    ok: true,
+    admin: adminInfo(admin),
+    passkeys: (admin.passkeys || []).map(publicPasskey),
+    totp: { enabled: !!(admin.totp && admin.totp.secret), confirmedAt: (admin.totp && admin.totp.confirmedAt) || null },
+    recovery: { remaining: remainingRecovery(admin) },
+    limits: { maxPasskeys: parseInt(acfg(env, "ADMIN_MAX_PASSKEYS"), 10) || 10 }
+  };
+}
+async function passkeyRegistrationOptions(env, admin, kind, extraChal) {
+  const challenge = randomToken(32);
+  const cid = randomHex(12);
+  const rec = Object.assign({ kind, challenge, exp: Date.now() + 300000 }, extraChal || {});
+  await env.KV.put("adm:chal:" + cid, JSON.stringify(rec), { expirationTtl: 300 });
+  return {
+    challengeId: cid,
+    options: {
+      challenge,
+      rp: { name: acfg(env, "ADMIN_RP_NAME"), id: adminHost(env) },
+      user: { id: b64url(enc.encode("meera-foodi-admin")), name: "admin", displayName: "Meera Foodi Admin" },
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      timeout: 60000,
+      attestation: "none",
+      authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "preferred", userVerification: "required" },
+      excludeCredentials: (admin.passkeys || []).map(p => ({ type: "public-key", id: p.id, transports: p.transports || [] }))
+    }
+  };
+}
+async function addPasskeyOptions(env, req) {
+  const auth = await requireAdmin(env, req, ["super_admin"]);
+  if (auth.error) return auth.error;
+  if ((auth.admin.passkeys || []).length >= (parseInt(acfg(env, "ADMIN_MAX_PASSKEYS"), 10) || 10)) return json({ ok: false, error: "passkey_limit" }, 409);
+  const opts = await passkeyRegistrationOptions(env, auth.admin, "add_passkey", { adminId: auth.admin.id });
+  return json({ ok: true, challengeId: opts.challengeId, options: opts.options });
+}
+async function addPasskeyVerify(env, req) {
+  const auth = await requireAdmin(env, req, ["super_admin"]);
+  if (auth.error) return auth.error;
+  const body = await readJson(req);
+  if (!body) return json({ ok: false, error: "bad_request" }, 400);
+  const cid = String(body.challengeId || "");
+  const raw = await env.KV.get("adm:chal:" + cid);
+  if (!raw) return json({ ok: false, error: "challenge_expired" }, 400);
+  let chal;
+  try { chal = JSON.parse(raw); } catch (e) { return json({ ok: false, error: "challenge_expired" }, 400); }
+  if (chal.kind !== "add_passkey" || chal.adminId !== auth.admin.id) return json({ ok: false, error: "challenge_invalid" }, 400);
+  await env.KV.delete("adm:chal:" + cid);
+  const reg = await verifyRegistration(env, body.credential, chal.challenge);
+  if (reg.error) return json({ ok: false, error: reg.error }, 400);
+  const admin = auth.admin;
+  admin.passkeys = Array.isArray(admin.passkeys) ? admin.passkeys : [];
+  if (admin.passkeys.length >= (parseInt(acfg(env, "ADMIN_MAX_PASSKEYS"), 10) || 10)) return json({ ok: false, error: "passkey_limit" }, 409);
+  if (admin.passkeys.some(p => p.id === reg.passkey.id)) return json({ ok: false, error: "credential_mismatch" }, 409);
+  const passkey = Object.assign(reg.passkey, { label: String(body.label || "New device").slice(0, 40), createdAt: Date.now() });
+  admin.passkeys.push(passkey);
+  await putAdmin(env, admin);
+  await audit(env, req, admin, "admin.passkey.added", { label: passkey.label, via: "session" });
+  return json(Object.assign(await securityOverview(env, admin), { admin: adminInfo(admin), passkey: publicPasskey(passkey) }));
+}
+async function removePasskey(env, req) {
+  const auth = await requireAdmin(env, req, ["super_admin"]);
+  if (auth.error) return auth.error;
+  const body = await readJson(req);
+  if (!body || !body.id) return json({ ok: false, error: "bad_request" }, 400);
+  const admin = auth.admin;
+  const list = Array.isArray(admin.passkeys) ? admin.passkeys : [];
+  const idx = list.findIndex(p => p.id === String(body.id));
+  if (idx < 0) return json({ ok: false, error: "passkey_not_found" }, 404);
+  if (list.length <= 1) return json({ ok: false, error: "last_passkey" }, 409);
+  const removed = list.splice(idx, 1)[0];
+  admin.passkeys = list;
+  await putAdmin(env, admin);
+  await audit(env, req, admin, "admin.passkey.removed", { label: removed.label || "Passkey" });
+  return json(Object.assign(await securityOverview(env, admin), { admin: adminInfo(admin) }));
+}
+async function createSetupCode(env, req) {
+  const auth = await requireAdmin(env, req, ["super_admin"]);
+  if (auth.error) return auth.error;
+  const code = randomToken(24);
+  const hash = await sha256hex("setup:" + code);
+  const ttl = parseInt(acfg(env, "ADMIN_SETUP_TTL"), 10) || 900;
+  const now = Date.now();
+  await env.KV.put("adm:setup:" + hash, JSON.stringify({ adminId: auth.admin.id, createdAt: now, expiresAt: now + ttl * 1000 }), { expirationTtl: ttl });
+  await audit(env, req, auth.admin, "admin.setup.link", { expiresIn: ttl });
+  return json({ ok: true, code, url: adminOrigin(env) + "/?setup=" + encodeURIComponent(code), expiresAt: now + ttl * 1000, expiresIn: ttl });
+}
+async function readSetupCode(env, code) {
+  const c = String(code || "").trim();
+  if (c.length < 16 || c.length > 128) return null;
+  const hash = await sha256hex("setup:" + c);
+  const raw = await env.KV.get("adm:setup:" + hash);
+  if (!raw) return null;
+  let rec;
+  try { rec = JSON.parse(raw); } catch (e) { return null; }
+  if (!rec || !rec.expiresAt || rec.expiresAt <= Date.now()) return null;
+  return { hash, rec };
+}
+async function setupPasskeyOptions(env, req) {
+  if (!adminConfigured(env)) return json({ ok: false, error: "admin_not_configured" }, 503);
+  const ip = clientIp(req);
+  if (await failCount(env, ip) >= parseInt(acfg(env, "ADMIN_MAX_FAILS"), 10)) return json({ ok: false, error: "too_many_attempts" }, 429);
+  const body = (await readJson(req)) || {};
+  const found = await readSetupCode(env, body.code);
+  const admin = await getAdmin(env);
+  if (!found || !admin || admin.id !== found.rec.adminId) {
+    await bumpFail(env, ip);
+    return json({ ok: false, error: "setup_code_invalid" }, 401);
+  }
+  if ((admin.passkeys || []).length >= (parseInt(acfg(env, "ADMIN_MAX_PASSKEYS"), 10) || 10)) return json({ ok: false, error: "passkey_limit" }, 409);
+  const opts = await passkeyRegistrationOptions(env, admin, "setup_link", { adminId: admin.id, setupHash: found.hash });
+  return json({ ok: true, challengeId: opts.challengeId, options: opts.options });
+}
+async function setupPasskeyVerify(env, req) {
+  if (!adminConfigured(env)) return json({ ok: false, error: "admin_not_configured" }, 503);
+  const body = await readJson(req);
+  if (!body) return json({ ok: false, error: "bad_request" }, 400);
+  const found = await readSetupCode(env, body.code);
+  if (!found) return json({ ok: false, error: "setup_code_invalid" }, 401);
+  const cid = String(body.challengeId || "");
+  const raw = await env.KV.get("adm:chal:" + cid);
+  if (!raw) return json({ ok: false, error: "challenge_expired" }, 400);
+  let chal;
+  try { chal = JSON.parse(raw); } catch (e) { return json({ ok: false, error: "challenge_expired" }, 400); }
+  if (chal.kind !== "setup_link" || chal.setupHash !== found.hash || chal.adminId !== found.rec.adminId) return json({ ok: false, error: "challenge_invalid" }, 400);
+  await env.KV.delete("adm:chal:" + cid);
+  const admin = await getAdmin(env);
+  if (!admin || admin.id !== found.rec.adminId) return json({ ok: false, error: "setup_code_invalid" }, 401);
+  const reg = await verifyRegistration(env, body.credential, chal.challenge);
+  if (reg.error) return json({ ok: false, error: reg.error }, 400);
+  admin.passkeys = Array.isArray(admin.passkeys) ? admin.passkeys : [];
+  if (admin.passkeys.length >= (parseInt(acfg(env, "ADMIN_MAX_PASSKEYS"), 10) || 10)) return json({ ok: false, error: "passkey_limit" }, 409);
+  if (admin.passkeys.some(p => p.id === reg.passkey.id)) return json({ ok: false, error: "credential_mismatch" }, 409);
+  const label = String(body.label || "New phone").slice(0, 40);
+  const passkey = Object.assign(reg.passkey, { label, createdAt: Date.now() });
+  admin.passkeys.push(passkey);
+  await putAdmin(env, admin);
+  await env.KV.delete("adm:setup:" + found.hash);
+  await env.KV.delete("adm:fail:" + clientIp(req));
+  await audit(env, req, admin, "admin.passkey.added", { label, via: "setup_link" });
+  return json({ ok: true, passkey: publicPasskey(passkey), admin: adminInfo(admin) });
+}
+async function revealTotp(env, req, auth) {
+  if (!auth.admin.totp || !auth.admin.totp.secret) return json({ ok: false, error: "totp_not_enrolled" }, 409);
+  await audit(env, req, auth.admin, "admin.totp.revealed", null);
+  return json({
+    ok: true, secret: auth.admin.totp.secret,
+    otpauthUri: otpauthUri(env, "admin", auth.admin.totp.secret),
+    issuer: "Meera Foodi", account: "admin", digits: 6, period: 30,
+    confirmedAt: auth.admin.totp.confirmedAt || null
+  });
+}
+async function totpResetStart(env, req, auth) {
+  const secret = base32Encode(randomBytes(20));
+  const ttl = parseInt(acfg(env, "ADMIN_ENROLL_TTL"), 10) || 900;
+  const now = Date.now();
+  await env.KV.put("adm:totpreset:" + auth.admin.id, JSON.stringify({ secret, createdAt: now, expiresAt: now + ttl * 1000, wrong: 0 }), { expirationTtl: ttl });
+  await audit(env, req, auth.admin, "admin.totp.reset.requested", null);
+  return json({
+    ok: true, secret, otpauthUri: otpauthUri(env, "admin", secret),
+    issuer: "Meera Foodi", account: "admin", digits: 6, period: 30, expiresIn: ttl
+  });
+}
+async function totpResetVerify(env, req, auth) {
+  const body = await readJson(req);
+  if (!body) return json({ ok: false, error: "bad_request" }, 400);
+  const key = "adm:totpreset:" + auth.admin.id;
+  const raw = await env.KV.get(key);
+  if (!raw) return json({ ok: false, error: "totp_reset_expired" }, 400);
+  let pending;
+  try { pending = JSON.parse(raw); } catch (e) { return json({ ok: false, error: "totp_reset_expired" }, 400); }
+  const matched = await matchTotpStep(pending.secret, body.code);
+  if (matched == null) {
+    pending.wrong = (parseInt(pending.wrong, 10) || 0) + 1;
+    if (pending.wrong >= 5) { await env.KV.delete(key); return json({ ok: false, error: "too_many_attempts" }, 429); }
+    const ttl = Math.max(60, Math.ceil(((pending.expiresAt || Date.now() + 60000) - Date.now()) / 1000));
+    await env.KV.put(key, JSON.stringify(pending), { expirationTtl: ttl });
+    return json({ ok: false, error: "totp_invalid" }, 400);
+  }
+  const admin = auth.admin;
+  admin.totp = { secret: pending.secret, confirmedAt: Date.now(), lastStep: matched };
+  await putAdmin(env, admin);
+  const lastGlobal = parseInt((await env.KV.get("adm:totp:last")) || "0", 10) || 0;
+  await env.KV.put("adm:totp:last", String(Math.max(matched, lastGlobal)), { expirationTtl: 120 });
+  await env.KV.delete(key);
+  await audit(env, req, admin, "admin.totp.reset", null);
+  return json(Object.assign(await securityOverview(env, admin), { admin: adminInfo(admin) }));
+}
+function normalizeRecovery(code) {
+  return String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+function randomRecoveryCode() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const b = randomBytes(10);
+  let s = "";
+  for (let i = 0; i < 10; i++) s += A[b[i] % A.length];
+  return s.slice(0, 5) + "-" + s.slice(5);
+}
+async function generateRecoveryCodes(env, req, auth) {
+  const count = Math.max(4, Math.min(12, parseInt(acfg(env, "ADMIN_RECOVERY_CODES"), 10) || 8));
+  const codes = [];
+  const list = [];
+  const now = Date.now();
+  for (let i = 0; i < count; i++) {
+    const code = randomRecoveryCode();
+    codes.push(code);
+    list.push({ hash: await sha256hex("recovery:" + normalizeRecovery(code)), createdAt: now, usedAt: null });
+  }
+  const admin = auth.admin;
+  admin.recoveryCodes = list;
+  await putAdmin(env, admin);
+  await audit(env, req, admin, "admin.recovery.generated", { count });
+  return json({ ok: true, codes, remaining: count, admin: adminInfo(admin) });
+}
+async function loginRecovery(env, req) {
+  const ip = clientIp(req);
+  if (await failCount(env, ip) >= parseInt(acfg(env, "ADMIN_MAX_FAILS"), 10)) return json({ ok: false, error: "too_many_attempts" }, 429);
+  const admin = await getAdmin(env);
+  if (!admin) return json({ ok: false, error: "not_enrolled" }, 409);
+  const body = await readJson(req);
+  if (!body) return json({ ok: false, error: "bad_request" }, 400);
+  const norm = normalizeRecovery(body.code);
+  let found = null;
+  if (norm.length >= 8 && Array.isArray(admin.recoveryCodes)) {
+    const h = await sha256hex("recovery:" + norm);
+    found = admin.recoveryCodes.find(c => c && !c.usedAt && safeEqual(c.hash, h)) || null;
+  }
+  if (!found) {
+    await bumpFail(env, ip);
+    await audit(env, req, admin, "admin.login.failed", { method: "recovery" });
+    return json({ ok: false, error: "recovery_invalid" }, 401);
+  }
+  admin.recoveryCodes = admin.recoveryCodes.filter(c => c !== found);
+  await putAdmin(env, admin);
+  await audit(env, req, admin, "admin.recovery.used", { remaining: remainingRecovery(admin) });
+  return finishLogin(env, req, admin, "recovery", body);
+}
+async function revokeOtherSessions(env, req, auth) {
+  const currentKey = "adm:sess:" + auth.payload.jti;
+  const sessKeys = await listAllKeys(env, "adm:sess:");
+  let revokedSessions = 0;
+  for (const k of sessKeys) {
+    if (k !== currentKey) { await env.KV.delete(k); revokedSessions++; }
+  }
+  const trustKeys = await listAllKeys(env, "adm:trust:");
+  for (const k of trustKeys) await env.KV.delete(k);
+  await audit(env, req, auth.admin, "admin.sessions.revoked", { sessions: revokedSessions, trustedDevices: trustKeys.length });
+  return json({ ok: true, revokedSessions, trustedDevices: trustKeys.length });
+}
+
 /* ------------------------------- dispatch -------------------------------- */
 export async function handleAdminRoute(req, env, p, method) {
   if (!p.startsWith("/v1/admin/")) return null;
@@ -656,6 +944,7 @@ export async function handleAdminRoute(req, env, p, method) {
     return json({
       ok: true, configured: adminConfigured(env), enrolled: !!admin,
       methods: admin ? { passkey: !!(admin.passkeys && admin.passkeys.length && admin.passkeys[0].jwk), totp: !!(admin.totp && admin.totp.secret) } : { passkey: false, totp: false },
+      recoveryCodesRemaining: admin ? remainingRecovery(admin) : 0,
       trustTtlSec: parseInt(acfg(env, "ADMIN_TRUST_TTL"), 10) || 259200,
       sessionTtlSec: parseInt(acfg(env, "ADMIN_SESSION_TTL"), 10) || 43200
     });
@@ -672,7 +961,12 @@ export async function handleAdminRoute(req, env, p, method) {
   if (method === "POST" && p === "/v1/admin/login/passkey/options") return loginPasskeyOptions(env, req);
   if (method === "POST" && p === "/v1/admin/login/passkey/verify") return loginPasskeyVerify(env, req);
   if (method === "POST" && p === "/v1/admin/login/totp") return loginTotp(env, req);
+  if (method === "POST" && p === "/v1/admin/login/recovery") return loginRecovery(env, req);
   if (method === "POST" && p === "/v1/admin/login/trusted") return loginTrusted(env, req);
+
+  /* one-time setup link (adds a passkey on a new phone without an OTP there) */
+  if (method === "POST" && p === "/v1/admin/setup/passkey/options") return setupPasskeyOptions(env, req);
+  if (method === "POST" && p === "/v1/admin/setup/passkey/verify") return setupPasskeyVerify(env, req);
 
   /* session */
   if (method === "GET" && p === "/v1/admin/session") {
@@ -700,6 +994,42 @@ export async function handleAdminRoute(req, env, p, method) {
     const body = (await readJson(req)) || {};
     if (body.deviceToken) await env.KV.delete("adm:trust:" + (await sha256hex("trust:" + String(body.deviceToken))));
     return json({ ok: true });
+  }
+
+  /* account security (super_admin session) */
+  if (method === "GET" && p === "/v1/admin/security/overview") {
+    const auth = await requireAdmin(env, req, ["super_admin"]);
+    if (auth.error) return auth.error;
+    return json(await securityOverview(env, auth.admin));
+  }
+  if (method === "POST" && p === "/v1/admin/security/passkeys/options") return addPasskeyOptions(env, req);
+  if (method === "POST" && p === "/v1/admin/security/passkeys/verify") return addPasskeyVerify(env, req);
+  if (method === "POST" && p === "/v1/admin/security/passkeys/remove") return removePasskey(env, req);
+  if (method === "POST" && p === "/v1/admin/security/setup-code") return createSetupCode(env, req);
+  if (method === "GET" && p === "/v1/admin/security/totp") {
+    const auth = await requireAdmin(env, req, ["super_admin"]);
+    if (auth.error) return auth.error;
+    return revealTotp(env, req, auth);
+  }
+  if (method === "POST" && p === "/v1/admin/security/totp/reset/start") {
+    const auth = await requireAdmin(env, req, ["super_admin"]);
+    if (auth.error) return auth.error;
+    return totpResetStart(env, req, auth);
+  }
+  if (method === "POST" && p === "/v1/admin/security/totp/reset/verify") {
+    const auth = await requireAdmin(env, req, ["super_admin"]);
+    if (auth.error) return auth.error;
+    return totpResetVerify(env, req, auth);
+  }
+  if (method === "POST" && p === "/v1/admin/security/recovery/generate") {
+    const auth = await requireAdmin(env, req, ["super_admin"]);
+    if (auth.error) return auth.error;
+    return generateRecoveryCodes(env, req, auth);
+  }
+  if (method === "POST" && p === "/v1/admin/security/sessions/revoke") {
+    const auth = await requireAdmin(env, req, ["super_admin"]);
+    if (auth.error) return auth.error;
+    return revokeOtherSessions(env, req, auth);
   }
 
   /* server-side role-protected operations: only super_admin sessions may write/read the audit log */
@@ -732,15 +1062,18 @@ export async function handleAdminRoute(req, env, p, method) {
     return json({ ok: true, entries, listLimited });
   }
 
-  /* server-side role-protected operations for the partner platform (applications, catalogue, fees, ledger) */
+  /* server-side role-protected operations (control center, partners, catalogue, fees, ledger) */
   if (p.startsWith("/v1/admin/ops/")) {
     const auth = await requireAdmin(env, req, ["super_admin"]);
     if (auth.error) return auth.error;
     const url = new URL(req.url);
-    const res = await handlePartnerAdmin(env, req, p, method, url, {
+    const ctx = {
       auth,
       log: (action, detail) => audit(env, req, auth.admin, action, detail)
-    });
+    };
+    const controlRes = await handleControlAdmin(env, req, p, method, url, ctx);
+    if (controlRes) return controlRes;
+    const res = await handlePartnerAdmin(env, req, p, method, url, ctx);
     if (res) return res;
   }
 

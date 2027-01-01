@@ -211,7 +211,7 @@ async function passkeyLogin(env, envState, opts = {}) {
   const options = await body(optsRes);
   assert.equal(optsRes.status, 200, JSON.stringify(options));
   assert.equal(options.options.rpId, ADMIN_HOST);
-  assert.equal(options.options.allowCredentials[0].id, envState.passkey.id);
+  assert.ok(options.options.allowCredentials.some(c => c.id === envState.passkey.id), "passkey is offered at login");
   const assertCred = assertionCredential(envState.passkey, {
     challenge: options.options.challenge, signCount: opts.signCount === undefined ? 1 : opts.signCount,
     tamper: !!opts.tamper, origin: opts.clientOrigin, type: opts.clientType, host: opts.clientHost
@@ -657,4 +657,291 @@ test("admin routes are unknown for non-admin paths under /v1 and bad payloads ar
   res = await call(env, "POST", "/v1/admin/ops/audit", { action: 123 }, { token: st.token, ip: "203.0.113.80" });
   assert.equal(res.status, 400);
   assert.equal((await body(res)).error, "bad_request");
+});
+
+/* ---------------------- multi-device / security tests ---------------------- */
+
+async function addPasskeyWithSession(env, token, { ip = "203.0.113.90", label = "Second phone", alg = "ec" } = {}) {
+  const pk = makePasskey(alg);
+  const optRes = await call(env, "POST", "/v1/admin/security/passkeys/options", {}, { token, ip });
+  const opt = await body(optRes);
+  assert.equal(optRes.status, 200, JSON.stringify(opt));
+  const verRes = await call(env, "POST", "/v1/admin/security/passkeys/verify", {
+    challengeId: opt.challengeId,
+    label,
+    credential: registrationCredential(pk, { challenge: opt.options.challenge })
+  }, { token, ip });
+  const ver = await body(verRes);
+  assert.equal(verRes.status, 200, JSON.stringify(ver));
+  return { passkey: pk, data: ver };
+}
+
+test("multiple passkeys: add a passkey from a logged-in session, log in with either, remove old (never the last)", async () => {
+  const env = adminEnv();
+  const ip = "203.0.113.90";
+  const st = await enrollAdmin(env, { ip });
+  const second = await addPasskeyWithSession(env, st.token, { ip, label: "Second phone" });
+  assert.equal(second.data.admin.passkeyCount, 2);
+  assert.ok(second.data.passkeys.some(p => p.label === "Second phone"));
+
+  // both passkeys are offered at login and both work
+  let optsRes = await call(env, "POST", "/v1/admin/login/passkey/options", {}, { ip });
+  let opt = await body(optsRes);
+  assert.equal(opt.options.allowCredentials.length, 2);
+
+  const r2 = await passkeyLogin(env, { passkey: second.passkey }, { ip, signCount: 1 });
+  assert.equal(r2.res.status, 200, JSON.stringify(r2.data));
+  assert.equal(r2.data.method, "passkey");
+  const r1 = await passkeyLogin(env, st, { ip, signCount: 1 });
+  assert.equal(r1.res.status, 200, JSON.stringify(r1.data));
+
+  let overviewRes = await call(env, "GET", "/v1/admin/security/overview", null, { token: st.token, ip });
+  let overview = await body(overviewRes);
+  assert.equal(overviewRes.status, 200);
+  assert.equal(overview.passkeys.length, 2);
+  assert.ok(overview.passkeys.every(p => p.id && p.label && p.createdAt && !p.jwk));
+
+  // remove the old passkey
+  let res = await call(env, "POST", "/v1/admin/security/passkeys/remove", { id: st.passkey.id }, { token: st.token, ip });
+  let data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.passkeys.length, 1);
+  assert.equal(data.passkeys[0].label, "Second phone");
+
+  // removed passkey is no longer offered and cannot log in even with a stale credential
+  const deadOptRes = await call(env, "POST", "/v1/admin/login/passkey/options", {}, { ip });
+  const deadOpt = await body(deadOptRes);
+  assert.ok(!deadOpt.options.allowCredentials.some(c => c.id === st.passkey.id));
+  const deadCred = assertionCredential(st.passkey, { challenge: deadOpt.options.challenge, signCount: 2 });
+  const deadRes = await call(env, "POST", "/v1/admin/login/passkey/verify", { challengeId: deadOpt.challengeId, credential: deadCred }, { ip: "203.0.113.115" });
+  assert.equal(deadRes.status, 401);
+  assert.equal((await body(deadRes)).error, "unknown_passkey");
+
+  // the last remaining passkey cannot be removed
+  res = await call(env, "POST", "/v1/admin/security/passkeys/remove", { id: second.passkey.id }, { token: st.token, ip });
+  assert.equal(res.status, 409);
+  assert.equal((await body(res)).error, "last_passkey");
+
+  // security endpoints require a valid session
+  res = await call(env, "GET", "/v1/admin/security/overview", null, { ip });
+  assert.equal(res.status, 401);
+  res = await call(env, "POST", "/v1/admin/security/passkeys/options", {}, { ip });
+  assert.equal(res.status, 401);
+});
+
+test("one-time setup link: create from old device, set up a passkey on a new phone without OTP, single use", async () => {
+  const env = adminEnv();
+  const ip = "203.0.113.91";
+  const st = await enrollAdmin(env, { ip });
+
+  let res = await call(env, "POST", "/v1/admin/security/setup-code", {}, { token: st.token, ip });
+  let data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.ok(data.code && data.code.length >= 20);
+  assert.ok(data.url.startsWith(ADMIN_ORIGIN + "/?setup="));
+  assert.ok(data.url.includes(encodeURIComponent(data.code)));
+  assert.ok(data.expiresAt > Date.now() + 10 * 60 * 1000);
+
+  const code = data.code;
+  // wrong code is rejected and options work with the real code
+  res = await call(env, "POST", "/v1/admin/setup/passkey/options", { code: "wrong-code-0000000000" }, { ip: "203.0.113.92" });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "setup_code_invalid");
+
+  const newPhoneIp = "203.0.113.93";
+  res = await call(env, "POST", "/v1/admin/setup/passkey/options", { code }, { ip: newPhoneIp });
+  const opt = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(opt));
+  assert.equal(opt.options.rp.id, ADMIN_HOST);
+  const phonePk = makePasskey("ec");
+  res = await call(env, "POST", "/v1/admin/setup/passkey/verify", {
+    code, challengeId: opt.challengeId, label: "New phone",
+    credential: registrationCredential(phonePk, { challenge: opt.options.challenge })
+  }, { ip: newPhoneIp });
+  data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.admin.passkeyCount, 2);
+  assert.equal(data.passkey.label, "New phone");
+
+  // the new phone can log in with its new passkey (no OTP needed on it)
+  const login = await passkeyLogin(env, { passkey: phonePk }, { ip: newPhoneIp, signCount: 1 });
+  assert.equal(login.res.status, 200, JSON.stringify(login.data));
+
+  // the setup code is one-time: a second options/verify flow fails
+  res = await call(env, "POST", "/v1/admin/setup/passkey/options", { code }, { ip: newPhoneIp });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "setup_code_invalid");
+  res = await call(env, "POST", "/v1/admin/setup/passkey/verify", { code, challengeId: opt.challengeId, credential: {} }, { ip: newPhoneIp });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "setup_code_invalid");
+
+  // expired setup links are refused
+  res = await call(env, "POST", "/v1/admin/security/setup-code", {}, { token: st.token, ip });
+  const fresh = await body(res);
+  clockOffset += 16 * 60 * 1000;
+  res = await call(env, "POST", "/v1/admin/setup/passkey/options", { code: fresh.code }, { ip: newPhoneIp });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "setup_code_invalid");
+});
+
+test("TOTP: reveal current secret for another app; reset issues a new secret and invalidates old codes", async () => {
+  const env = adminEnv();
+  const ip = "203.0.113.94";
+  const st = await enrollAdmin(env, { ip });
+
+  // reveal current secret (for adding to a new Authenticator without breaking the old phone)
+  let res = await call(env, "GET", "/v1/admin/security/totp", null, { token: st.token, ip });
+  let data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.secret, st.secret);
+  assert.ok(data.otpauthUri.includes("secret=" + st.secret));
+  res = await call(env, "GET", "/v1/admin/security/totp", null, { ip });
+  assert.equal(res.status, 401);
+
+  // start reset: old secret still works while the new one is pending
+  clockOffset += 31000;
+  res = await call(env, "POST", "/v1/admin/security/totp/reset/start", {}, { token: st.token, ip });
+  const pending = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(pending));
+  assert.match(pending.secret, /^[A-Z2-7]{32}$/);
+  assert.notEqual(pending.secret, st.secret);
+  assert.ok(pending.otpauthUri.includes("secret=" + pending.secret));
+  const oldLogin = await call(env, "POST", "/v1/admin/login/totp", { code: totp(st.secret, currentStep()) }, { ip: "203.0.113.95" });
+  assert.equal(oldLogin.status, 200, "old authenticator still works until the new one is verified");
+
+  // wrong code rejected; correct code commits the new secret
+  clockOffset += 31000;
+  res = await call(env, "POST", "/v1/admin/security/totp/reset/verify", { code: "000000" }, { token: st.token, ip });
+  assert.equal(res.status, 400);
+  assert.equal((await body(res)).error, "totp_invalid");
+  res = await call(env, "POST", "/v1/admin/security/totp/reset/verify", { code: totp(pending.secret, currentStep()) }, { token: st.token, ip });
+  data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.totp.enabled, true);
+
+  // old secret no longer works; new secret works on the next step (current step was consumed by verify)
+  clockOffset += 31000;
+  res = await call(env, "POST", "/v1/admin/login/totp", { code: totp(st.secret, currentStep()) }, { ip: "203.0.113.96" });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "totp_invalid");
+  res = await call(env, "POST", "/v1/admin/login/totp", { code: totp(pending.secret, currentStep()) }, { ip: "203.0.113.97" });
+  data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.method, "totp");
+
+  // pending reset cannot be verified after expiry / without pending state
+  res = await call(env, "POST", "/v1/admin/security/totp/reset/verify", { code: "123456" }, { token: st.token, ip });
+  assert.equal(res.status, 400);
+  assert.equal((await body(res)).error, "totp_reset_expired");
+
+  // 5 wrong reset attempts discard the pending secret
+  res = await call(env, "POST", "/v1/admin/security/totp/reset/start", {}, { token: st.token, ip });
+  const p2 = await body(res);
+  assert.equal(res.status, 200);
+  for (let i = 0; i < 4; i++) {
+    res = await call(env, "POST", "/v1/admin/security/totp/reset/verify", { code: "000000" }, { token: st.token, ip });
+    assert.equal(res.status, 400);
+  }
+  res = await call(env, "POST", "/v1/admin/security/totp/reset/verify", { code: "000000" }, { token: st.token, ip });
+  assert.equal(res.status, 429);
+  assert.equal((await body(res)).error, "too_many_attempts");
+  res = await call(env, "POST", "/v1/admin/security/totp/reset/verify", { code: totp(p2.secret, currentStep()) }, { token: st.token, ip });
+  assert.equal(res.status, 400);
+  assert.equal((await body(res)).error, "totp_reset_expired");
+});
+
+test("recovery codes: generate once-only batch, log in with one (single use), regenerate invalidates old codes", async () => {
+  const env = adminEnv();
+  const ip = "203.0.113.98";
+  const st = await enrollAdmin(env, { ip });
+
+  let res = await call(env, "POST", "/v1/admin/security/recovery/generate", {}, { token: st.token, ip });
+  let data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.codes.length, 8);
+  assert.equal(data.remaining, 8);
+  const codes = data.codes;
+  // stored hashed, never plaintext
+  const raw = await env.KV.get("adm:user");
+  assert.ok(!codes.some(c => raw.includes(c)));
+  assert.ok(!raw.includes(codes[0].replace("-", "")));
+
+  let overview = await body(await call(env, "GET", "/v1/admin/security/overview", null, { token: st.token, ip }));
+  assert.equal(overview.recovery.remaining, 8);
+
+  // wrong recovery code fails
+  res = await call(env, "POST", "/v1/admin/login/recovery", { code: "AAAAA-BBBBB" }, { ip: "203.0.113.99" });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "recovery_invalid");
+
+  // valid recovery code logs in and is consumed
+  res = await call(env, "POST", "/v1/admin/login/recovery", { code: codes[0], trustDevice: false }, { ip: "203.0.113.99" });
+  data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.method, "recovery");
+  assert.equal(data.admin.recoveryCodesRemaining, 7);
+
+  // same code cannot be reused
+  res = await call(env, "POST", "/v1/admin/login/recovery", { code: codes[0] }, { ip: "203.0.113.99" });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "recovery_invalid");
+
+  // lower-case / spaces are accepted, trust device works
+  const sloppy = " " + codes[1].toLowerCase().replace("-", " ") + " ";
+  res = await call(env, "POST", "/v1/admin/login/recovery", { code: sloppy, trustDevice: true }, { ip: "203.0.113.100" });
+  data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.admin.recoveryCodesRemaining, 6);
+  assert.ok(data.trust && data.trust.token);
+
+  // regenerating replaces the old batch
+  res = await call(env, "POST", "/v1/admin/security/recovery/generate", {}, { token: st.token, ip });
+  const regen = await body(res);
+  assert.equal(regen.codes.length, 8);
+  assert.equal(regen.remaining, 8);
+  res = await call(env, "POST", "/v1/admin/login/recovery", { code: codes[2] }, { ip: "203.0.113.101" });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "recovery_invalid");
+  res = await call(env, "POST", "/v1/admin/login/recovery", { code: regen.codes[0] }, { ip: "203.0.113.102" });
+  data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.admin.recoveryCodesRemaining, 7);
+});
+
+test("lock all sessions: signs out other sessions and clears trusted devices, keeping the current session", async () => {
+  const env = adminEnv();
+  const ip = "203.0.113.110";
+  const st = await enrollAdmin(env, { ip, trustDevice: true });
+  const trustedToken = st.trust.token;
+
+  // a second trusted device session
+  clockOffset += 31000;
+  let res = await call(env, "POST", "/v1/admin/login/totp", { code: totp(st.secret, currentStep()), trustDevice: true }, { ip: "203.0.113.111" });
+  const other = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(other));
+  const otherToken = other.token;
+  const otherTrust = other.trust.token;
+
+  res = await call(env, "POST", "/v1/admin/security/sessions/revoke", {}, { token: st.token, ip });
+  let data = await body(res);
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.ok(data.revokedSessions >= 1);
+  assert.ok(data.trustedDevices >= 2);
+
+  // current session still works
+  res = await call(env, "GET", "/v1/admin/session", null, { token: st.token, ip });
+  assert.equal(res.status, 200);
+  // other sessions are revoked and trusted devices no longer unlock
+  res = await call(env, "GET", "/v1/admin/session", null, { token: otherToken, ip });
+  assert.equal(res.status, 401);
+  res = await call(env, "POST", "/v1/admin/login/trusted", { deviceToken: trustedToken }, { ip });
+  assert.equal(res.status, 401);
+  assert.equal((await body(res)).error, "trust_expired");
+  res = await call(env, "POST", "/v1/admin/login/trusted", { deviceToken: otherTrust }, { ip });
+  assert.equal(res.status, 401);
+
+  // audit log records passkey/totp/recovery/session events
+  res = await call(env, "GET", "/v1/admin/ops/audit", null, { token: st.token, ip });
+  const audit = await body(res);
+  assert.ok(audit.entries.some(e => e.action === "admin.sessions.revoked"));
 });

@@ -16,6 +16,7 @@
  * listSupportTickets / replySupportTicket below.
  */
 
+import { getSettings, findCustomerBlock } from "./platform.mjs";
 import { registerCustomerPush, sendPushForKey } from "./push.mjs";
 
 const NOTIFY_KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
@@ -156,6 +157,9 @@ function normalizeOrderRef(v, kind) {
 }
 
 async function createTicket(env, req) {
+  const settings = await getSettings(env);
+  if (settings.maintenance) return jres({ ok: false, error: "maintenance", message: settings.maintenanceMessage }, 503);
+  if (!settings.features.support) return jres({ ok: false, error: "support_disabled" }, 403);
   const ip = clientIp(req);
   const day = new Date().toISOString().slice(0, 10);
   if (await bumpDaily(env, "cnt:ip:" + ip + ":" + day + ":ticket", 10)) {
@@ -170,6 +174,8 @@ async function createTicket(env, req) {
   const message = cleanStr(body.message, 1000);
   if (name.length < 2) return jres({ ok: false, error: "invalid_name", field: "name" }, 400);
   if (!phone) return jres({ ok: false, error: "invalid_phone", field: "phone" }, 400);
+  const blk = await findCustomerBlock(env, { phone });
+  if (blk) return jres({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
   if (subject.length < 2) return jres({ ok: false, error: "invalid_subject", field: "subject" }, 400);
   if (message.length < 5) return jres({ ok: false, error: "invalid_message", field: "message" }, 400);
   const orderId = normalizeOrderRef(body.orderId, "");

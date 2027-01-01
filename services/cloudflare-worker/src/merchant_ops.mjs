@@ -14,6 +14,7 @@
  *   POST /v1/admin/ops/orders/<id>/assign     {riderId} manually assign / reassign a rider
  *   POST /v1/admin/ops/orders/<id>/cancel     {reason} cancel before pickup
  *   POST /v1/admin/ops/orders/<id>/message    {text} send an in-app message to the customer
+ *   POST /v1/admin/ops/orders/<id>/edit       {customerName?, customerPhone?, dropLabel?, note?} edit contact/note
  *   GET  /v1/admin/ops/payouts?status=        payout requests
  *   POST /v1/admin/ops/payouts/<id>/decision  {decision: approve|paid|reject, note}
  *
@@ -25,7 +26,7 @@
 
 import {
   jres, kvGetJson, kvPutJson, kvListSafe, kvIndexAdd, kvIndexRead, readJsonLimited,
-  cleanStr, addLedger, clearActive, activeRecordFor, riderFees, riderRating, riderTripsCount,
+  cleanStr, digits, addLedger, clearActive, activeRecordFor, riderFees, riderRating, riderTripsCount,
   randomHex, ledgerEntries, dayStartBst
 } from "./bookings.mjs";
 import { isOrderId, orderHistory, customerOrderView } from "./orders.mjs";
@@ -33,6 +34,7 @@ import { pushNotification } from "./engagement.mjs";
 import { sendRiderPush } from "./push.mjs";
 import { getStoreState, applyStoreAction } from "./store_state.mjs";
 import { merchantCommissionPctFor } from "./merchant_catalog.mjs";
+import { getSettings, effectivePartnerPct } from "./platform.mjs";
 
 const PAYOUT_ID_RE = /^PO-[A-F0-9]{8}$/;
 const PAID_DONE = ["delivered", "cancelled", "expired"];
@@ -396,6 +398,8 @@ export async function partnerPayoutsList(env, app) {
 
 export async function partnerPayoutRequest(env, req, app) {
   if (app.status !== "approved") return jres({ ok: false, error: "not_approved" }, 403);
+  const settings = await getSettings(env);
+  if (!settings.features.payouts) return jres({ ok: false, error: "payouts_disabled" }, 403);
   const parsed = await readJsonLimited(req, 1024);
   if (parsed.error) return jres({ ok: false, error: "bad_request" }, 400);
   const amount = Number(parsed.data.amount);
@@ -545,7 +549,7 @@ async function adminAssignOrder(env, req, id, ctx) {
   const oldRider = order.riderId || "";
   const origin = new URL(req.url).origin;
   const fees = await riderFees(env);
-  const pct = Number(fees.deliveryCommissionPct) || 0;
+  const pct = await effectivePartnerPct(env, riderId, Number(fees.deliveryCommissionPct) || 0, "rider");
   const commission = Math.round((num(order.deliveryFee) * pct) / 100);
   const d = riderApp.data || {};
   const now = Date.now();
@@ -595,6 +599,50 @@ async function adminAssignOrder(env, req, id, ctx) {
   }).catch(() => null);
   if (ctx.log) {
     try { await ctx.log("order.assigned", { id: order.id, riderId, from: oldRider, total: order.total }); } catch (e) {}
+  }
+  return jres({ ok: true, order: adminOrderView(order) });
+}
+
+async function adminEditOrder(env, req, id, ctx) {
+  if (!isOrderId(id)) return jres({ ok: false, error: "not_found" }, 404);
+  const order = await kvGetJson(env, "order:" + id);
+  if (!order) return jres({ ok: false, error: "not_found" }, 404);
+  const parsed = await readJsonLimited(req, 4096);
+  if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+  const b = parsed.data && typeof parsed.data === "object" ? parsed.data : {};
+  const oldC = order.customer || {};
+  const name = b.customerName !== undefined ? cleanStr(b.customerName, 60) : String(oldC.name || "");
+  let phone = String(oldC.phone || "");
+  if (b.customerPhone !== undefined) {
+    let d = digits(b.customerPhone);
+    if (d.length === 11 && d.startsWith("01")) d = "880" + d.slice(1);
+    else if (d.length === 10 && d.startsWith("1")) d = "880" + d;
+    phone = d ? "+" + d : "";
+  }
+  const note = b.note !== undefined ? cleanStr(b.note, 240) : String(order.note || "");
+  const dropLabel = b.dropLabel !== undefined ? cleanStr(b.dropLabel, 120) : String((order.drop && order.drop.label) || "");
+  if (name.length < 2) return jres({ ok: false, error: "invalid_name" }, 400);
+  if (b.customerPhone !== undefined && !phone) return jres({ ok: false, error: "invalid_phone" }, 400);
+  if (phone && !/^\+\d{8,15}$/.test(phone)) return jres({ ok: false, error: "invalid_phone" }, 400);
+  const now = Date.now();
+  const before = { name: oldC.name || "", phone: oldC.phone || "", note: order.note || "", dropLabel: (order.drop && order.drop.label) || "" };
+  order.customer = Object.assign({}, oldC, { name, phone });
+  if (order.drop && dropLabel) order.drop = Object.assign({}, order.drop, { label: dropLabel });
+  order.note = note;
+  order.updatedAt = now;
+  orderHistory(order, now, "edited", "admin:" + adminBy(ctx), "contact/details updated by admin");
+  await kvPutJson(env, "order:" + order.id, order);
+  if (order.notifyKey) {
+    await pushNotification(env, order.notifyKey, {
+      kind: "order", ref: order.id,
+      title: "Order " + order.id + " details updated",
+      titleBn: "অর্ডার " + order.id + " এর তথ্য হালনাগাদ হয়েছে",
+      body: "Support updated your order contact or delivery note. Please check the order screen.",
+      bodyBn: "সাপোর্ট আপনার অর্ডারের যোগাযোগ বা ডেলিভারি নোট হালনাগাদ করেছে। অর্ডার স্ক্রিনে দেখুন।"
+    }).catch(() => null);
+  }
+  if (ctx.log) {
+    try { await ctx.log("order.edited", { id: order.id, before, name, phone, dropLabel, note }); } catch (e) {}
   }
   return jres({ ok: true, order: adminOrderView(order) });
 }
@@ -733,11 +781,12 @@ export async function handleMerchantAdmin(env, req, p, method, url, ctx) {
     const riders = await approvedRiders(env);
     return jres({ ok: true, riders, total: riders.length });
   }
-  let m = /^\/v1\/admin\/ops\/orders\/([A-Za-z0-9-]{4,40})\/(assign|cancel|message)$/.exec(p);
+  let m = /^\/v1\/admin\/ops\/orders\/([A-Za-z0-9-]{4,40})\/(assign|cancel|message|edit)$/.exec(p);
   if (m && method === "POST") {
     const id = m[1].toUpperCase();
     if (m[2] === "assign") return adminAssignOrder(env, req, id, ctx);
     if (m[2] === "cancel") return adminCancelOrder(env, req, id, ctx);
+    if (m[2] === "edit") return adminEditOrder(env, req, id, ctx);
     return adminMessageCustomer(env, req, id, ctx);
   }
   if (method === "GET" && p === "/v1/admin/ops/payouts") {

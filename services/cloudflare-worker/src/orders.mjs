@@ -33,6 +33,7 @@ import { notifyOnlineRiders } from "./push.mjs";
 import { submitOrderReview } from "./reviews.mjs";
 import { couponDiscount } from "./coupons.mjs";
 import { getStoreState } from "./store_state.mjs";
+import { getSettings, findCustomerBlock, effectivePartnerPct, getPartnerOverride } from "./platform.mjs";
 import {
   SEARCH_TTL_MS, DISPATCH_RADIUS_M, DISPATCH_FALLBACK_MS,
   jres, kvGetJson, kvPutJson, kvList, randomHex, randomOtp, safeEqual, clientIp, cleanStr,
@@ -335,6 +336,9 @@ async function prepareStoreOrder(env, entry, shared) {
   const storeId = cleanStr(entry.storeId, 40);
   const store = await resolveStore(env, storeId);
   if (!store) return { error: "invalid_store", field: "storeId" };
+  if (shared.settings && shared.settings.features && !shared.settings.features[store.service]) {
+    return { error: "service_disabled", field: "storeId", service: store.service };
+  }
 
   const isPartnerStore = !ORDER_STORES[store.id];
   if (isPartnerStore) {
@@ -366,6 +370,8 @@ async function prepareStoreOrder(env, entry, shared) {
   if (isPartnerStore) {
     const feeRaw = await kvGetJson(env, "fees:v1");
     merchantCommissionPct = merchantCommissionPctFor(feeRaw, store.category);
+    const ov = await getPartnerOverride(env, store.id);
+    if (ov.merchantPct !== null) merchantCommissionPct = ov.merchantPct;
   }
   const merchantCommission = isPartnerStore ? Math.round((built.subtotal * merchantCommissionPct) / 100) : 0;
   const coupon = await couponDiscount(env, couponCode, built.subtotal, deliveryFee);
@@ -385,6 +391,11 @@ async function prepareStoreOrder(env, entry, shared) {
     appliedCode = coupon.code;
   }
   const total = built.subtotal + deliveryFee - discount;
+  if (shared.settings && shared.settings.payments) {
+    const pay = shared.settings.payments;
+    if (pay.minOrder && built.subtotal < pay.minOrder) return { error: "below_min_order", field: "items" };
+    if (pay.maxOrder && total > pay.maxOrder) return { error: "order_too_large" };
+  }
   const pickup = { name: store.en, label: `${store.en}, ${store.areaEn}`, lat: store.lat, lng: store.lng };
   const distanceM = Math.max(1, Math.round(haversineM(pickup, shared.drop)));
   const durationS = estimatePickupEtaS(distanceM, "parcel", "food");
@@ -447,9 +458,16 @@ async function createOrder(env, req) {
   const body = parsed.data;
   const shared = parseCheckoutShared(req, body);
   if (shared.error) return jres({ ok: false, error: shared.error, field: shared.field }, 400);
+  const settings = await getSettings(env);
+  if (settings.maintenance) return jres({ ok: false, error: "maintenance", message: settings.maintenanceMessage }, 503);
+  if (!settings.payments.cash) return jres({ ok: false, error: "cod_disabled" }, 403);
+  if (body.payment && String(body.payment) !== "cash") return jres({ ok: false, error: "online_payment_unavailable" }, 403);
+  const blk = await findCustomerBlock(env, { phone: shared.customer.phone });
+  if (blk) return jres({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
   const fees = await riderFees(env);
   const draft = await prepareStoreOrder(env, body, {
     ...shared,
+    settings,
     commissionPct: fees.deliveryCommissionPct,
     allowIneligibleCoupon: false,
     batchId: "",
@@ -477,11 +495,18 @@ async function createMultiOrders(env, req) {
   }
   const shared = parseCheckoutShared(req, body);
   if (shared.error) return jres({ ok: false, error: shared.error, field: shared.field }, 400);
+  const settings = await getSettings(env);
+  if (settings.maintenance) return jres({ ok: false, error: "maintenance", message: settings.maintenanceMessage }, 503);
+  if (!settings.payments.cash) return jres({ ok: false, error: "cod_disabled" }, 403);
+  if (body.payment && String(body.payment) !== "cash") return jres({ ok: false, error: "online_payment_unavailable" }, 403);
+  const blk = await findCustomerBlock(env, { phone: shared.customer.phone });
+  if (blk) return jres({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
   const fees = await riderFees(env);
   const now = Date.now();
   const batchId = "OB-" + randomHex(4).toUpperCase();
   const ctx = {
     ...shared,
+    settings,
     commissionPct: fees.deliveryCommissionPct,
     allowIneligibleCoupon: true,
     batchId,
@@ -676,7 +701,7 @@ async function riderAcceptOrder(env, id, app, origin) {
     return jres({ ok: false, error: "already_on_trip", bookingId: cur.record.id }, 409);
   }
   const fees = await riderFees(env);
-  const pct = fees.deliveryCommissionPct;
+  const pct = await effectivePartnerPct(env, app.id, fees.deliveryCommissionPct, "rider");
   const commission = Math.round((order.deliveryFee * pct) / 100);
   const now = Date.now();
   const rating = await riderRating(env, app.id);

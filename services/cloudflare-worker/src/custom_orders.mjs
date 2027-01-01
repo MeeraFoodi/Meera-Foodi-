@@ -30,6 +30,7 @@ import {
 } from "./bookings.mjs";
 import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
 import { notifyOnlineRiders } from "./push.mjs";
+import { getSettings, findCustomerBlock } from "./platform.mjs";
 
 /** Fixed customer-facing charges (change these two numbers to edit the fee). */
 export const CUSTOM_ORDER_SERVICE_CHARGE = 20;
@@ -102,6 +103,11 @@ async function createCustomOrder(env, req) {
   if (parsed.error) return jres({ ok: false, error: parsed.error }, parsed.error === "payload_too_large" ? 413 : 400);
   const body = parsed.data;
   const origin = new URL(req.url).origin;
+  const settings = await getSettings(env);
+  if (settings.maintenance) return jres({ ok: false, error: "maintenance", message: settings.maintenanceMessage }, 503);
+  if (!settings.features.customOrders) return jres({ ok: false, error: "service_disabled", service: "custom" }, 403);
+  if (!settings.payments.cash) return jres({ ok: false, error: "cod_disabled" }, 403);
+  if (body.payment && String(body.payment) !== "cash") return jres({ ok: false, error: "online_payment_unavailable" }, 403);
 
   const built = await buildCustomItems(env, body.items, origin);
   if (built.error) {
@@ -114,13 +120,16 @@ async function createCustomOrder(env, req) {
   const phone = normalizeBdPhone(c.phone);
   if (name.length < 2) return jres({ ok: false, error: "invalid_customer_name", field: "name" }, 400);
   if (!phone) return jres({ ok: false, error: "invalid_phone", field: "phone" }, 400);
+  const blk = await findCustomerBlock(env, { phone });
+  if (blk) return jres({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
   const note = cleanStr(body.note, 240);
   const notifyKey = sanitizeNotifyKey(body.notifyKey);
 
   const fees = await riderFees(env);
   const pct = Number(fees.deliveryCommissionPct) || 0;
-  const serviceCharge = CUSTOM_ORDER_SERVICE_CHARGE;
-  const deliveryFee = CUSTOM_ORDER_DELIVERY_CHARGE;
+  const customPricing = settings.pricing && settings.pricing.custom ? settings.pricing.custom : {};
+  const serviceCharge = Number.isFinite(Number(customPricing.serviceCharge)) ? Number(customPricing.serviceCharge) : CUSTOM_ORDER_SERVICE_CHARGE;
+  const deliveryFee = Number.isFinite(Number(customPricing.deliveryFee)) ? Number(customPricing.deliveryFee) : CUSTOM_ORDER_DELIVERY_CHARGE;
   const commission = Math.round((deliveryFee * pct) / 100);
   const riderEarning = deliveryFee - commission;
   const total = built.subtotal + serviceCharge + deliveryFee;

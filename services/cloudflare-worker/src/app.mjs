@@ -24,6 +24,7 @@ import { handleEngagementRoute } from "./engagement.mjs";
 import { handleCouponPublic } from "./coupons.mjs";
 import { fcmConfigured } from "./push.mjs";
 import { handleCustomerProfileRoute } from "./profiles.mjs";
+import { getSettings, publicSettings, findCustomerBlock, partnerSuspended } from "./platform.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -581,6 +582,10 @@ async function verifyChallenge(env, kind, target, code) {
     return json({ ok: false, error: "code_invalid", attemptsLeft: maxTries - rec.tries }, 400);
   }
   await env.KV.delete(key);
+  const blk = kind === "sms"
+    ? await findCustomerBlock(env, { phone: target })
+    : await findCustomerBlock(env, { identity: kind === "email" ? "email:" + String(target).toLowerCase() : "" });
+  if (blk) return json({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
   const token = await signToken(env, { kind, target, purpose: rec.purpose, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 30 * 86400 });
   const out = { ok: true, verified: true, token };
   if (kind === "sms") out.phone = target; else out.email = target;
@@ -929,6 +934,7 @@ async function handlePartnerAuthRoute(req, env, fetchImpl, p, method) {
     }
     const app = await findPartnerByPhone(env, "merchant", phone);
     if (!app) return json({ ok: false, error: "not_found" }, 404);
+    if (partnerSuspended(app)) return json({ ok: false, error: "account_suspended", accountStatus: "suspended" }, 403);
     return sendChallenge(env, fetchImpl, "sms", phone, "login");
   }
   if (method === "POST" && p === "/v1/partner/auth/otp/verify") {
@@ -940,7 +946,9 @@ async function handlePartnerAuthRoute(req, env, fetchImpl, p, method) {
     if (!vr.ok) return vr;
     const app = await findPartnerByPhone(env, "merchant", phone);
     if (!app) return json({ ok: false, error: "not_found" }, 404);
-    return json(await partnerLoginPayload(env, app));
+    if (partnerSuspended(app)) return json({ ok: false, error: "account_suspended", accountStatus: "suspended" }, 403);
+    const payload = await partnerLoginPayload(env, app);
+    return json(payload, payload.ok === false ? 403 : 200);
   }
   if (method === "POST" && p === "/v1/partner/auth/google") {
     const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
@@ -954,7 +962,9 @@ async function handlePartnerAuthRoute(req, env, fetchImpl, p, method) {
     const email = String((profile && profile.email) || "").toLowerCase();
     const app = await findPartnerByEmail(env, "merchant", email);
     if (!app) return json({ ok: false, error: "no_application" }, 404);
-    return json(await partnerLoginPayload(env, app));
+    if (partnerSuspended(app)) return json({ ok: false, error: "account_suspended", accountStatus: "suspended" }, 403);
+    const payload = await partnerLoginPayload(env, app);
+    return json(payload, payload.ok === false ? 403 : 200);
   }
   return json({ ok: false, error: "not_found" }, 404);
 }
@@ -1073,7 +1083,8 @@ async function route(req, env, fetchImpl, url, p, method) {
           ? "Background push (FCM) is live; devices register after allowing notifications."
           : "FCM push needs Firebase credentials; in-app inbox is live."
       },
-      support: { enabled: true }
+      support: { enabled: true },
+      settings: publicSettings(await getSettings(env))
     });
   }
 
@@ -1195,6 +1206,8 @@ async function route(req, env, fetchImpl, url, p, method) {
     const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
     const phone = normalizeBdPhone(body.phone || body.phoneNumber);
     if (!phone) return json({ ok: false, error: "invalid_phone" }, 400);
+    const blk = await findCustomerBlock(env, { phone });
+    if (blk) return json({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
     const ip = req.headers.get("CF-Connecting-IP") || "local";
     if (await bumpDaily(env, "cnt:ip:" + ip + ":" + new Date().toISOString().slice(0, 10), 60)) {
       return json({ ok: false, error: "rate_limited" }, 429);
@@ -1214,6 +1227,8 @@ async function route(req, env, fetchImpl, url, p, method) {
     const body = await readJson(req); if (!body) return json({ ok: false, error: "bad_request" }, 400);
     const email = validEmail(body.email);
     if (!email) return json({ ok: false, error: "invalid_email" }, 400);
+    const blk = await findCustomerBlock(env, { identity: "email:" + email });
+    if (blk) return json({ ok: false, error: "account_suspended", accountStatus: blk.type || "suspended" }, 403);
     const ip = req.headers.get("CF-Connecting-IP") || "local";
     if (await bumpDaily(env, "cnt:ip:" + ip + ":" + new Date().toISOString().slice(0, 10), 60)) {
       return json({ ok: false, error: "rate_limited" }, 429);
@@ -1261,6 +1276,8 @@ async function route(req, env, fetchImpl, url, p, method) {
       sub: String(info.sub), email: String(info.email || "").toLowerCase(), name: String(info.name || ""),
       picture: String(info.picture || ""), emailVerified: true
     };
+    const gblk = (await findCustomerBlock(env, { identity: "google:" + profile.sub })) || (await findCustomerBlock(env, { identity: "email:" + profile.email }));
+    if (gblk) return json({ ok: false, error: "account_suspended", accountStatus: gblk.type || "suspended" }, 403);
     await env.KV.put("guser:" + profile.sub, JSON.stringify({ profile, updatedAt: Date.now() }), { expirationTtl: 60 * 60 * 24 * 365 * 2 });
     const token = await signToken(env, { kind: "google", sub: profile.sub, email: profile.email, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 30 * 86400 });
     return json({ ok: true, profile, token });
@@ -1274,6 +1291,8 @@ async function route(req, env, fetchImpl, url, p, method) {
     await env.KV.delete("gticket:" + ticket);
     let profile;
     try { profile = JSON.parse(raw); } catch (e) { return json({ ok: false, error: "ticket_expired" }, 400); }
+    const gblk = (profile.sub ? await findCustomerBlock(env, { identity: "google:" + profile.sub }) : null) || (profile.email ? await findCustomerBlock(env, { identity: "email:" + String(profile.email).toLowerCase() }) : null);
+    if (gblk) return json({ ok: false, error: "account_suspended", accountStatus: gblk.type || "suspended" }, 403);
     const token = await signToken(env, { kind: "google", sub: profile.sub, email: profile.email, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 30 * 86400 });
     return json({ ok: true, profile, token });
   }
