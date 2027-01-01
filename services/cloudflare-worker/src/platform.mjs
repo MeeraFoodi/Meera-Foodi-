@@ -10,6 +10,8 @@
  *   poverride:<id>     per-partner commission override set by an admin
  */
 
+import { BD_DISTRICTS, defaultDeliveryPricing } from "./delivery.mjs";
+
 export const SETTINGS_KEY = "settings:v1";
 
 export const DEFAULT_PRICING = {
@@ -21,7 +23,8 @@ export const DEFAULT_PRICING = {
   },
   parcel: { document: 70, food: 90, gift: 100, other: 85 },
   parcelPerKm: 14,
-  custom: { serviceCharge: 20, deliveryFee: 60 }
+  custom: { serviceCharge: 20, deliveryFee: 60 },
+  delivery: defaultDeliveryPricing()
 };
 
 export const DEFAULT_SETTINGS = {
@@ -80,6 +83,54 @@ function num(v, min, max, fallback) {
   return Math.round(n * 100) / 100;
 }
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+/* Food, parcel and district-wise delivery pricing (`pricing.delivery`).
+ * Missing fields fall back to previously saved values, then to defaults; every
+ * one of the 64 districts keeps a bounded pickup / drop / per-km row. */
+function normalizeDeliveryPricing(src, prev) {
+  const def = defaultDeliveryPricing();
+  const a = src && typeof src === "object" ? src : {};
+  const b = prev && typeof prev === "object" ? prev : {};
+  const af = a.food && typeof a.food === "object" ? a.food : {};
+  const bf = b.food && typeof b.food === "object" ? b.food : {};
+  const df = def.food;
+  const pickFood = (k, min, max) => af[k] !== undefined
+    ? num(af[k], min, max, df[k])
+    : (bf[k] !== undefined ? num(bf[k], min, max, df[k]) : df[k]);
+  const food = {
+    mode: af.mode === "distance" || af.mode === "flat"
+      ? af.mode
+      : (bf.mode === "distance" ? "distance" : "flat"),
+    base: pickFood("base", 0, 5000),
+    perKm: pickFood("perKm", 0, 500),
+    minFee: pickFood("minFee", 0, 5000),
+    maxFee: pickFood("maxFee", 0, 5000),
+    freeOver: pickFood("freeOver", 0, 1000000)
+  };
+  const ap = a.parcel && typeof a.parcel === "object" ? a.parcel : {};
+  const bp = b.parcel && typeof b.parcel === "object" ? b.parcel : {};
+  const pickParcel = (k) => ap[k] !== undefined
+    ? num(ap[k], 0, 5000, 0)
+    : (bp[k] !== undefined ? num(bp[k], 0, 5000, 0) : 0);
+  const parcel = { minFee: pickParcel("minFee"), maxFee: pickParcel("maxFee") };
+  const districtPricing = a.districtPricing !== undefined ? a.districtPricing === true : b.districtPricing === true;
+  const interDistrictFee = a.interDistrictFee !== undefined
+    ? num(a.interDistrictFee, 0, 5000, 20)
+    : (b.interDistrictFee !== undefined ? num(b.interDistrictFee, 0, 5000, 20) : 20);
+  const ad = a.districts && typeof a.districts === "object" ? a.districts : {};
+  const bd = b.districts && typeof b.districts === "object" ? b.districts : {};
+  const districts = {};
+  for (const d of BD_DISTRICTS) {
+    const ar = ad[d.id] && typeof ad[d.id] === "object" ? ad[d.id] : null;
+    const br = bd[d.id] && typeof bd[d.id] === "object" ? bd[d.id] : null;
+    const dr = (def.districts && def.districts[d.id]) || { pickup: 0, drop: 0, perKm: 0 };
+    const pickRow = (k, max) => (ar && ar[k] !== undefined)
+      ? num(ar[k], 0, max, dr[k])
+      : ((br && br[k] !== undefined) ? num(br[k], 0, max, dr[k]) : dr[k]);
+    districts[d.id] = { pickup: pickRow("pickup", 5000), drop: pickRow("drop", 5000), perKm: pickRow("perKm", 500) };
+  }
+  return { food, parcel, districtPricing, interDistrictFee, districts };
+}
 
 export function normalizeSettings(input, existing) {
   const base = clone(DEFAULT_SETTINGS);
@@ -154,6 +205,7 @@ export function normalizeSettings(input, existing) {
       ? num(customIn.deliveryFee, 0, 5000, DEFAULT_PRICING.custom.deliveryFee)
       : num(prevCustom.deliveryFee, 0, 5000, DEFAULT_PRICING.custom.deliveryFee)
   };
+  base.pricing.delivery = normalizeDeliveryPricing(pr.delivery, prevPr.delivery);
 
   base.updatedAt = Number(prev.updatedAt) || 0;
   base.updatedBy = str(prev.updatedBy, 80);

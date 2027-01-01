@@ -105,7 +105,7 @@ if (!tokenSecret) {
 }
 
 /* 3. Upload worker module + bindings */
-// Multi-module Worker upload: worker.mjs imports app.mjs, which imports admin, partners, bookings, orders, reviews, engagement and coupons; bookings/orders/partners also import merchant_catalog, store_state, merchant_ops, coupons + engagement.
+// Multi-module Worker upload: worker.mjs imports app.mjs, which imports admin, partners, bookings, orders, reviews, engagement and coupons; bookings/orders/partners also import merchant_catalog, store_state, merchant_ops, delivery, coupons + engagement.
 const workerSrc = fs.readFileSync(path.join(WORKER_DIR, "src/worker.mjs"), "utf8");
 const appSrc = fs.readFileSync(path.join(WORKER_DIR, "src/app.mjs"), "utf8");
 const adminSrc = fs.readFileSync(path.join(WORKER_DIR, "src/admin.mjs"), "utf8");
@@ -123,6 +123,7 @@ const storeStateSrc = fs.readFileSync(path.join(WORKER_DIR, "src/store_state.mjs
 const merchantOpsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/merchant_ops.mjs"), "utf8");
 const profilesSrc = fs.readFileSync(path.join(WORKER_DIR, "src/profiles.mjs"), "utf8");
 const platformSrc = fs.readFileSync(path.join(WORKER_DIR, "src/platform.mjs"), "utf8");
+const deliverySrc = fs.readFileSync(path.join(WORKER_DIR, "src/delivery.mjs"), "utf8");
 const controlSrc = fs.readFileSync(path.join(WORKER_DIR, "src/control.mjs"), "utf8");
 
 const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN", "GITHUB_TOKEN", "FIREBASE_SERVICE_ACCOUNT"];
@@ -163,6 +164,7 @@ form.append("store_state.mjs", new Blob([storeStateSrc], { type: "application/ja
 form.append("merchant_ops.mjs", new Blob([merchantOpsSrc], { type: "application/javascript+module" }), "merchant_ops.mjs");
 form.append("profiles.mjs", new Blob([profilesSrc], { type: "application/javascript+module" }), "profiles.mjs");
 form.append("platform.mjs", new Blob([platformSrc], { type: "application/javascript+module" }), "platform.mjs");
+form.append("delivery.mjs", new Blob([deliverySrc], { type: "application/javascript+module" }), "delivery.mjs");
 form.append("control.mjs", new Blob([controlSrc], { type: "application/javascript+module" }), "control.mjs");
 
 let up = await api("PUT", `/accounts/${ACCOUNT}/workers/scripts/${WORKER_NAME}`, form, true);

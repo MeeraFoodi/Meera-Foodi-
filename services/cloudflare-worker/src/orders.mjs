@@ -34,6 +34,7 @@ import { submitOrderReview } from "./reviews.mjs";
 import { couponDiscount } from "./coupons.mjs";
 import { getStoreState } from "./store_state.mjs";
 import { getSettings, findCustomerBlock, effectivePartnerPct, getPartnerOverride } from "./platform.mjs";
+import { storeDeliveryQuote } from "./delivery.mjs";
 import {
   SEARCH_TTL_MS, DISPATCH_RADIUS_M, DISPATCH_FALLBACK_MS,
   jres, kvGetJson, kvPutJson, kvList, randomHex, randomOtp, safeEqual, clientIp, cleanStr,
@@ -360,7 +361,14 @@ async function prepareStoreOrder(env, entry, shared) {
     ? entry.couponCode
     : shared.couponCode;
   const couponCode = cleanStr(rawCoupon, 24).toUpperCase();
-  const deliveryFee = isPartnerStore ? merchantCategoryInfo(store.category).fee : store.fee;
+  const pickup = { name: store.en, label: `${store.en}, ${store.areaEn}`, lat: store.lat, lng: store.lng };
+  const distanceM = Math.max(1, Math.round(haversineM(pickup, shared.drop)));
+  const km = Math.round((distanceM / 1000) * 10) / 10;
+  const storeFee = isPartnerStore ? merchantCategoryInfo(store.category).fee : store.fee;
+  const deliveryQuote = storeDeliveryQuote(shared.settings ? shared.settings.pricing : null, {
+    storeFee, distanceM, itemsSubtotal: built.subtotal, pickup, drop: shared.drop
+  });
+  const deliveryFee = deliveryQuote.fee;
   const commissionPct = shared.commissionPct;
   const commission = Math.round((deliveryFee * commissionPct) / 100);
   const riderEarning = deliveryFee - commission;
@@ -396,10 +404,7 @@ async function prepareStoreOrder(env, entry, shared) {
     if (pay.minOrder && built.subtotal < pay.minOrder) return { error: "below_min_order", field: "items" };
     if (pay.maxOrder && total > pay.maxOrder) return { error: "order_too_large" };
   }
-  const pickup = { name: store.en, label: `${store.en}, ${store.areaEn}`, lat: store.lat, lng: store.lng };
-  const distanceM = Math.max(1, Math.round(haversineM(pickup, shared.drop)));
   const durationS = estimatePickupEtaS(distanceM, "parcel", "food");
-  const km = Math.round((distanceM / 1000) * 10) / 10;
   const now = shared.now;
   const id = "OD-" + randomHex(5).toUpperCase();
   const order = {
@@ -410,6 +415,7 @@ async function prepareStoreOrder(env, entry, shared) {
     items: built.items, itemCount: built.itemCount,
     subtotal: built.subtotal, deliveryFee, discount, couponCode: appliedCode, total,
     distanceM, durationS, km,
+    deliveryMode: deliveryQuote.mode,
     commissionPct, commission, riderEarning,
     merchantCommissionPct, merchantCommission,
     deliveryOtp: randomOtp(),

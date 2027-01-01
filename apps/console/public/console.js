@@ -114,6 +114,7 @@
     sliders: "M4 7h8M16 7h4M4 17h4M12 17h8M14 4v6M8 14v6",
     card: "M3 6h18v12H3zM3 10h18M7 15h4",
     users: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 11a3 3 0 1 0 0-6M17 20a6 6 0 0 0-3-5",
+    truck: "M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
     dots: "M5 12h.01M12 12h.01M19 12h.01",
     dot: "M12 12h.01"
   };
@@ -977,7 +978,7 @@
   /* The console is a single page: every module, tab and detail view is a screen.
    * Keep browser/phone Back inside the console (detail -> list -> module -> tab)
    * instead of leaving the site, by mirroring the visible screen in history.state. */
-  var NAV_TABS = ["overview", "people", "customers", "partners", "products", "reviews", "support", "orders", "bookings", "coupons", "payouts", "profileReqs", "control", "payments", "fees", "audit", "security", "more"];
+  var NAV_TABS = ["overview", "people", "customers", "partners", "products", "reviews", "support", "orders", "bookings", "delivery", "coupons", "payouts", "profileReqs", "control", "payments", "fees", "audit", "security", "more"];
   var navEpoch = "";
   function newNavEpoch() { return String(Date.now()) + ":" + Math.random().toString(36).slice(2, 8); }
   function navSnapshot() {
@@ -1410,7 +1411,7 @@
     render();
   }
   function ensureOpsFor(sec) {
-    if (sec === "control" || sec === "payments") {
+    if (sec === "control" || sec === "payments" || sec === "delivery") {
       if (!OPS.settings && !OPS.settingsErr) { loadOpsSettings(); return; }
       if (sec === "payments" && OPS.settings && !OPS.payLog && !OPS.payLogErr) { loadOpsPayLog(); return; }
     }
@@ -1505,7 +1506,7 @@
     else if (sec === "coupons") { OPS.coupons = null; OPS.couponsErr = ""; }
     else if (sec === "payouts") { OPS.payouts = null; OPS.payoutsErr = ""; OPS.payoutsStats = null; }
     else if (sec === "profileReqs") { OPS.profileReqs = null; OPS.profileReqsErr = ""; }
-    else if (sec === "control" || sec === "payments") { OPS.settings = null; OPS.settingsErr = ""; OPS.payLog = null; OPS.payLogErr = ""; OPS.payLogSummary = null; OPS.payLogPayments = null; }
+    else if (sec === "control" || sec === "payments" || sec === "delivery") { OPS.settings = null; OPS.settingsErr = ""; OPS.payLog = null; OPS.payLogErr = ""; OPS.payLogSummary = null; OPS.payLogPayments = null; }
   }
   function refreshOps() {
     OPS.notice = ""; OPS.error = "";
@@ -1521,6 +1522,7 @@
     { key: "riders", title: "Riders", desc: "Verify, assign, commission", icon: "phone", tone: "ride" },
     { key: "merchants", title: "Merchants", desc: "Store, commission, products", icon: "box", tone: "food" },
     { key: "orders", title: "Orders", desc: "Track, assign, edit, cancel", icon: "receipt", tone: "ride" },
+    { key: "delivery", title: "Delivery", desc: "Food, parcel & district charges", icon: "truck", tone: "parcel" },
     { key: "partners", title: "Applications", desc: "Approve riders & merchants", icon: "inbox", tone: "food" },
     { key: "products", title: "Products", desc: "Approve, reject, delete", icon: "box", tone: "grocery" },
     { key: "payments", title: "Payments", desc: "Cash setup & payment log", icon: "card", tone: "grocery" },
@@ -1548,6 +1550,10 @@
     if (key === "merchants") return (people.merchants || 0) + " merchants";
     if (key === "audit") return "last 50 actions";
     if (key === "orders") return (orders.open || 0) + " open · " + (orders.today || 0) + " today";
+    if (key === "delivery") {
+      var dl = OPS.settings && OPS.settings.pricing && OPS.settings.pricing.delivery;
+      return dl && dl.districtPricing ? "Districts on" : "64 districts";
+    }
     if (key === "partners") return (partners.pending_review || 0) + " pending" + (partners.overdue ? " · " + partners.overdue + " overdue" : "");
     if (key === "products") return (products.pending || 0) + " pending";
     if (key === "payments") return pay.gatewayConnected ? "Online on" : "Cash only";
@@ -1570,6 +1576,7 @@
     if (key === "partners") { OPS.detailId = ""; OPS.detail = null; OPS.detailErr = ""; }
     if (key === "orders") { OPS.orderDetailId = ""; OPS.orderActionErr = ""; OPS.riders = null; OPS.ridersErr = ""; }
     if (key === "bookings") { OPS.bookingDetailId = ""; OPS.riders = null; OPS.ridersErr = ""; }
+    if (key === "delivery") { OPS.settings = null; OPS.settingsErr = ""; }
     if (key !== "people" && key !== "customers") { OPS.personKey = ""; OPS.person = null; OPS.personErr = ""; }
     pushNav();
     render();
@@ -1648,6 +1655,7 @@
     else if (key === "products") body.appendChild(opsProductsPanel());
     else if (key === "payments") body.appendChild(opsPaymentsPanel());
     else if (key === "bookings") body.appendChild(opsBookingsPanel());
+    else if (key === "delivery") body.appendChild(opsDeliveryPanel());
     else if (key === "support") body.appendChild(opsSupportPanel());
     else if (key === "reviews") body.appendChild(opsReviewsPanel());
     else if (key === "profileReqs") body.appendChild(opsProfileReqsPanel());
@@ -2979,7 +2987,7 @@
     var st = OPS.settings;
     var f = st.features || {};
     var pr = st.pricing || {};
-    var rideP = pr.ride || {}, parcelP = pr.parcel || {}, customP = pr.custom || {};
+    var rideP = pr.ride || {}, customP = pr.custom || {};
 
     var contentBox = h("div", { class: "ops-sub" }, h("h4", { text: "Maintenance, notice and support contacts" }));
     contentBox.appendChild(ctrlCheck("ctrl-maintenance", st.maintenance, "Maintenance mode", "Blocks new orders, bookings, custom orders and partner applications with a maintenance message."));
@@ -3002,8 +3010,11 @@
     featBox.appendChild(fg);
     box.appendChild(featBox);
 
-    var priceBox = h("div", { class: "ops-sub" }, h("h4", { text: "Ride, parcel and custom order pricing" }));
-    priceBox.appendChild(h("p", { class: "hint", text: "Fares are calculated from these values when a customer places a ride or parcel booking. Custom order charges apply to new custom orders." }));
+    var priceBox = h("div", { class: "ops-sub" }, h("h4", { text: "Ride and custom order pricing" }));
+    priceBox.appendChild(h("p", { class: "hint", text: "Ride fares use these base and per-km values when a customer books a ride. Custom order charges apply to new custom orders. Food delivery, parcel delivery, per-km rates and district-wise charges are set in Delivery." }));
+    priceBox.appendChild(h("div", { class: "row mb-2" },
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { gotoOpsSection("delivery"); } }, ico("truck"), h("span", { text: "Open Delivery charges" }))
+    ));
     var rb = h("div", { class: "ctrl-price-block" }, h("div", { class: "ops-cat-title", text: "Ride fares (৳)" }));
     var rg = h("div", { class: "grid-2" });
     RIDE_SERVICES_UI.forEach(function (sv) {
@@ -3019,17 +3030,6 @@
     });
     rb.appendChild(rg);
     priceBox.appendChild(rb);
-
-    var pb = h("div", { class: "ctrl-price-block" }, h("div", { class: "ops-cat-title", text: "Parcel base fares (৳)" }));
-    var pg = h("div", { class: "grid-2" });
-    PARCEL_TYPES_UI.forEach(function (sv) {
-      pg.appendChild(h("label", { class: "field" }, h("span", { text: sv[1] }),
-        ctrlNum("ctrl-parcel-" + sv[0], parcelP[sv[0]], 0, 5000, "1")));
-    });
-    pg.appendChild(h("label", { class: "field" }, h("span", { text: "Parcel per km (৳)" }),
-      ctrlNum("ctrl-parcel-km", pr.parcelPerKm, 0, 500, "0.5")));
-    pb.appendChild(pg);
-    priceBox.appendChild(pb);
 
     var cb = h("div", { class: "ctrl-price-block" }, h("div", { class: "ops-cat-title", text: "Custom order charges (৳)" }));
     var cg2 = h("div", { class: "grid-2" });
@@ -3057,8 +3057,7 @@
     var f = {};
     CTRL_FEATURES.forEach(function (x) { f[x[0]] = ctrlChecked("ctrl-feat-" + x[0]); });
     var pricing = {
-      ride: {}, parcel: {},
-      parcelPerKm: numOr("ctrl-parcel-km", st.pricing && st.pricing.parcelPerKm !== undefined ? st.pricing.parcelPerKm : 14),
+      ride: {},
       custom: {
         serviceCharge: numOr("ctrl-custom-service", 20),
         deliveryFee: numOr("ctrl-custom-delivery", 60)
@@ -3070,9 +3069,6 @@
         base: numOr("ctrl-ride-" + sv[0] + "-base", cur.base !== undefined ? cur.base : 0),
         perKm: numOr("ctrl-ride-" + sv[0] + "-km", cur.perKm !== undefined ? cur.perKm : 0)
       };
-    });
-    PARCEL_TYPES_UI.forEach(function (sv) {
-      pricing.parcel[sv[0]] = numOr("ctrl-parcel-" + sv[0], (st.pricing && st.pricing.parcel && st.pricing.parcel[sv[0]]) || 70);
     });
     var payload = {
       settings: {
@@ -3089,6 +3085,267 @@
     var r = await opsApi("/v1/admin/ops/settings", { method: "PUT", body: payload });
     OPS.settingsBusy = "";
     if (r.ok) { OPS.settings = r.settings || OPS.settings; opsNotice("ok", "Platform settings saved."); render(); return; }
+    OPS.error = errText(r.error); render();
+  }
+
+  /* ------------------------------ delivery charges ------------------------ */
+  /* All 64 districts of Bangladesh (same order and ids as the Worker's
+   * delivery.mjs rate card). Pickup and drop add-ons apply when the admin
+   * turns on district-wise charges; 0 means no add-on. */
+  var DELIVERY_DISTRICTS = [
+    ["comilla", "Comilla", "Chattagram"],
+    ["feni", "Feni", "Chattagram"],
+    ["brahmanbaria", "Brahmanbaria", "Chattagram"],
+    ["rangamati", "Rangamati", "Chattagram"],
+    ["noakhali", "Noakhali", "Chattagram"],
+    ["chandpur", "Chandpur", "Chattagram"],
+    ["lakshmipur", "Lakshmipur", "Chattagram"],
+    ["chattogram", "Chattogram", "Chattagram"],
+    ["coxsbazar", "Coxsbazar", "Chattagram"],
+    ["khagrachhari", "Khagrachhari", "Chattagram"],
+    ["bandarban", "Bandarban", "Chattagram"],
+    ["sirajganj", "Sirajganj", "Rajshahi"],
+    ["pabna", "Pabna", "Rajshahi"],
+    ["bogura", "Bogura", "Rajshahi"],
+    ["rajshahi", "Rajshahi", "Rajshahi"],
+    ["natore", "Natore", "Rajshahi"],
+    ["joypurhat", "Joypurhat", "Rajshahi"],
+    ["chapainawabganj", "Chapainawabganj", "Rajshahi"],
+    ["naogaon", "Naogaon", "Rajshahi"],
+    ["jashore", "Jashore", "Khulna"],
+    ["satkhira", "Satkhira", "Khulna"],
+    ["meherpur", "Meherpur", "Khulna"],
+    ["narail", "Narail", "Khulna"],
+    ["chuadanga", "Chuadanga", "Khulna"],
+    ["kushtia", "Kushtia", "Khulna"],
+    ["magura", "Magura", "Khulna"],
+    ["khulna", "Khulna", "Khulna"],
+    ["bagerhat", "Bagerhat", "Khulna"],
+    ["jhenaidah", "Jhenaidah", "Khulna"],
+    ["jhalakathi", "Jhalakathi", "Barisal"],
+    ["patuakhali", "Patuakhali", "Barisal"],
+    ["pirojpur", "Pirojpur", "Barisal"],
+    ["barisal", "Barisal", "Barisal"],
+    ["bhola", "Bhola", "Barisal"],
+    ["barguna", "Barguna", "Barisal"],
+    ["habiganj", "Habiganj", "Sylhet"],
+    ["moulvibazar", "Moulvibazar", "Sylhet"],
+    ["sunamganj", "Sunamganj", "Sylhet"],
+    ["sylhet", "Sylhet", "Sylhet"],
+    ["narsingdi", "Narsingdi", "Dhaka"],
+    ["gazipur", "Gazipur", "Dhaka"],
+    ["shariatpur", "Shariatpur", "Dhaka"],
+    ["narayanganj", "Narayanganj", "Dhaka"],
+    ["tangail", "Tangail", "Dhaka"],
+    ["kishoreganj", "Kishoreganj", "Dhaka"],
+    ["manikganj", "Manikganj", "Dhaka"],
+    ["dhaka", "Dhaka", "Dhaka"],
+    ["munshiganj", "Munshiganj", "Dhaka"],
+    ["rajbari", "Rajbari", "Dhaka"],
+    ["madaripur", "Madaripur", "Dhaka"],
+    ["gopalganj", "Gopalganj", "Dhaka"],
+    ["faridpur", "Faridpur", "Dhaka"],
+    ["panchagarh", "Panchagarh", "Rangpur"],
+    ["dinajpur", "Dinajpur", "Rangpur"],
+    ["lalmonirhat", "Lalmonirhat", "Rangpur"],
+    ["nilphamari", "Nilphamari", "Rangpur"],
+    ["gaibandha", "Gaibandha", "Rangpur"],
+    ["thakurgaon", "Thakurgaon", "Rangpur"],
+    ["rangpur", "Rangpur", "Rangpur"],
+    ["kurigram", "Kurigram", "Rangpur"],
+    ["sherpur", "Sherpur", "Mymensingh"],
+    ["mymensingh", "Mymensingh", "Mymensingh"],
+    ["jamalpur", "Jamalpur", "Mymensingh"],
+    ["netrokona", "Netrokona", "Mymensingh"],
+  ];
+  var DELIVERY_DIVISIONS = [];
+  DELIVERY_DISTRICTS.forEach(function (d) { if (DELIVERY_DIVISIONS.indexOf(d[2]) < 0) DELIVERY_DIVISIONS.push(d[2]); });
+  function deliverySuggestedRate(d) { return d[0] === "dhaka" ? 0 : (d[2] === "Dhaka" ? 20 : 40); }
+  function delNum(id, fallback) {
+    var v = ctrlVal(id);
+    var n = Number(v);
+    return v !== "" && Number.isFinite(n) ? n : fallback;
+  }
+  function applyDistrictFilter() {
+    var q = ctrlVal("del-district-search").toLowerCase();
+    var div = ctrlVal("del-district-division");
+    var rows = document.querySelectorAll(".dist-row");
+    var shown = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var hay = row.getAttribute("data-search") || "";
+      var ok = (div === "all" || div === "" || row.getAttribute("data-division") === div) && (!q || hay.indexOf(q) >= 0);
+      row.hidden = !ok;
+      if (ok) shown++;
+    }
+    var c = document.getElementById("del-district-count");
+    if (c) c.textContent = "Showing " + shown + " of " + rows.length + " districts.";
+  }
+  function fillDistrictRates(mode) {
+    DELIVERY_DISTRICTS.forEach(function (d) {
+      var id = d[0];
+      var val = mode === "suggested" ? deliverySuggestedRate(d) : 0;
+      var p = document.getElementById("del-d-" + id + "-pickup");
+      var dr = document.getElementById("del-d-" + id + "-drop");
+      var km = document.getElementById("del-d-" + id + "-km");
+      if (p) p.value = String(val);
+      if (dr) dr.value = String(val);
+      if (km) km.value = "0";
+    });
+  }
+  function opsDeliveryPanel() {
+    var box = h("div", { class: "ops-panel" });
+    addAlert(box, "error", OPS.settingsErr ? errText(OPS.settingsErr) : "");
+    if (OPS.loading === "settings" || OPS.settings === null) {
+      if (!OPS.settingsErr) box.appendChild(spinner("Loading delivery charges…"));
+      return box;
+    }
+    var st = OPS.settings;
+    var pr = st.pricing || {};
+    var dl = pr.delivery && typeof pr.delivery === "object" ? pr.delivery : {};
+    var food = dl.food || {};
+    var dp = dl.parcel || {};
+    var parcelP = pr.parcel || {};
+    var distMap = dl.districts && typeof dl.districts === "object" ? dl.districts : {};
+    box.appendChild(h("p", { class: "hint", text: "Delivery charges apply to new orders and bookings. Orders already placed keep the fee they were created with. Saved rates are also returned by the public app config endpoint." }));
+    if (st.updatedAt) box.appendChild(h("p", { class: "hint", text: "Last updated " + fmtDate(st.updatedAt) + (st.updatedBy ? " by " + st.updatedBy : "") + "." }));
+
+    var foodBox = h("div", { class: "ops-sub" }, h("h4", { text: "Food delivery charges" }));
+    var modeSel = h("select", { id: "del-food-mode", class: "input" },
+      h("option", { value: "flat", text: "Store fee — each restaurant or shop's own delivery fee" }),
+      h("option", { value: "distance", text: "Distance based — base charge + per km" })
+    );
+    modeSel.value = food.mode === "distance" ? "distance" : "flat";
+    var fg = h("div", { class: "grid-2" });
+    fg.appendChild(h("label", { class: "field" }, h("span", { text: "Charge mode" }), modeSel));
+    fg.appendChild(h("label", { class: "field" }, h("span", { text: "Base charge (৳)" }), ctrlNum("del-food-base", food.base !== undefined ? food.base : 30, 0, 5000, "1")));
+    fg.appendChild(h("label", { class: "field" }, h("span", { text: "Per km (৳)" }), ctrlNum("del-food-km", food.perKm !== undefined ? food.perKm : 12, 0, 500, "0.5")));
+    fg.appendChild(h("label", { class: "field" }, h("span", { text: "Minimum delivery fee (৳)" }), ctrlNum("del-food-min", food.minFee !== undefined ? food.minFee : 0, 0, 5000, "1")));
+    fg.appendChild(h("label", { class: "field" }, h("span", { text: "Maximum delivery fee (৳, 0 = no cap)" }), ctrlNum("del-food-max", food.maxFee !== undefined ? food.maxFee : 0, 0, 5000, "1")));
+    fg.appendChild(h("label", { class: "field" }, h("span", { text: "Free delivery over order (৳, 0 = off)" }), ctrlNum("del-food-free", food.freeOver !== undefined ? food.freeOver : 0, 0, 1000000, "1")));
+    foodBox.appendChild(fg);
+    foodBox.appendChild(h("p", { class: "hint", text: "Store fee mode keeps each store's own fee. Distance based mode charges base + per km × distance to the customer, then applies the minimum, maximum and free-delivery threshold. District add-ons below are added on top when enabled." }));
+    box.appendChild(foodBox);
+
+    var parcelBox = h("div", { class: "ops-sub" }, h("h4", { text: "Parcel delivery charges" }));
+    var pg = h("div", { class: "grid-2" });
+    PARCEL_TYPES_UI.forEach(function (sv) {
+      pg.appendChild(h("label", { class: "field" }, h("span", { text: sv[1] + " base fare (৳)" }),
+        ctrlNum("del-parcel-" + sv[0], parcelP[sv[0]] !== undefined ? parcelP[sv[0]] : 70, 0, 5000, "1")));
+    });
+    pg.appendChild(h("label", { class: "field" }, h("span", { text: "Parcel per km (৳)" }),
+      ctrlNum("del-parcel-km", pr.parcelPerKm !== undefined ? pr.parcelPerKm : 14, 0, 500, "0.5")));
+    pg.appendChild(h("label", { class: "field" }, h("span", { text: "Minimum parcel fare (৳, 0 = off)" }),
+      ctrlNum("del-parcel-min", dp.minFee !== undefined ? dp.minFee : 0, 0, 5000, "1")));
+    pg.appendChild(h("label", { class: "field" }, h("span", { text: "Maximum parcel fare (৳, 0 = off)" }),
+      ctrlNum("del-parcel-max", dp.maxFee !== undefined ? dp.maxFee : 0, 0, 5000, "1")));
+    pg.appendChild(h("label", { class: "field" }, h("span", { text: "Inter-district surcharge (৳)" }),
+      ctrlNum("del-inter-fee", dl.interDistrictFee !== undefined ? dl.interDistrictFee : 20, 0, 5000, "1")));
+    parcelBox.appendChild(pg);
+    parcelBox.appendChild(h("p", { class: "hint", text: "Parcel fare = base fare for the parcel type + per km × distance, rounded to the nearest 5 taka, then the minimum or maximum fare. District pickup, drop and per-km overrides are added when district-wise charges are on." }));
+    box.appendChild(parcelBox);
+
+    var distBox = h("div", { class: "ops-sub" }, h("h4", { text: "District-wise charges — all 64 districts" }));
+    distBox.appendChild(ctrlCheck("del-district-on", dl.districtPricing === true, "Apply district-wise pickup, drop and per-km charges", "When off, global food and parcel rates apply everywhere. When on, each order or booking adds the pickup district charge, the drop district charge and the inter-district surcharge (when pickup and drop are in different districts). Custom orders add the drop district charge."));
+    var tools = h("div", { class: "dist-tools" });
+    tools.appendChild(h("label", { class: "field dist-search" }, h("span", { text: "Search district" }),
+      h("input", { id: "del-district-search", class: "input", type: "search", placeholder: "Search district or division", oninput: applyDistrictFilter })));
+    var divSel = h("select", { id: "del-district-division", class: "input", onchange: applyDistrictFilter },
+      h("option", { value: "all", text: "All divisions" }),
+      DELIVERY_DIVISIONS.map(function (name) { return h("option", { value: name, text: name }); })
+    );
+    divSel.value = "all";
+    tools.appendChild(h("label", { class: "field dist-div" }, h("span", { text: "Division" }), divSel));
+    tools.appendChild(h("div", { class: "row dist-btns" },
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { fillDistrictRates("suggested"); } }, h("span", { text: "Fill suggested rates" })),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { fillDistrictRates("zero"); } }, h("span", { text: "Clear all to 0" }))
+    ));
+    distBox.appendChild(tools);
+    distBox.appendChild(h("p", { class: "hint", id: "del-district-count", text: "Showing 64 of 64 districts." }));
+    distBox.appendChild(h("p", { class: "hint", text: "Suggested starting rates: Dhaka city 0, rest of Dhaka division 20, other divisions 40 taka. These prefilled values are examples only — review them before enabling district-wise charges. Per-km override 0 uses the parcel per-km rate; a value above 0 replaces it for that district." }));
+    var table = h("div", { class: "dist-table", role: "table", "aria-label": "District-wise delivery charges" });
+    table.appendChild(h("div", { class: "dist-head", role: "row" },
+      h("span", { role: "columnheader", text: "District" }),
+      h("span", { role: "columnheader", text: "Pickup ৳" }),
+      h("span", { role: "columnheader", text: "Drop ৳" }),
+      h("span", { role: "columnheader", text: "Per km override ৳" })
+    ));
+    DELIVERY_DISTRICTS.forEach(function (d) {
+      var id = d[0];
+      var row = distMap[id] || {};
+      table.appendChild(h("div", { class: "dist-row", role: "row", "data-district": id, "data-division": d[2], "data-search": (d[1] + " " + d[2]).toLowerCase() },
+        h("div", { class: "dist-name", role: "cell" }, h("b", { text: d[1] }), h("small", { text: d[2] + " division" })),
+        h("label", { class: "dist-cell" }, h("span", { text: "Pickup ৳" }), ctrlNum("del-d-" + id + "-pickup", row.pickup !== undefined ? row.pickup : 0, 0, 5000, "1")),
+        h("label", { class: "dist-cell" }, h("span", { text: "Drop ৳" }), ctrlNum("del-d-" + id + "-drop", row.drop !== undefined ? row.drop : 0, 0, 5000, "1")),
+        h("label", { class: "dist-cell" }, h("span", { text: "Per km ৳" }), ctrlNum("del-d-" + id + "-km", row.perKm !== undefined ? row.perKm : 0, 0, 500, "0.5"))
+      ));
+    });
+    distBox.appendChild(table);
+    box.appendChild(distBox);
+
+    box.appendChild(h("div", { class: "row mt-3" },
+      h("button", { type: "button", class: "btn btn-primary", disabled: OPS.settingsBusy === "delivery", onclick: saveDeliverySettings },
+        OPS.settingsBusy === "delivery" ? "Saving…" : "Save delivery charges"),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { render(); } }, h("span", { text: "Discard unsaved changes" }))
+    ));
+    return box;
+  }
+  async function saveDeliverySettings() {
+    if (OPS.settingsBusy || !OPS.settings) return;
+    var st = OPS.settings;
+    var pr = st.pricing || {};
+    var cur = pr.delivery && typeof pr.delivery === "object" ? pr.delivery : {};
+    var curFood = cur.food || {};
+    var curParcel = cur.parcel || {};
+    var curDist = cur.districts || {};
+    var parcelP = pr.parcel || {};
+    var parcel = {};
+    PARCEL_TYPES_UI.forEach(function (sv) {
+      parcel[sv[0]] = delNum("del-parcel-" + sv[0], parcelP[sv[0]] !== undefined ? parcelP[sv[0]] : 70);
+    });
+    var delivery = {
+      food: {
+        mode: ctrlVal("del-food-mode") === "distance" ? "distance" : "flat",
+        base: delNum("del-food-base", curFood.base !== undefined ? curFood.base : 30),
+        perKm: delNum("del-food-km", curFood.perKm !== undefined ? curFood.perKm : 12),
+        minFee: delNum("del-food-min", curFood.minFee !== undefined ? curFood.minFee : 0),
+        maxFee: delNum("del-food-max", curFood.maxFee !== undefined ? curFood.maxFee : 0),
+        freeOver: delNum("del-food-free", curFood.freeOver !== undefined ? curFood.freeOver : 0)
+      },
+      parcel: {
+        minFee: delNum("del-parcel-min", curParcel.minFee !== undefined ? curParcel.minFee : 0),
+        maxFee: delNum("del-parcel-max", curParcel.maxFee !== undefined ? curParcel.maxFee : 0)
+      },
+      districtPricing: ctrlChecked("del-district-on"),
+      interDistrictFee: delNum("del-inter-fee", cur.interDistrictFee !== undefined ? cur.interDistrictFee : 20),
+      districts: {}
+    };
+    DELIVERY_DISTRICTS.forEach(function (d) {
+      var id = d[0];
+      var row = curDist[id] || {};
+      delivery.districts[id] = {
+        pickup: delNum("del-d-" + id + "-pickup", row.pickup !== undefined ? row.pickup : 0),
+        drop: delNum("del-d-" + id + "-drop", row.drop !== undefined ? row.drop : 0),
+        perKm: delNum("del-d-" + id + "-km", row.perKm !== undefined ? row.perKm : 0)
+      };
+    });
+    var payload = {
+      settings: {
+        pricing: {
+          parcel: parcel,
+          parcelPerKm: delNum("del-parcel-km", pr.parcelPerKm !== undefined ? pr.parcelPerKm : 14),
+          delivery: delivery
+        }
+      }
+    };
+    OPS.settingsBusy = "delivery"; OPS.error = ""; OPS.notice = ""; render();
+    var r = await opsApi("/v1/admin/ops/settings", { method: "PUT", body: payload });
+    OPS.settingsBusy = "";
+    if (r.ok) {
+      OPS.settings = r.settings || OPS.settings;
+      opsNotice("ok", "Delivery charges saved. New orders and bookings use these rates.");
+      render(); return;
+    }
     OPS.error = errText(r.error); render();
   }
 
@@ -4659,6 +4916,7 @@
     else if (OPS.tab === "support") sec.appendChild(opsSupportPanel());
     else if (OPS.tab === "orders") sec.appendChild(opsOrdersPanel());
     else if (OPS.tab === "bookings") sec.appendChild(opsBookingsPanel());
+    else if (OPS.tab === "delivery") sec.appendChild(opsDeliveryPanel());
     else if (OPS.tab === "coupons") sec.appendChild(opsCouponsPanel());
     else if (OPS.tab === "payouts") sec.appendChild(opsPayoutsPanel());
     else if (OPS.tab === "profileReqs") sec.appendChild(opsProfileReqsPanel());
@@ -4678,6 +4936,7 @@
       reviews: ["রিভিউ", "Reviews"],
       orders: ["অর্ডার", "Orders"],
       bookings: ["রাইড ও পার্সেল", "Rides & parcels"],
+      delivery: ["ডেলিভারি চার্জ", "Delivery charges"],
       coupons: ["কুপন", "Coupons"],
       payouts: ["পেআউট", "Payouts"],
       profileReqs: ["প্রোফাইল পরিবর্তন", "Profile changes"],
@@ -4702,6 +4961,7 @@
       reviews: "Moderate customer product reviews before they appear publicly.",
       orders: "Track delivery orders, assign riders, message customers and cancel with a reason.",
       bookings: "Rides and parcel bookings across the platform.",
+      delivery: "Food delivery, parcel delivery and district-wise charges for all 64 districts.",
       coupons: "Create and manage offer codes for the app, website and checkout.",
       payouts: "Review merchant and rider payout requests.",
       profileReqs: "Approve or reject profile edit requests from customers, merchants and riders.",
@@ -5145,7 +5405,8 @@
     ["Settings", [
       ["security", "shield", "Security & account", "Passkeys, authenticator, trusted device and display", "brand"],
       ["audit", "list", "Audit log", "Recent security and operations actions", "brand"],
-      ["control", "sliders", "Platform control", "Features, content, maintenance and pricing", "brand"],
+      ["delivery", "truck", "Delivery", "Food, parcel, per-km and district delivery charges", "parcel"],
+      ["control", "sliders", "Platform control", "Features, content, maintenance and ride pricing", "brand"],
       ["payments", "card", "Payments", "Cash on delivery and gateway settings", "grocery"],
       ["fees", "percent", "Fees", "Commission rates and payout limits", "grocery"]
     ]]
@@ -5347,6 +5608,7 @@
     addNavGroup("Control", [
       ["people", "users", "People"],
       ["customers", "users", "Customers"],
+      ["delivery", "truck", "Delivery"],
       ["control", "sliders", "Platform control"],
       ["payments", "card", "Payments"]
     ]);

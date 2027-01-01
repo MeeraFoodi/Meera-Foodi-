@@ -28,6 +28,7 @@ import {
   SEARCH_TTL_MS, jres, kvGetJson, kvPutJson, randomHex, randomOtp, clientIp, cleanStr,
   normalizeBdPhone, readJsonLimited, bumpDaily, normPoint, riderFees, riderAuth, kvIndexAdd
 } from "./bookings.mjs";
+import { districtContext } from "./delivery.mjs";
 import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
 import { notifyOnlineRiders } from "./push.mjs";
 import { getSettings, findCustomerBlock } from "./platform.mjs";
@@ -129,7 +130,11 @@ async function createCustomOrder(env, req) {
   const pct = Number(fees.deliveryCommissionPct) || 0;
   const customPricing = settings.pricing && settings.pricing.custom ? settings.pricing.custom : {};
   const serviceCharge = Number.isFinite(Number(customPricing.serviceCharge)) ? Number(customPricing.serviceCharge) : CUSTOM_ORDER_SERVICE_CHARGE;
-  const deliveryFee = Number.isFinite(Number(customPricing.deliveryFee)) ? Number(customPricing.deliveryFee) : CUSTOM_ORDER_DELIVERY_CHARGE;
+  const baseDeliveryFee = Number.isFinite(Number(customPricing.deliveryFee)) ? Number(customPricing.deliveryFee) : CUSTOM_ORDER_DELIVERY_CHARGE;
+  /* District drop surcharge from Delivery settings (pickup is not fixed for a
+   * custom order, so only the drop add-on applies while district pricing is on). */
+  const customDistrict = districtContext(settings.pricing, null, drop);
+  const deliveryFee = baseDeliveryFee + (customDistrict.enabled ? customDistrict.dropExtra : 0);
   const commission = Math.round((deliveryFee * pct) / 100);
   const riderEarning = deliveryFee - commission;
   const total = built.subtotal + serviceCharge + deliveryFee;

@@ -34,6 +34,7 @@ import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
 import { registerRiderPush, notifyOnlineRiders, sendRiderPush } from "./push.mjs";
 import { publicPartnerProfileRequest, submitPartnerProfileChange } from "./profiles.mjs";
 import { getSettings, findCustomerBlock, partnerSuspended, effectivePartnerPct } from "./platform.mjs";
+import { parcelQuote } from "./delivery.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -277,7 +278,7 @@ export function estimatePickupEtaS(distanceM, kind, service) {
   const speed = (kind === "ride" ? speeds[service] : 20) || 20;
   return Math.max(60, Math.round((distanceM / 1000 / speed) * 3600 + 60));
 }
-export function fareFor(kind, service, distanceM, pricing) {
+export function fareFor(kind, service, distanceM, pricing, points) {
   const km = Math.round((distanceM / 1000) * 10) / 10;
   if (kind === "ride") {
     const custom = pricing && pricing.ride && pricing.ride[service];
@@ -286,11 +287,16 @@ export function fareFor(kind, service, distanceM, pricing) {
     if (!v) return null;
     return { km, fare: round5(v.base + v.perKm * km) };
   }
-  const customBase = pricing && pricing.parcel ? Number(pricing.parcel[service]) : NaN;
-  const base = Number.isFinite(customBase) ? customBase : PARCEL_BASES[service];
-  if (base === undefined || !Number.isFinite(base)) return null;
-  const perKm = pricing && Number.isFinite(Number(pricing.parcelPerKm)) ? Number(pricing.parcelPerKm) : PARCEL_PER_KM;
-  return { km, fare: round5(base + perKm * km) };
+  /* Parcel base fares / per-km / minimum / maximum plus optional district
+   * add-ons come from the shared delivery pricing engine. */
+  const quote = parcelQuote(pricing || {}, service, distanceM, {
+    bases: PARCEL_BASES,
+    defaultPerKm: PARCEL_PER_KM,
+    pickup: points && points.pickup,
+    drop: points && points.drop
+  });
+  if (!quote) return null;
+  return { km: quote.km, fare: quote.fare };
 }
 
 /* ------------------------------ views ------------------------------------ */
@@ -689,7 +695,7 @@ async function createBooking(env, req) {
   const note = cleanStr(body.note, 240);
   if (kind === "parcel" && note.length < 2) return jres({ ok: false, error: "parcel_note_required", field: "note" }, 400);
 
-  const quote = fareFor(kind, service, distanceM, settings.pricing);
+  const quote = fareFor(kind, service, distanceM, settings.pricing, { pickup, drop });
   if (!quote) return jres({ ok: false, error: "invalid_service" }, 400);
   const fees = await riderFees(env);
   const commissionPct = kind === "ride" ? fees.rideCommissionPct : fees.parcelCommissionPct;
