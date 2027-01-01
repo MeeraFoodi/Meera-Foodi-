@@ -675,13 +675,23 @@ async function handleGoogleCallback(ctx) {
 
 
 /* ------------------------------ geocoding ------------------------------ */
-/* Place search / reverse geocoding for Bangladesh on OpenStreetMap data.
- * Primary: Photon (komoot) — built for search-as-you-type. Fallback: Nominatim
- * (strict usage policy: identify the app, <= 1 req/s, so we debounce in the
- * app and cache every answer in the Cloudflare edge cache, not KV). */
+/* Place search / reverse geocoding for Bangladesh.
+ * Map style: OpenFreeMap (https://openfreemap.org) vector tiles served as MapLibre styles.
+ * Search: Photon (komoot) restricted to the Bangladesh bounding box (limit 10); optional
+ *   Barikoi autocomplete first when a real BARIKOI_API_KEY is configured.
+ * Reverse: Nominatim (OpenStreetMap, accept-language=bn, format=jsonv2) with the label
+ *   "road, area, city"; optional Barikoi reverse geocode first when BARIKOI_API_KEY is set.
+ * Both services ask clients to identify the app and stay under 1 request/second; the apps
+ * debounce camera movement and every answer is cached in the Cloudflare edge cache. */
 const BD_BBOX = "88.0,20.5,92.7,26.7";
 const GEO_UA = "MeeraFoodi/2.1 (+https://meerafoodi.xyz; support@meerafoodi.xyz)";
 const GEO_CACHE_SECONDS = 7 * 86400;
+const GEO_DEFAULT_LIMIT = 10;
+const GEO_MAX_LIMIT = 12;
+const MAP_STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty";
+const MAP_STYLE_DARK = "https://tiles.openfreemap.org/styles/dark";
+const MAP_ATTRIBUTION = "© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors";
+const TRACK_MIN_INTERVAL_MS = 5000;
 
 function geoLabel(parts) {
   const seen = new Set();
@@ -695,47 +705,116 @@ function geoLabel(parts) {
   return out.join(", ");
 }
 
-function normalizePhoton(feature) {
+function firstText(...vals) {
+  for (const v of vals) {
+    const s = String(v == null ? "" : v).trim();
+    if (s) return s;
+  }
+  return "";
+}
+
+/* A real Barikoi key unlocks exact addresses; placeholders/empty values keep the free OSM path. */
+function barikoiKey(env) {
+  const k = String((env && env.BARIKOI_API_KEY) || "").trim();
+  if (!k || /placeholder|your[_-]?barikoi|replace/i.test(k)) return "";
+  return k;
+}
+
+function nominatimFields(row) {
+  const a = (row && row.address) || {};
+  const road = firstText(a.road, a.pedestrian, a.footway, a.path, a.street);
+  const area = firstText(a.suburb, a.neighbourhood, a.quarter, a.residential, a.village, a.hamlet);
+  const city = firstText(a.city, a.town, a.county, a.state_district, a.state);
+  return { road, area, city, house: firstText(a.house_number) };
+}
+
+function normalizePhoton(feature, opts) {
+  const reverse = !!(opts && opts.reverse);
   const pr = feature && feature.properties ? feature.properties : {};
   const c = feature && feature.geometry && Array.isArray(feature.geometry.coordinates) ? feature.geometry.coordinates : null;
   if (!c || c.length < 2 || String(pr.countrycode || "").toUpperCase() !== "BD") return null;
   const lat = +c[1], lng = +c[0];
   if (!isFinite(lat) || !isFinite(lng)) return null;
-  const street = pr.housenumber ? (pr.housenumber + " " + (pr.street || "")).trim() : (pr.street || "");
-  const name = pr.name || street || pr.locality || pr.district || pr.city || "";
+  const road = firstText(pr.street, pr.locality);
+  const street = pr.housenumber ? (pr.housenumber + " " + (pr.street || "")).trim() : road;
+  const area = firstText(pr.locality, pr.district, pr.suburb, pr.neighbourhood);
+  const city = firstText(pr.city, pr.county, pr.state);
+  const name = firstText(pr.name, street, area, city);
   if (!name) return null;
-  const area = pr.locality || pr.district || pr.suburb || "";
-  const city = pr.city || pr.county || pr.state || "";
+  const label = reverse
+    ? geoLabel([road || name, area, city])
+    : geoLabel([name, street !== name ? street : "", area, city !== area ? city : ""]);
   return {
     id: (pr.osm_type || "X") + String(pr.osm_id || ""),
     name,
-    label: geoLabel([name, street !== name ? street : "", area, city !== area ? city : ""]),
+    label,
+    road,
+    area,
+    city,
     lat: +lat.toFixed(6),
     lng: +lng.toFixed(6),
-    kind: pr.osm_value || pr.osm_key || pr.type || "place",
-    area, city
+    kind: pr.osm_value || pr.osm_key || pr.type || "place"
   };
 }
 
-function normalizeNominatim(row) {
+function normalizeNominatim(row, opts) {
+  const reverse = !!(opts && opts.reverse);
   if (!row) return null;
   const lat = +row.lat, lng = +row.lon;
   if (!isFinite(lat) || !isFinite(lng)) return null;
   const a = row.address || {};
   if (a.country_code && String(a.country_code).toLowerCase() !== "bd") return null;
-  const name = row.name || a.amenity || a.shop || a.building || a.road || a.neighbourhood || a.suburb || String(row.display_name || "").split(",")[0];
+  const f = nominatimFields(row);
+  const street = f.house ? (f.house + " " + f.road).trim() : f.road;
+  const fallback = String(row.display_name || "").split(",")[0];
+  const name = firstText(row.name, a.amenity, a.shop, a.building, a.tourism, f.road, f.area, a.neighbourhood, a.suburb, fallback);
   if (!name) return null;
-  const street = a.house_number ? (a.house_number + " " + (a.road || "")).trim() : (a.road || "");
-  const area = a.neighbourhood || a.suburb || a.quarter || a.village || a.town || "";
-  const city = a.city || a.county || a.state_district || a.state || "";
+  const label = reverse
+    ? geoLabel([f.road || name, f.area, f.city])
+    : geoLabel([name, street !== name ? street : "", f.area, f.city !== f.area ? f.city : ""]);
   return {
     id: (row.osm_type ? row.osm_type[0].toUpperCase() : "X") + String(row.osm_id || ""),
     name,
-    label: geoLabel([name, street !== name ? street : "", area, city !== area ? city : ""]),
+    label,
+    road: f.road,
+    area: f.area,
+    city: f.city,
     lat: +lat.toFixed(6),
     lng: +lng.toFixed(6),
-    kind: row.type || row.category || "place",
-    area, city
+    kind: row.type || row.category || "place"
+  };
+}
+
+function normalizeBarikoi(row, opts) {
+  const reverse = !!(opts && opts.reverse);
+  if (!row || typeof row !== "object") return null;
+  const p = row.place && typeof row.place === "object" ? row.place
+    : (row.data && typeof row.data === "object" && !Array.isArray(row.data) ? row.data : row);
+  const lat = +(p.latitude ?? p.lat ?? row.latitude ?? row.lat);
+  const lng = +(p.longitude ?? p.lon ?? p.lng ?? row.longitude ?? row.lon ?? row.lng);
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  const name = firstText(p.name, p.place_name, p.address, p.full_address);
+  const address = firstText(p.address, p.full_address);
+  const area = firstText(p.area, p.thana, p.locality, p.suburb, p.neighbourhood);
+  const city = firstText(p.city, p.district, p.division);
+  const addrRoad = address.split(",").map((x) => x.trim()).filter((x) =>
+    x && x.toLowerCase() !== area.toLowerCase() && x.toLowerCase() !== city.toLowerCase() && x.toLowerCase() !== name.toLowerCase()
+  ).join(", ");
+  const road = firstText(p.road, p.street, addrRoad);
+  const label = reverse
+    ? geoLabel([road || address || name, area, city])
+    : geoLabel([name !== address ? name : "", address !== name ? address : "", road, area, city]);
+  if (!label) return null;
+  return {
+    id: firstText(p.id, p.place_code, p.code) || (String(p.osm_type || "B") + String(p.osm_id || "")),
+    name: name || road || area || city,
+    label,
+    road: road || (reverse ? (address || name) : ""),
+    area,
+    city,
+    lat: +lat.toFixed(6),
+    lng: +lng.toFixed(6),
+    kind: firstText(p.type, p.kind, p.osm_value) || "place"
   };
 }
 
@@ -750,7 +829,7 @@ async function photonSearch(fetchImpl, q, bias, limit) {
   if (!res.ok) return null;
   const data = await res.json();
   const feats = data && Array.isArray(data.features) ? data.features : [];
-  return feats.map(normalizePhoton).filter(Boolean);
+  return feats.map((f) => normalizePhoton(f)).filter(Boolean).slice(0, limit);
 }
 
 async function nominatimSearch(fetchImpl, q, bias, limit) {
@@ -765,7 +844,7 @@ async function nominatimSearch(fetchImpl, q, bias, limit) {
   const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA, Referer: "https://meerafoodi.xyz/" } });
   if (!res.ok) return null;
   const data = await res.json();
-  return (Array.isArray(data) ? data : []).map(normalizeNominatim).filter(Boolean);
+  return (Array.isArray(data) ? data : []).map((r) => normalizeNominatim(r)).filter(Boolean).slice(0, limit);
 }
 
 async function nominatimReverse(fetchImpl, lat, lng) {
@@ -773,14 +852,14 @@ async function nominatimReverse(fetchImpl, lat, lng) {
   u.searchParams.set("lat", String(lat));
   u.searchParams.set("lon", String(lng));
   u.searchParams.set("format", "jsonv2");
-  u.searchParams.set("zoom", "18");
+  u.searchParams.set("accept-language", "bn");
   u.searchParams.set("addressdetails", "1");
-  u.searchParams.set("accept-language", "bn,en");
+  u.searchParams.set("zoom", "18");
   const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA, Referer: "https://meerafoodi.xyz/" } });
   if (!res.ok) return null;
   const data = await res.json();
   if (!data || data.error) return null;
-  return normalizeNominatim(data);
+  return normalizeNominatim(data, { reverse: true });
 }
 
 async function photonReverse(fetchImpl, lat, lng) {
@@ -792,7 +871,37 @@ async function photonReverse(fetchImpl, lat, lng) {
   if (!res.ok) return null;
   const data = await res.json();
   const f = data && Array.isArray(data.features) ? data.features[0] : null;
-  return normalizePhoton(f);
+  return normalizePhoton(f, { reverse: true });
+}
+
+async function barikoiAutocomplete(fetchImpl, env, q, limit) {
+  const key = barikoiKey(env);
+  if (!key) return null;
+  const u = new URL("https://barikoi.xyz/v2/api/search/autocomplete/" + encodeURIComponent(q));
+  u.searchParams.set("api_key", key);
+  const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA } });
+  if (!res.ok) return null;
+  let data = null;
+  try { data = await res.json(); } catch (e) { return null; }
+  const rows = Array.isArray(data) ? data
+    : (data && Array.isArray(data.places) ? data.places
+      : (data && data.data && Array.isArray(data.data.places) ? data.data.places
+        : (data && data.data && Array.isArray(data.data) ? data.data : [])));
+  return rows.map((r) => normalizeBarikoi(r)).filter(Boolean).slice(0, limit);
+}
+
+async function barikoiReverse(fetchImpl, env, lat, lng) {
+  const key = barikoiKey(env);
+  if (!key) return null;
+  const u = new URL("https://barikoi.xyz/v2/api/search/reverse/geocode");
+  u.searchParams.set("longitude", String(lng));
+  u.searchParams.set("latitude", String(lat));
+  u.searchParams.set("api_key", key);
+  const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA } });
+  if (!res.ok) return null;
+  let data = null;
+  try { data = await res.json(); } catch (e) { return null; }
+  return normalizeBarikoi(data, { reverse: true });
 }
 
 async function edgeCached(req, compute) {
@@ -1072,9 +1181,22 @@ async function route(req, env, fetchImpl, url, p, method) {
         tokenUrl: caps.google ? "/v1/auth/google/token" : null
       },
       sms: { enabled: caps.sms }, email: { enabled: caps.email, from: caps.email ? cfg(env, "EMAIL_FROM") : null },
-      routing: { enabled: true, provider: env.ORS_API_KEY ? "openrouteservice" : "osrm", fallback: "osrm" },
-      tracking: { enabled: true, minIntervalMs: 4000 },
-      map: { tiles: "openstreetmap", engine: "maplibre" },
+      routing: { enabled: true, provider: "osrm", fallback: env.ORS_API_KEY ? "openrouteservice" : "none" },
+      tracking: { enabled: true, minIntervalMs: TRACK_MIN_INTERVAL_MS },
+      map: {
+        engine: "maplibre",
+        tiles: "openfreemap",
+        styleLight: MAP_STYLE_LIGHT,
+        styleDark: MAP_STYLE_DARK,
+        attribution: MAP_ATTRIBUTION
+      },
+      geocoding: {
+        search: barikoiKey(env) ? "barikoi" : "photon",
+        searchFallback: barikoiKey(env) ? "photon" : "nominatim",
+        reverse: barikoiKey(env) ? "barikoi" : "nominatim",
+        reverseFallback: barikoiKey(env) ? "nominatim" : "photon",
+        barikoi: !!barikoiKey(env)
+      },
       partners: { enabled: true, reviewSlaHours: 24, maxPhotoKb: 450 },
       notifications: {
         inApp: true,
@@ -1104,7 +1226,7 @@ async function route(req, env, fetchImpl, url, p, method) {
     if (Math.abs(from.lat - to.lat) < 1e-5 && Math.abs(from.lng - to.lng) < 1e-5) return json({ ok: false, error: "same_point" }, 400);
     let profile = url.searchParams.get("profile") || "driving-car";
     if (!ROUTE_PROFILES[profile]) profile = "driving-car";
-    const cacheKey = "rt:v2:" + (env.ORS_API_KEY ? "ors" : "osrm") + ":" + profile + ":" +
+    const cacheKey = "rt:v3:osrm:" + profile + ":" +
       from.lat.toFixed(5) + "," + from.lng.toFixed(5) + ":" + to.lat.toFixed(5) + "," + to.lng.toFixed(5);
     const cachedRaw = await env.KV.get(cacheKey);
     if (cachedRaw) {
@@ -1114,11 +1236,9 @@ async function route(req, env, fetchImpl, url, p, method) {
       } catch (e) {}
     }
     let route = null;
-    if (env.ORS_API_KEY) {
+    try { route = await osrmRoute(fetchImpl, profile, from, to); } catch (e) { route = null; }
+    if (!route && env.ORS_API_KEY) {
       try { route = await orsRoute(fetchImpl, env, profile, from, to); } catch (e) { route = null; }
-    }
-    if (!route) {
-      try { route = await osrmRoute(fetchImpl, profile, from, to); } catch (e) { route = null; }
     }
     if (!route) return json({ ok: false, error: "route_failed" }, 502);
     await env.KV.put(cacheKey, JSON.stringify(route), { expirationTtl: ROUTE_CACHE_TTL });
@@ -1131,13 +1251,21 @@ async function route(req, env, fetchImpl, url, p, method) {
     const q = String(url.searchParams.get("q") || "").trim().replace(/\s+/g, " ");
     if (q.length < 2 || q.length > 80) return json({ ok: false, error: "invalid_query" }, 400);
     const bias = parseCoordPair(url.searchParams.get("near"));
-    let limit = parseInt(url.searchParams.get("limit") || "8", 10);
-    if (!isFinite(limit) || limit < 1) limit = 8; if (limit > 12) limit = 12;
+    let limit = parseInt(url.searchParams.get("limit") || String(GEO_DEFAULT_LIMIT), 10);
+    if (!isFinite(limit) || limit < 1) limit = GEO_DEFAULT_LIMIT; if (limit > GEO_MAX_LIMIT) limit = GEO_MAX_LIMIT;
+    const bk = !!barikoiKey(env);
     const key = new Request("https://geo.meerafoodi.cache/search?q=" + encodeURIComponent(q.toLowerCase()) + "&near=" +
-      (bias ? bias.lat.toFixed(2) + "," + bias.lng.toFixed(2) : "") + "&limit=" + limit, { method: "GET" });
+      (bias ? bias.lat.toFixed(2) + "," + bias.lng.toFixed(2) : "") + "&limit=" + limit + "&barikoi=" + (bk ? "1" : "0"), { method: "GET" });
     return edgeCached(key, async () => {
       let results = null, provider = "photon";
-      try { results = await photonSearch(fetchImpl, q, bias, limit); } catch (e) { results = null; }
+      if (bk) {
+        try { results = await barikoiAutocomplete(fetchImpl, env, q, limit); } catch (e) { results = null; }
+        if (results && results.length) provider = "barikoi";
+      }
+      if (!results || results.length === 0) {
+        provider = "photon";
+        try { results = await photonSearch(fetchImpl, q, bias, limit); } catch (e) { results = null; }
+      }
       if (!results || results.length === 0) {
         provider = "nominatim";
         try { results = await nominatimSearch(fetchImpl, q, bias, limit); } catch (e) { results = null; }
@@ -1149,10 +1277,17 @@ async function route(req, env, fetchImpl, url, p, method) {
   if (method === "GET" && p === "/v1/geocode/reverse") {
     const at = parseCoordPair(url.searchParams.get("at"));
     if (!at) return json({ ok: false, error: "invalid_coords" }, 400);
-    const key = new Request("https://geo.meerafoodi.cache/reverse?at=" + at.lat.toFixed(4) + "," + at.lng.toFixed(4), { method: "GET" });
+    const bk = !!barikoiKey(env);
+    const key = new Request("https://geo.meerafoodi.cache/reverse?at=" + at.lat.toFixed(4) + "," + at.lng.toFixed(4) + "&barikoi=" + (bk ? "1" : "0"), { method: "GET" });
     return edgeCached(key, async () => {
-      let place = null, provider = "nominatim";
-      try { place = await nominatimReverse(fetchImpl, at.lat, at.lng); } catch (e) { place = null; }
+      let place = null, provider = bk ? "barikoi" : "nominatim";
+      if (bk) {
+        try { place = await barikoiReverse(fetchImpl, env, at.lat, at.lng); } catch (e) { place = null; }
+      }
+      if (!place) {
+        provider = "nominatim";
+        try { place = await nominatimReverse(fetchImpl, at.lat, at.lng); } catch (e) { place = null; }
+      }
       if (!place) {
         provider = "photon";
         try { place = await photonReverse(fetchImpl, at.lat, at.lng); } catch (e) { place = null; }
@@ -1175,7 +1310,7 @@ async function route(req, env, fetchImpl, url, p, method) {
     if (prevRaw) {
       try {
         const prev = JSON.parse(prevRaw);
-        if (prev && prev.at && now - prev.at < 4000) return json({ ok: true, saved: false, throttled: true, at: prev.at });
+        if (prev && prev.at && now - prev.at < TRACK_MIN_INTERVAL_MS) return json({ ok: true, saved: false, throttled: true, at: prev.at });
       } catch (e) {}
     }
     const track = { lat: +lat.toFixed(6), lng: +lng.toFixed(6), at: now };

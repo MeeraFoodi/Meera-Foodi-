@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:meera_ui/meera_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -20,7 +19,7 @@ import '../widgets/route_parts.dart';
 /// Live ride / parcel tracking: full map with the rider's GPS, status stepper,
 /// pickup PIN, rider card with call button, cancel and post-trip rating.
 ///
-/// Polls `GET /v1/bookings/<id>` every 3.6 s while the booking is searching or
+/// Polls `GET /v1/bookings/<id>` every 5 s while the booking is searching or
 /// on the road and stops as soon as it is completed, cancelled or expired.
 class BookingTrackScreen extends StatefulWidget {
   const BookingTrackScreen({super.key, required this.bookingId, required this.kind});
@@ -33,9 +32,9 @@ class BookingTrackScreen extends StatefulWidget {
 }
 
 class _BookingTrackScreenState extends State<BookingTrackScreen> {
-  static const Duration _pollEvery = Duration(milliseconds: 3600);
+  static const Duration _pollEvery = Duration(seconds: 5);
 
-  final MapController _map = MapController();
+  final MfMapController _map = MfMapController();
   MfBooking? _booking;
   bool _loading = true;
   String? _error;
@@ -149,6 +148,7 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
 
   /// Keeps the road route in sync with the booking stage:
   ///  - accepted + rider GPS: rider -> pickup, refetched as the rider moves;
+  ///  - arrived / in_progress + rider GPS: rider -> drop, refetched as the rider moves;
   ///  - every other stage: pickup -> drop.
   void _syncRoute(MfBooking b) {
     final rider = _riderPoint;
@@ -160,14 +160,18 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
     }
     final LatLng from;
     final LatLng to;
+    final live = stage == CustomerRouteStage.toPickup || stage == CustomerRouteStage.toDrop;
     if (stage == CustomerRouteStage.toPickup) {
       from = rider!;
       to = LatLng(b.pickup.lat, b.pickup.lng);
+    } else if (stage == CustomerRouteStage.toDrop) {
+      from = rider!;
+      to = LatLng(b.drop.lat, b.drop.lng);
     } else {
       from = LatLng(b.pickup.lat, b.pickup.lng);
       to = LatLng(b.drop.lat, b.drop.lng);
     }
-    final refresh = stage == CustomerRouteStage.toPickup
+    final refresh = live
         ? trackShouldRefreshRoute(
             lastLat: _routeOriginLat,
             lastLng: _routeOriginLng,
@@ -245,9 +249,13 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
     final pickup = LatLng(b.pickup.lat, b.pickup.lng);
     final drop = LatLng(b.drop.lat, b.drop.lng);
     final pts = <LatLng>[];
-    if (_stageFor(b) == CustomerRouteStage.toPickup && rider != null) {
+    final stage = _stageFor(b);
+    if (stage == CustomerRouteStage.toPickup && rider != null) {
       // Rider is heading to the customer: frame rider + pickup.
       pts.addAll([pickup, rider]);
+    } else if (stage == CustomerRouteStage.toDrop && rider != null) {
+      // Rider is on the way to the destination: frame rider + drop.
+      pts.addAll([drop, rider]);
     } else {
       pts.addAll([pickup, drop]);
       if (rider != null) {
@@ -255,12 +263,10 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
         if (d < 40000) pts.add(rider);
       }
     }
-    _map.fitCamera(
-      CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(pts),
-        padding: const EdgeInsets.fromLTRB(46, 46, 46, 46),
-        maxZoom: 15.5,
-      ),
+    _map.fitPoints(
+      pts,
+      padding: const EdgeInsets.fromLTRB(46, 46, 46, 46),
+      maxZoom: 15.5,
     );
   }
 
@@ -494,57 +500,31 @@ class _BookingTrackScreenState extends State<BookingTrackScreen> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: FlutterMap(
-                mapController: _map,
-                options: MapOptions(
-                  initialCenter: pickup,
-                  initialZoom: 14,
-                  minZoom: 9,
-                  maxZoom: 19,
-                  backgroundColor: context.mfSurface2,
-                  interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-                  onMapReady: () {
-                    _mapReady = true;
-                    if (_booking != null) _fitIfNeeded(_booking!, force: true);
-                  },
-                ),
-                children: [
-                  const MfTileLayer(),
-                  if (line.length >= 2)
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(points: line, strokeWidth: 7, color: Colors.white.withValues(alpha: 0.9)),
-                        Polyline(points: line, strokeWidth: 4, color: accent),
-                      ],
-                    ),
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: pickup,
-                        width: 36,
-                        height: 36,
-                        child: MfMapPin(color: accent, icon: Icons.my_location_rounded),
-                      ),
-                      Marker(
-                        point: drop,
-                        width: 36,
-                        height: 36,
-                        child: const MfMapPin(color: MfColors.danger, icon: Icons.location_on_rounded),
-                      ),
-                      if (rider != null)
-                        Marker(
-                          point: rider,
-                          width: 40,
-                          height: 40,
-                          child: MfMapPin(
-                            color: MfColors.brand,
-                            icon: bookingServiceIcon(b.kind, b.service),
-                            size: 40,
-                          ),
-                        ),
-                    ],
-                  ),
+              child: MfMapView(
+                initialCenter: pickup,
+                initialZoom: 14,
+                minZoom: 9,
+                maxZoom: 19,
+                controller: _map,
+                lines: [
+                  if (line.length >= 2) MfMapLine(points: line, color: accent, width: 4),
                 ],
+                markers: [
+                  MfMapMarker(point: pickup, color: accent, icon: Icons.my_location_rounded),
+                  MfMapMarker(point: drop, color: MfColors.danger, icon: Icons.location_on_rounded),
+                  if (rider != null)
+                    MfMapMarker(
+                      point: rider,
+                      color: MfColors.brand,
+                      icon: bookingServiceIcon(b.kind, b.service),
+                      size: 40,
+                      isRider: true,
+                    ),
+                ],
+                onReady: () {
+                  _mapReady = true;
+                  if (_booking != null) _fitIfNeeded(_booking!, force: true);
+                },
               ),
             ),
             if (eta != null)

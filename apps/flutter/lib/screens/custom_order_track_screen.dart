@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:meera_ui/meera_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -22,7 +21,7 @@ import '../widgets/route_parts.dart';
 /// any extra charge added by the rider), delivery PIN, cancel before pickup
 /// and post-delivery rating.
 ///
-/// Polls `GET /v1/orders/<id>` every 3.6 s while the order is active so an
+/// Polls `GET /v1/orders/<id>` every 5 s while the order is active so an
 /// extra charge added by the rider updates the customer's total live.
 class CustomOrderTrackScreen extends StatefulWidget {
   const CustomOrderTrackScreen({super.key, required this.orderId});
@@ -34,9 +33,18 @@ class CustomOrderTrackScreen extends StatefulWidget {
 }
 
 class _CustomOrderTrackScreenState extends State<CustomOrderTrackScreen> {
-  static const Duration _pollEvery = Duration(milliseconds: 3600);
+  static const Duration _pollEvery = Duration(seconds: 5);
 
-  final MapController _map = MapController();
+  final MfMapController _map = MfMapController();
+  List<List<double>> _route = const <List<double>>[];
+  String _routeKey = '';
+  int _routeToken = 0;
+  bool _routeLoading = false;
+  double? _routeDistanceM;
+  double? _routeDurationS;
+  double? _routeOriginLat;
+  double? _routeOriginLng;
+  DateTime? _routeFetchedAt;
   MfOrder? _order;
   bool _loading = true;
   String? _error;
@@ -103,6 +111,7 @@ class _CustomOrderTrackScreenState extends State<CustomOrderTrackScreen> {
         if (o.ratingStars != null) _ratingChoice = o.ratingStars;
       });
       _syncPolling(o);
+      _syncRoute(o);
       _fitIfNeeded(o);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -124,6 +133,96 @@ class _CustomOrderTrackScreenState extends State<CustomOrderTrackScreen> {
     if (o == null || loc == null || !o.isActive) return null;
     if (loc.lat == 0 && loc.lng == 0) return null;
     return LatLng(loc.lat, loc.lng);
+  }
+
+  void _syncRoute(MfOrder o) {
+    final rider = _riderPoint;
+    if (rider == null || !o.isActive) {
+      if (_routeKey.isNotEmpty) {
+        _routeKey = '';
+        _routeToken++;
+        setState(() {
+          _route = const <List<double>>[];
+          _routeDistanceM = null;
+          _routeDurationS = null;
+          _routeLoading = false;
+          _routeOriginLat = null;
+          _routeOriginLng = null;
+          _routeFetchedAt = null;
+        });
+      }
+      return;
+    }
+    final drop = LatLng(o.drop.lat, o.drop.lng);
+    final key = '${o.id}:toDrop';
+    if (key != _routeKey) {
+      _routeKey = key;
+      _routeToken++;
+      _route = const <List<double>>[];
+      _routeDistanceM = null;
+      _routeDurationS = null;
+      _routeLoading = false;
+      _routeOriginLat = null;
+      _routeOriginLng = null;
+      _routeFetchedAt = null;
+    }
+    final refresh = trackShouldRefreshRoute(
+      lastLat: _routeOriginLat,
+      lastLng: _routeOriginLng,
+      lat: rider.latitude,
+      lng: rider.longitude,
+      lastAt: _routeFetchedAt,
+      now: DateTime.now(),
+    );
+    if (refresh && !_routeLoading) _fetchRoute(key, rider, drop);
+  }
+
+  Future<void> _fetchRoute(String key, LatLng from, LatLng to) async {
+    final api = AppScope.read(context).api;
+    final token = ++_routeToken;
+    final startedAt = DateTime.now();
+    setState(() => _routeLoading = true);
+    RouteEstimate? r;
+    try {
+      r = await api.route(
+        fromLat: from.latitude,
+        fromLng: from.longitude,
+        toLat: to.latitude,
+        toLng: to.longitude,
+      );
+    } catch (_) {
+      r = null;
+    }
+    if (!mounted || _routeKey != key || _routeToken != token) return;
+    final double distanceM;
+    final double durationS;
+    final List<List<double>> geometry;
+    if (r != null && r.geometry.length >= 2) {
+      geometry = r.geometry;
+      distanceM = r.distanceM;
+      durationS = r.durationS;
+    } else {
+      final fb = trackFallbackEstimate(
+        straightM: trackHaversineMeters(from.latitude, from.longitude, to.latitude, to.longitude),
+        kind: 'order',
+        service: 'custom',
+      );
+      geometry = [
+        [from.latitude, from.longitude],
+        [to.latitude, to.longitude],
+      ];
+      distanceM = fb.distanceM;
+      durationS = fb.durationS;
+    }
+    setState(() {
+      _route = geometry;
+      _routeDistanceM = distanceM;
+      _routeDurationS = durationS;
+      _routeLoading = false;
+      _routeOriginLat = from.latitude;
+      _routeOriginLng = from.longitude;
+      _routeFetchedAt = startedAt;
+    });
   }
 
   void _fitIfNeeded(MfOrder o) {
@@ -148,12 +247,10 @@ class _CustomOrderTrackScreenState extends State<CustomOrderTrackScreen> {
       _map.move(drop, 14);
       return;
     }
-    _map.fitCamera(
-      CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(pts),
-        padding: const EdgeInsets.fromLTRB(46, 46, 46, 46),
-        maxZoom: 15.5,
-      ),
+    _map.fitPoints(
+      pts,
+      padding: const EdgeInsets.fromLTRB(46, 46, 46, 46),
+      maxZoom: 15.5,
     );
   }
 
@@ -363,6 +460,18 @@ class _CustomOrderTrackScreenState extends State<CustomOrderTrackScreen> {
   Widget _mapCard(BuildContext context, AppState state, MfOrder o, Color accent) {
     final rider = _riderPoint;
     final drop = LatLng(o.drop.lat, o.drop.lng);
+    final line = _route.map((p) => LatLng(p[0], p[1])).toList(growable: false);
+    String? eta;
+    if (rider != null && o.isActive) {
+      final dist = _routeDistanceM;
+      final dur = _routeDurationS;
+      eta = dist == null || dur == null
+          ? state.t('trackRouteUpdating')
+          : state
+              .t('orderToCustomerEta')
+              .replaceAll('{km}', kmFor(state.isBn, dist / 1000))
+              .replaceAll('{min}', minFor(state.isBn, (dur / 60).round().clamp(1, 999)));
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(MfRadii.xl),
       child: SizedBox(
@@ -370,42 +479,46 @@ class _CustomOrderTrackScreenState extends State<CustomOrderTrackScreen> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: FlutterMap(
-                mapController: _map,
-                options: MapOptions(
-                  initialCenter: drop,
-                  initialZoom: 14,
-                  minZoom: 9,
-                  maxZoom: 19,
-                  backgroundColor: context.mfSurface2,
-                  interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-                  onMapReady: () {
-                    _mapReady = true;
-                    if (_order != null) _fitIfNeeded(_order!);
-                  },
-                ),
-                children: [
-                  const MfTileLayer(),
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: drop,
-                        width: 38,
-                        height: 38,
-                        child: const MfMapPin(color: MfColors.danger, icon: Icons.location_on_rounded),
-                      ),
-                      if (rider != null)
-                        Marker(
-                          point: rider,
-                          width: 40,
-                          height: 40,
-                          child: MfMapPin(color: accent, icon: Icons.two_wheeler_rounded, size: 40),
-                        ),
-                    ],
-                  ),
+              child: MfMapView(
+                initialCenter: drop,
+                initialZoom: 14,
+                minZoom: 9,
+                maxZoom: 19,
+                controller: _map,
+                lines: [
+                  if (line.length >= 2) MfMapLine(points: line, color: accent, width: 4),
                 ],
+                markers: [
+                  MfMapMarker(point: drop, color: MfColors.danger, icon: Icons.location_on_rounded, size: 38),
+                  if (rider != null)
+                    MfMapMarker(point: rider, color: accent, icon: Icons.two_wheeler_rounded, size: 40, isRider: true),
+                ],
+                onReady: () {
+                  _mapReady = true;
+                  if (_order != null) _fitIfNeeded(_order!);
+                },
               ),
             ),
+            if (eta != null)
+              Positioned(
+                left: 8,
+                top: 8,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 230),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: context.mfSurface,
+                    borderRadius: BorderRadius.circular(MfRadii.pill),
+                    border: Border.all(color: accent.withValues(alpha: 0.35)),
+                  ),
+                  child: Text(
+                    eta,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.mfText.labelMedium?.copyWith(fontSize: 12, color: context.mfInk),
+                  ),
+                ),
+              ),
             Positioned(
               right: 8,
               top: 8,

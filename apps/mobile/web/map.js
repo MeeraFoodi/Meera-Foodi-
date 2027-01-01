@@ -1,12 +1,15 @@
-/* Meera Foodi — live map (MapLibre GL JS + OpenStreetMap tiles, road routes and rider GPS via the Worker).
+/* Meera Foodi — live map (MapLibre GL JS + OpenFreeMap vector styles, road routes and rider GPS via the Worker).
  *
- * - Tiles: OpenStreetMap standard raster tiles (© OpenStreetMap contributors, ODbL) rendered by MapLibre.
- * - Route: Worker GET /v1/route (OpenRouteService when ORS_API_KEY is set, public OSRM otherwise) gives the
- *   real road line + distance + duration. While it loads (or offline) a straight line is drawn instead.
- * - Rider: Worker GET /v1/track/get?code=<trackCode> is polled every 4s while the trip is active. A fresh GPS
+ * - Map: OpenFreeMap free vector styles (https://openfreemap.org): Liberty in light mode, OpenFreeMap's own
+ *   dark style in dark mode (both keep road, area, mosque, school and market label layers; no CSS inversion).
+ * - Route: Worker GET /v1/route (public OSRM road routing, optional ORS fallback) gives the real road line,
+ *   distance and duration. While a rider GPS fix is fresh the route is recalculated from the rider to the
+ *   current target (pickup/store before pickup, then drop) as the rider moves. While it loads (or offline) a
+ *   straight line is drawn instead.
+ * - Rider: Worker GET /v1/track/get?code=<trackCode> is polled every 5s while the trip is active. A fresh GPS
  *   fix from the rider portal wins; otherwise the rider is shown moving along the road at the view's progress.
  * - Fallback: MapLibre needs WebGL2. When it is missing (old WebView / GPU off) supported() returns false and
- *   the bundled OpenStreetMap mosaic in media.js stays visible — nothing here runs.
+ *   the bundled map mosaic in media.js stays visible — nothing here runs.
  *
  * media.js renders the .live-map card and embeds an empty kept <div class="map-gl" data-keep="mfgl:…">.
  * app.js preserves that node across its 1-second soft re-renders and calls MFMap.sync(view) afterwards.
@@ -14,14 +17,18 @@
 var MFMap = (function () {
   "use strict";
 
-  var TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-  var ROUTE_CACHE = "meerafoodi.route.v2:";
+  var STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty";
+  var STYLE_DARK = "https://tiles.openfreemap.org/styles/dark";
+  var MAP_ATTR = "© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors";
+  var ROUTE_CACHE = "meerafoodi.route.v3:";
   var FIX_CACHE = "meerafoodi.track.v1:";
-  var ROUTE_PROFILE = "driving-car";     // ORS/OSRM road profile for every trip (bikes use the road profile too)
+  var ROUTE_PROFILE = "driving-car";     // Worker maps this to OSRM driving / ORS driving-car
   var ROUTE_TTL = 6 * 60 * 60 * 1000;    // browser-side route cache; the Worker keeps its own 7-day KV cache
   var ROUTE_RETRY = 30 * 1000;           // wait before asking the Worker again after a failed route lookup
-  var POLL_MS = 4000;                    // rider position poll (matches tracking.minIntervalMs on the Worker)
+  var POLL_MS = 5000;                    // rider position poll (matches tracking.minIntervalMs on the Worker)
   var FIX_TTL = 75 * 1000;               // a GPS fix older than this is ignored (the Worker flags stale after 60s)
+  var LIVE_ROUTE_MIN_MOVE_KM = 0.04;     // recalc the rider route after ~40 m of movement
+  var LIVE_ROUTE_MAX_AGE = 10 * 1000;    // ...or every 10s while the rider fix is fresh
   var instances = {};                    // key -> instance (one per tracked booking map on screen)
   var support;                           // cached result of supported()
 
@@ -40,6 +47,10 @@ var MFMap = (function () {
     return { lat: lat, lng: lng };
   }
   function setText(el, txt) { if (el && el.textContent !== txt) el.textContent = txt; }
+  function isDark() {
+    try { return document.documentElement.getAttribute("data-theme") === "dark"; } catch (e) { return false; }
+  }
+  function styleFor(dark) { return dark ? STYLE_DARK : STYLE_LIGHT; }
 
   /* ------------------------------ capability ---------------------------- */
   function supported() {
@@ -64,13 +75,13 @@ var MFMap = (function () {
     } catch (e) {}
     return null;
   }
-  function fetchRoute(a, b) {
+  function fetchRoute(a, b, cache) {
     if (!window.MFAuth || typeof MFAuth.api !== "function") return Promise.resolve(null);
     var path = "/v1/route?from=" + fmtLL(a) + "&to=" + fmtLL(b) + "&profile=" + encodeURIComponent(ROUTE_PROFILE);
     return MFAuth.api(path, "GET", null, 10000).then(function (r) {
       if (!r || !r.ok || !r.geometry || r.geometry.length < 2) return null;
       var out = { at: Date.now(), geometry: r.geometry, distanceM: r.distanceM || 0, durationS: r.durationS || 0, provider: r.provider || "" };
-      try { window.localStorage.setItem(routeCacheKey(a, b), JSON.stringify(out)); } catch (e) {}
+      if (cache !== false) { try { window.localStorage.setItem(routeCacheKey(a, b), JSON.stringify(out)); } catch (e) {} }
       return out;
     }).catch(function () { return null; });
   }
@@ -103,12 +114,24 @@ var MFMap = (function () {
     }
     return { pts: pts, cum: cum, total: total, road: road };
   }
+  function liveTarget(inst) {
+    var d = inst.data;
+    var fresh = freshFix(inst) && !d.done && d.active && d.t > -0.5;
+    if (!fresh) return null;
+    var pickupPhase = d.t <= 0.15;        // rider is still heading to the pickup / store
+    return {
+      from: { lat: +inst.fix.lat, lng: +inst.fix.lng },
+      to: pickupPhase ? d.from : d.to
+    };
+  }
   function currentGeo(inst) {
-    var d = inst.data, k = fmtLL(d.from) + ">" + fmtLL(d.to);
-    if (inst.route && inst.routeKey === k && inst.route.geometry && inst.route.geometry.length > 1) {
-      return { pts: inst.route.geometry, road: true };
+    var d = inst.data;
+    var live = liveTarget(inst);
+    var from = live ? live.from : d.from, to = live ? live.to : d.to;
+    if (inst.route && inst.route.geometry && inst.route.geometry.length > 1) {
+      return { pts: inst.route.geometry, road: true, from: from, to: to };
     }
-    return { pts: [[d.from.lat, d.from.lng], [d.to.lat, d.to.lng]], road: false };
+    return { pts: [[from.lat, from.lng], [to.lat, to.lng]], road: false, from: from, to: to };
   }
   /* Position on the line for progress t (0 pickup → 1 drop). t < 0 puts the rider just behind the pickup. */
   function pointAlong(geo, t) {
@@ -226,8 +249,9 @@ var MFMap = (function () {
   function drawRoute(inst) {
     if (!inst.ready || !inst.map) return;
     var geo = currentGeo(inst);
-    if (!inst.geo || inst.geo.pts !== geo.pts) {
+    if (!inst.geo || inst.geo.pts !== geo.pts || inst.geo.road !== geo.road) {
       inst.geo = prepGeo(geo.pts, geo.road);
+      inst.geoFrom = geo.from; inst.geoTo = geo.to;
       if (!inst.layersAdded) { try { addLayers(inst); } catch (e) {} }
       try {
         var src = inst.map.getSource("mf-route");
@@ -235,25 +259,52 @@ var MFMap = (function () {
         inst.map.setPaintProperty("mf-route-line", "line-color", inst.data.done ? "#0E5A44" : "#D62839");
       } catch (e) {}
     }
-    var fk = fmtLL(inst.data.from) + ">" + fmtLL(inst.data.to) + ":" + (inst.geo.road ? "road" : "approx");
-    if (inst.fitKey !== fk) { inst.fitKey = fk; fit(inst); }
+    /* Only auto-fit for the static pickup/drop overview; while a rider live route refreshes keep the camera still. */
+    var fk = fmtLL(inst.data.from) + ">" + fmtLL(inst.data.to);
+    if (!geo.road || !liveTarget(inst)) {
+      if (inst.fitKey !== fk) { inst.fitKey = fk; fit(inst); }
+    }
   }
 
   /* ------------------------------ route lookup -------------------------- */
   function ensureRoute(inst) {
-    var d = inst.data, k = fmtLL(d.from) + ">" + fmtLL(d.to);
-    if (inst.routeKey === k || inst.routeInFlight === k) return;
-    if (inst.routeFailedKey === k && Date.now() - inst.routeFailedAt < ROUTE_RETRY) return;
-    var cached = readRoute(d.from, d.to);
-    if (cached) { inst.routeKey = k; inst.route = cached; return; }
+    var d = inst.data, baseKey = fmtLL(d.from) + ">" + fmtLL(d.to);
+    var live = liveTarget(inst);
+    var from = live ? live.from : d.from, to = live ? live.to : d.to;
+    var k = live ? "live:" + fmtLL(from) + ">" + fmtLL(to) : baseKey;
+    var keepLive = !!live && typeof inst.routeKey === "string" && inst.routeKey.indexOf("live:") === 0 && inst.routeKey === k;
+    var moved = !inst.routeOrigin || !live || kmBetween(inst.routeOrigin, from) >= LIVE_ROUTE_MIN_MOVE_KM;
+    var stale = live && Date.now() - (inst.routeAt || 0) >= LIVE_ROUTE_MAX_AGE;
+    if (keepLive && !moved && !stale) return;
+    if (inst.routeInFlight) return;   // one road-route request at a time per map
+    if (!live && inst.routeKey === baseKey) return;
+    if (!live && inst.routeFailedKey === baseKey && Date.now() - inst.routeFailedAt < ROUTE_RETRY) return;
+    if (!live) {
+      var cached = readRoute(d.from, d.to);
+      if (cached) { inst.routeKey = baseKey; inst.route = cached; inst.routeOrigin = null; inst.routeAt = Date.now(); inst.routeLive = false; return; }
+    }
     if (!window.MFAuth || typeof MFAuth.api !== "function") return;
+    var seq = ++inst.routeSeq;
     inst.routeInFlight = k;
-    fetchRoute(d.from, d.to).then(function (r) {
+    fetchRoute(from, to, !live).then(function (r) {
       if (inst.routeInFlight === k) inst.routeInFlight = "";
-      if (inst.destroyed) return;
-      if (fmtLL(inst.data.from) + ">" + fmtLL(inst.data.to) !== k) return;  // view moved on; sync() will ask again
-      if (!r) { inst.routeFailedKey = k; inst.routeFailedAt = Date.now(); return; }
+      if (inst.destroyed || inst.routeSeq !== seq) return;
+      var curLive = liveTarget(inst);
+      if (live) {
+        if (!curLive || kmBetween(curLive.from, from) >= LIVE_ROUTE_MIN_MOVE_KM || !inst.data.active || inst.data.done) return;
+      } else if (fmtLL(inst.data.from) + ">" + fmtLL(inst.data.to) !== baseKey) {
+        return;  // view moved on; sync() will ask again
+      }
+      if (!r) {
+        if (!live) { inst.routeFailedKey = baseKey; inst.routeFailedAt = Date.now(); }
+        else { inst.routeAt = Date.now() - LIVE_ROUTE_MAX_AGE + 5000; } // retry live route on next tick
+        return;
+      }
+      if (inst.routeKey === k && inst.route && !moved && !stale && live) return;
       inst.routeKey = k; inst.route = r;
+      inst.routeOrigin = live ? { lat: from.lat, lng: from.lng } : null;
+      inst.routeAt = Date.now();
+      inst.routeLive = !!live;
       apply(inst);
     });
   }
@@ -281,28 +332,37 @@ var MFMap = (function () {
     if (!d.active || d.done || d.t <= -0.5) return;          // static / waiting views keep the server-rendered text
     var distEl = wrap.querySelector(".map-dist");
     var usingGps = freshFix(inst);
+    var live = liveTarget(inst);
+    var liveRoute = live && inst.route && inst.routeLive && inst.geo && inst.geo.road ? inst.route : null;
     var kmLeft;
-    if (usingGps) {
-      kmLeft = kmBetween({ lat: +inst.fix.lat, lng: +inst.fix.lng }, d.to);
+    if (liveRoute && liveRoute.distanceM > 0) {
+      kmLeft = liveRoute.distanceM / 1000;
+    } else if (usingGps) {
+      kmLeft = live && kmBetween({ lat: +inst.fix.lat, lng: +inst.fix.lng }, live.to) || kmBetween({ lat: +inst.fix.lat, lng: +inst.fix.lng }, d.to);
     } else {
       var u = Math.max(0, Math.min(1, d.t));
       var totalKm = d.tripKm || (inst.geo ? inst.geo.total : kmBetween(d.from, d.to));
       kmLeft = totalKm * (1 - u);
     }
+    var liveMins = liveRoute && liveRoute.durationS > 0 ? Math.max(1, Math.round(liveRoute.durationS / 60)) : 0;
     if (distEl) {
       var num = kmLeft < 10 ? kmLeft.toFixed(1) : String(Math.round(kmLeft));
       var txt = (usingGps || d.t > 0.02)
         ? MF.L("গন্তব্য থেকে ", "To destination: ") + "<b>" + MF.num(num) + " " + MF.L("কিমি বাকি", "km left") + "</b>"
         : MF.L("রাইডার ", "Rider ") + "<b>" + MF.num(num) + " " + MF.L("কিমি দূরে", "km away") + "</b>";
+      if (liveMins > 0) txt += " · " + MF.num(String(liveMins)) + " " + MF.L("মিনিট", "min");
       if (usingGps) txt += ' <span class="map-gps-tag">GPS</span>';
       if (distEl.getAttribute("data-gl") !== txt) { distEl.innerHTML = txt; distEl.setAttribute("data-gl", txt); }
     }
-    /* Road-route ETA when the Worker returned one: total road duration × remaining fraction. */
+    /* Road-route ETA when the Worker returned one: live route duration, else total × remaining fraction. */
     var etaEl = wrap.querySelector(".map-eta-chip");
-    if (etaEl && inst.geo && inst.geo.road && inst.route && inst.route.durationS > 0) {
-      var frac = Math.max(0, Math.min(1, d.t));
-      var remain = Math.max(20, inst.route.durationS * (1 - frac));
-      setText(etaEl, MF.fmtDuration(remain));
+    if (etaEl) {
+      if (liveRoute && liveRoute.durationS > 0) {
+        setText(etaEl, MF.fmtDuration(Math.max(20, liveRoute.durationS)));
+      } else if (inst.geo && inst.geo.road && inst.route && inst.route.durationS > 0 && !inst.routeLive) {
+        var frac = Math.max(0, Math.min(1, d.t));
+        setText(etaEl, MF.fmtDuration(Math.max(20, inst.route.durationS * (1 - frac))));
+      }
     }
   }
 
@@ -334,6 +394,8 @@ var MFMap = (function () {
         inst.fix = null;
       }
       positionRider(inst);
+      ensureRoute(inst);
+      drawRoute(inst);
       updateOverlays(inst);
     });
   }
@@ -357,6 +419,8 @@ var MFMap = (function () {
   function destroy(inst) {
     inst.destroyed = true;
     if (inst.pollTimer) { clearInterval(inst.pollTimer); inst.pollTimer = null; }
+    try { if (inst.themeObs) inst.themeObs.disconnect(); } catch (e) {}
+    inst.themeObs = null;
     try { if (inst.resizeObs) inst.resizeObs.disconnect(); } catch (e) {}
     inst.resizeObs = null;
     inst.markers = null;
@@ -368,21 +432,17 @@ var MFMap = (function () {
     var inst = {
       key: key, el: el, data: d, map: null, ready: false, tileOk: false, destroyed: false,
       markers: null, geo: null, layersAdded: false, fitKey: "", riderPos: null,
-      routeKey: "", routeInFlight: "", routeFailedKey: "", routeFailedAt: 0, route: null,
+      routeKey: "", routeInFlight: "", routeFailedKey: "", routeFailedAt: 0, route: null, routeLive: false,
+      routeOrigin: null, routeAt: 0, routeSeq: 0, styleDark: isDark(), themeObs: null, geoTarget: null,
       fix: readFix(d.track), pollTimer: null, pollBusy: false, resizeObs: null
     };
     try {
       inst.map = new window.maplibregl.Map({
         container: el,
-        style: {
-          version: 8,
-          name: "Meera Foodi — OpenStreetMap",
-          sources: { osm: { type: "raster", tiles: [TILE_URL], tileSize: 256, maxzoom: 19, attribution: "© OpenStreetMap contributors" } },
-          layers: [{ id: "osm", type: "raster", source: "osm" }]
-        },
+        style: styleFor(inst.styleDark),
         center: [(d.from.lng + d.to.lng) / 2, (d.from.lat + d.to.lat) / 2],
-        zoom: 12, minZoom: 9, maxZoom: 17,
-        interactive: false, attributionControl: false, fadeDuration: 0, refreshExpiredTiles: false
+        zoom: 12, minZoom: 9, maxZoom: 18,
+        interactive: false, attributionControl: false, fadeDuration: 0
       });
     } catch (err) {
       if (window.console && console.warn) console.warn("Meera map: MapLibre could not start; using the bundled map.", err);
@@ -393,19 +453,44 @@ var MFMap = (function () {
     var map = inst.map;
     /* Offline or blocked tiles fire 'error' events; swallow them so the bundled fallback simply stays. */
     map.on("error", function () {});
-    /* First successfully loaded raster tile → reveal the live map (replaces the bundled OSM mosaic). */
-    map.on("data", function (e) {
-      if (!e || e.sourceId !== "osm" || !e.tile || inst.tileOk || inst.destroyed || !inst.map) return;
+    var reveal = function () {
+      if (inst.tileOk || inst.destroyed || !inst.map) return;
       inst.tileOk = true;
       try { inst.map.resize(); } catch (err) {}
       try { apply(inst); } catch (err) {}
+    };
+    /* Reveal the live map once OpenFreeMap vector tiles / glyphs really arrive; offline the bundled mosaic stays. */
+    map.on("data", function (e) {
+      if (!e || inst.tileOk || inst.destroyed || !inst.map) return;
+      if (e.sourceId !== "openmaptiles" && e.sourceId !== "ne2_shaded") return;
+      if (e.tile || e.isSourceLoaded) reveal();
     });
-    map.on("load", function () {
+    map.on("idle", function () { if (inst.ready) reveal(); });
+    var styleReady = function () {
       if (inst.destroyed || !inst.map) return;
       inst.ready = true;
+      inst.geo = null;
+      inst.layersAdded = false;
+      try { addLayers(inst); } catch (e) {}
       apply(inst);
       setTimeout(function () { if (!inst.destroyed && inst.map) { try { inst.map.resize(); } catch (e) {} apply(inst); } }, 80);
-    });
+    };
+    map.on("load", styleReady);
+    map.on("style.load", styleReady);
+    /* Follow the app light/dark toggle: swap to OpenFreeMap's dark style (labels kept), never CSS inversion. */
+    try {
+      if (window.MutationObserver) {
+        inst.themeObs = new MutationObserver(function () {
+          if (inst.destroyed || !inst.map) return;
+          var dark = isDark();
+          if (dark === inst.styleDark) return;
+          inst.styleDark = dark;
+          inst.tileOk = false;
+          try { inst.map.setStyle(styleFor(dark)); } catch (e) {}
+        });
+        inst.themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      }
+    } catch (e) { inst.themeObs = null; }
     if (window.ResizeObserver) {
       try {
         inst.resizeObs = new ResizeObserver(function () {

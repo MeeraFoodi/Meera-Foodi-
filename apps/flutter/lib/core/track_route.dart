@@ -5,17 +5,24 @@ enum CustomerRouteStage {
   /// Rider accepted and their live GPS is known: rider -> pickup.
   toPickup,
 
-  /// Pickup -> drop preview/trip route (searching, arrived, in progress,
-  /// completed, or accepted while the rider's GPS fix is not available yet).
+  /// Rider has picked up / started the trip: rider -> drop, refreshed as the
+  /// rider moves so the route line follows their real position.
+  toDrop,
+
+  /// Pickup -> drop preview/trip route (searching, completed, cancelled, or
+  /// accepted while the rider's GPS fix is not available yet).
   trip,
 }
 
 /// Decides the tracking route for the current booking state.
 ///
-/// Only `accepted` bookings with a live rider point use the rider->pickup
-/// route; every other stage shows the pickup->drop route.
+/// `accepted` with a live rider point shows rider -> pickup; `arrived` /
+/// `in_progress` with a live rider point shows rider -> drop; every other
+/// stage shows the pickup -> drop route.
 CustomerRouteStage customerRouteStage({required String status, required bool hasRiderPoint}) {
-  if (status == 'accepted' && hasRiderPoint) return CustomerRouteStage.toPickup;
+  if (!hasRiderPoint) return CustomerRouteStage.trip;
+  if (status == 'accepted') return CustomerRouteStage.toPickup;
+  if (status == 'arrived' || status == 'in_progress') return CustomerRouteStage.toDrop;
   return CustomerRouteStage.trip;
 }
 
@@ -30,8 +37,9 @@ double trackHaversineMeters(double lat1, double lng1, double lat2, double lng2) 
   return 2 * r * math.asin(math.min(1.0, math.sqrt(s.toDouble())));
 }
 
-/// Whether the pickup route should be refetched for a moved rider fix.
-/// Refetches after [minMoveM] metres of movement or [maxAge] seconds.
+/// Whether a live rider route should be refetched for a moved rider fix.
+/// Refetches after [minMoveM] metres of movement or [maxAge] seconds, so a
+/// 5-second rider GPS update keeps the drawn route and ETA current.
 bool trackShouldRefreshRoute({
   required double? lastLat,
   required double? lastLng,
@@ -39,8 +47,8 @@ bool trackShouldRefreshRoute({
   required double lng,
   required DateTime? lastAt,
   required DateTime now,
-  double minMoveM = 60,
-  Duration maxAge = const Duration(seconds: 15),
+  double minMoveM = 40,
+  Duration maxAge = const Duration(seconds: 10),
 }) {
   if (lastLat == null || lastLng == null || lastAt == null) return true;
   if (now.difference(lastAt) >= maxAge) return true;
@@ -77,8 +85,12 @@ Uri? trackTelUri(String phone) {
 
 /// Route stage for a food / grocery / shop order on the customer map:
 /// while the rider is heading to the store (`accepted` + live rider GPS) the
-/// map shows rider -> store; every other stage shows store -> customer.
+/// map shows rider -> store; after pickup (`arrived` / `picked_up` + live
+/// rider GPS) it shows rider -> customer, refreshed as the rider moves; every
+/// other stage shows store -> customer.
 CustomerRouteStage customerOrderRouteStage({required String status, required bool hasRiderPoint}) {
-  if (status == 'accepted' && hasRiderPoint) return CustomerRouteStage.toPickup;
+  if (!hasRiderPoint) return CustomerRouteStage.trip;
+  if (status == 'accepted') return CustomerRouteStage.toPickup;
+  if (status == 'arrived' || status == 'picked_up') return CustomerRouteStage.toDrop;
   return CustomerRouteStage.trip;
 }

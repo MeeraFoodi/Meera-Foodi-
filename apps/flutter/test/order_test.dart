@@ -183,8 +183,8 @@ void main() {
     expect(customerOrderRouteStage(status: 'searching', hasRiderPoint: true), CustomerRouteStage.trip);
     expect(customerOrderRouteStage(status: 'accepted', hasRiderPoint: false), CustomerRouteStage.trip);
     expect(customerOrderRouteStage(status: 'accepted', hasRiderPoint: true), CustomerRouteStage.toPickup);
-    expect(customerOrderRouteStage(status: 'arrived', hasRiderPoint: true), CustomerRouteStage.trip);
-    expect(customerOrderRouteStage(status: 'picked_up', hasRiderPoint: true), CustomerRouteStage.trip);
+    expect(customerOrderRouteStage(status: 'arrived', hasRiderPoint: true), CustomerRouteStage.toDrop);
+    expect(customerOrderRouteStage(status: 'picked_up', hasRiderPoint: true), CustomerRouteStage.toDrop);
     expect(customerOrderRouteStage(status: 'delivered', hasRiderPoint: false), CustomerRouteStage.trip);
     final fb = trackFallbackEstimate(straightM: 1000, kind: 'order', service: 'food');
     expect(fb.distanceM, 1250);

@@ -15,6 +15,7 @@ dependencies:
   shared_preferences: ^2.3.3
   url_launcher: ^6.3.1
   flutter_map: ^8.4.0
+  maplibre_gl: ^0.28.2
   latlong2: ^0.10.1
   geolocator: ^14.2.0
   flutter_web_auth_2: ^6.1.0

@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:meera_ui/meera_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -21,7 +20,7 @@ import '../widgets/route_parts.dart';
 /// rider's GPS, status stepper, delivery PIN, bill, rider card with call
 /// button, cancel (before pickup) and post-delivery rating.
 ///
-/// Polls `GET /v1/orders/<id>` every 3.6 s while the order is active and stops
+/// Polls `GET /v1/orders/<id>` every 5 s while the order is active and stops
 /// as soon as it is delivered, cancelled or expired.
 class OrderTrackScreen extends StatefulWidget {
   const OrderTrackScreen({super.key, required this.orderId});
@@ -33,9 +32,9 @@ class OrderTrackScreen extends StatefulWidget {
 }
 
 class _OrderTrackScreenState extends State<OrderTrackScreen> {
-  static const Duration _pollEvery = Duration(milliseconds: 3600);
+  static const Duration _pollEvery = Duration(seconds: 5);
 
-  final MapController _map = MapController();
+  final MfMapController _map = MfMapController();
   MfOrder? _order;
   bool _loading = true;
   String? _error;
@@ -158,6 +157,7 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
 
   /// Keeps the road route in sync with the order stage:
   ///  - accepted + rider GPS: rider -> store, refetched as the rider moves;
+  ///  - arrived / picked_up + rider GPS: rider -> customer, refetched as the rider moves;
   ///  - every other stage: store -> customer.
   void _syncRoute(MfOrder o) {
     final rider = _riderPoint;
@@ -169,14 +169,18 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
     }
     final LatLng from;
     final LatLng to;
+    final live = stage == CustomerRouteStage.toPickup || stage == CustomerRouteStage.toDrop;
     if (stage == CustomerRouteStage.toPickup) {
       from = rider!;
       to = LatLng(o.pickup.lat, o.pickup.lng);
+    } else if (stage == CustomerRouteStage.toDrop) {
+      from = rider!;
+      to = LatLng(o.drop.lat, o.drop.lng);
     } else {
       from = LatLng(o.pickup.lat, o.pickup.lng);
       to = LatLng(o.drop.lat, o.drop.lng);
     }
-    final refresh = stage == CustomerRouteStage.toPickup
+    final refresh = live
         ? trackShouldRefreshRoute(
             lastLat: _routeOriginLat,
             lastLng: _routeOriginLng,
@@ -254,8 +258,11 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
     final pickup = LatLng(o.pickup.lat, o.pickup.lng);
     final drop = LatLng(o.drop.lat, o.drop.lng);
     final pts = <LatLng>[];
-    if (_stageFor(o) == CustomerRouteStage.toPickup && rider != null) {
+    final stage = _stageFor(o);
+    if (stage == CustomerRouteStage.toPickup && rider != null) {
       pts.addAll([pickup, rider]);
+    } else if (stage == CustomerRouteStage.toDrop && rider != null) {
+      pts.addAll([drop, rider]);
     } else {
       pts.addAll([pickup, drop]);
       if (rider != null) {
@@ -263,12 +270,10 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
         if (d < 40000) pts.add(rider);
       }
     }
-    _map.fitCamera(
-      CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(pts),
-        padding: const EdgeInsets.fromLTRB(46, 46, 46, 46),
-        maxZoom: 15.5,
-      ),
+    _map.fitPoints(
+      pts,
+      padding: const EdgeInsets.fromLTRB(46, 46, 46, 46),
+      maxZoom: 15.5,
     );
   }
 
@@ -548,53 +553,31 @@ class _OrderTrackScreenState extends State<OrderTrackScreen> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: FlutterMap(
-                mapController: _map,
-                options: MapOptions(
-                  initialCenter: store,
-                  initialZoom: 14,
-                  minZoom: 9,
-                  maxZoom: 19,
-                  backgroundColor: context.mfSurface2,
-                  interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-                  onMapReady: () {
-                    _mapReady = true;
-                    if (_order != null) _fitIfNeeded(_order!, force: true);
-                  },
-                ),
-                children: [
-                  const MfTileLayer(),
-                  if (line.length >= 2)
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(points: line, strokeWidth: 7, color: Colors.white.withValues(alpha: 0.9)),
-                        Polyline(points: line, strokeWidth: 4, color: accent),
-                      ],
-                    ),
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: store,
-                        width: 36,
-                        height: 36,
-                        child: MfMapPin(color: accent, icon: mfOrderIcon(o.service)),
-                      ),
-                      Marker(
-                        point: drop,
-                        width: 36,
-                        height: 36,
-                        child: const MfMapPin(color: MfColors.danger, icon: Icons.location_on_rounded),
-                      ),
-                      if (rider != null)
-                        Marker(
-                          point: rider,
-                          width: 40,
-                          height: 40,
-                          child: const MfMapPin(color: MfColors.brand, icon: Icons.two_wheeler_rounded, size: 40),
-                        ),
-                    ],
-                  ),
+              child: MfMapView(
+                initialCenter: store,
+                initialZoom: 14,
+                minZoom: 9,
+                maxZoom: 19,
+                controller: _map,
+                lines: [
+                  if (line.length >= 2) MfMapLine(points: line, color: accent, width: 4),
                 ],
+                markers: [
+                  MfMapMarker(point: store, color: accent, icon: mfOrderIcon(o.service)),
+                  MfMapMarker(point: drop, color: MfColors.danger, icon: Icons.location_on_rounded),
+                  if (rider != null)
+                    MfMapMarker(
+                      point: rider,
+                      color: MfColors.brand,
+                      icon: Icons.two_wheeler_rounded,
+                      size: 40,
+                      isRider: true,
+                    ),
+                ],
+                onReady: () {
+                  _mapReady = true;
+                  if (_order != null) _fitIfNeeded(_order!, force: true);
+                },
               ),
             ),
             if (eta != null)

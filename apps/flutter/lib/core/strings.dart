@@ -431,7 +431,7 @@ class MfStrings {
     'searchingPlaces': ['জায়গা খোঁজা হচ্ছে…', 'Searching places…'],
     'placeNoResults': ['এই নামে কোনো জায়গা পাওয়া যায়নি। অন্য নামে খুঁজে দেখুন।', 'No place found with that name. Try a different name or spelling.'],
     'placeSearchFailed': ['জায়গা খোঁজা যায়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন।', 'Could not search places. Check your connection and try again.'],
-    'reverseLookingUp': ['ঠিকানা খোঁজা হচ্ছে…', 'Looking up the address…'],
+    'reverseLookingUp': ['খোঁজা হচ্ছে...', 'Searching...'],
     'outsideBangladesh': ['এই জায়গাটি বাংলাদেশের বাইরে। দেশের ভেতরে পিন রাখুন।', 'This point is outside Bangladesh. Place the pin inside the country.'],
     'droppedPin': ['ম্যাপে বেছে নেওয়া জায়গা', 'Pinned location'],
     'gpsOutsideBangladesh': ['আপনার বর্তমান লোকেশন বাংলাদেশের বাইরে। তালিকা থেকে জায়গা বেছে নিন বা ম্যাপ ব্যবহার করুন।', 'Your current location is outside Bangladesh. Pick a place from the list or use the map.'],

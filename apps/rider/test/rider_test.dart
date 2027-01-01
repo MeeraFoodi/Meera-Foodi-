@@ -831,7 +831,7 @@ void main() {
     expect(riderRouteStage(hasActive: false, status: null, hasOffer: true), RiderRouteStage.offer);
     expect(riderRouteStage(hasActive: true, status: 'accepted', hasOffer: false), RiderRouteStage.toPickup);
     expect(riderRouteStage(hasActive: true, status: 'arrived', hasOffer: false), RiderRouteStage.trip);
-    expect(riderRouteStage(hasActive: true, status: 'in_progress', hasOffer: false), RiderRouteStage.trip);
+    expect(riderRouteStage(hasActive: true, status: 'in_progress', hasOffer: false), RiderRouteStage.toDrop);
 
     final d = haversineMeters(23.7461, 90.3742, 23.7925, 90.4078);
     expect(d, greaterThan(5000));
@@ -1069,7 +1069,7 @@ void main() {
   test('order route stages: accepted -> rider to store, arrived / picked_up -> store to drop', () {
     expect(riderRouteStage(hasActive: true, status: 'accepted', hasOffer: false), RiderRouteStage.toPickup);
     expect(riderRouteStage(hasActive: true, status: 'arrived', hasOffer: false), RiderRouteStage.trip);
-    expect(riderRouteStage(hasActive: true, status: 'picked_up', hasOffer: false), RiderRouteStage.trip);
+    expect(riderRouteStage(hasActive: true, status: 'picked_up', hasOffer: false), RiderRouteStage.toDrop);
   });
 
   testWidgets('home screen shows an order offer and an active picked-up order without overflow', (tester) async {
@@ -1402,7 +1402,7 @@ void main() {
     expect(RiderApi.isOrderId('OD-A1B2C3D4E5'), isTrue);
     expect(RiderApi.isOrderId('RD-A1B2C3D4E5'), isFalse);
     expect(riderRouteStage(hasActive: true, status: 'picked_up', hasOffer: false, isCustom: true), RiderRouteStage.toPickup);
-    expect(riderRouteStage(hasActive: true, status: 'picked_up', hasOffer: false), RiderRouteStage.trip);
+    expect(riderRouteStage(hasActive: true, status: 'picked_up', hasOffer: false), RiderRouteStage.toDrop);
     expect(st.t('errInvalidExtra'), isNotEmpty);
     expect(en.t('errOrderTooLarge'), isNotEmpty);
     st.tracker.stop();

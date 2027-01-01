@@ -1071,7 +1071,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 .live-map.has-gl .map-img, .live-map.has-gl .map-shade, .live-map.has-gl .map-svg,
 .live-map.has-gl .map-pin, .live-map.has-gl .map-tag, .live-map.has-gl .map-rider { display: none; }
 .live-map .map-gl .maplibregl-canvas { outline: none; }
-[data-theme="dark"] .live-map.has-gl .maplibregl-canvas { filter: brightness(0.76) contrast(1.05) saturate(0.82); }
+[data-theme="dark"] .live-map.has-gl .maplibregl-canvas { filter: none; } /* dark OpenFreeMap style keeps labels; never invert the canvas */
 [data-theme="dark"] .live-map .map-gl { background: #16241E; }
 /* markers live inside the MapLibre container (positions are set by MapLibre, so no absolute offsets here) */
 .mf-gl-pin { position: relative; width: 28px; height: 28px; display: grid; place-items: center; }

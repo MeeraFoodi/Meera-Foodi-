@@ -14,6 +14,7 @@ import {
   type RiderFix,
   type RoadRoute,
 } from "@/lib/livemap";
+import styles from "./LiveMap.module.css";
 
 /* MapLibre's UMD build exposes a plain global; keeping its handle loosely typed here keeps the bundle free of
  * 800-line type imports. Everything we call is guarded, and any construction error falls back to the bundled map. */
@@ -22,11 +23,28 @@ type ML = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type MapInst = any;
 
-const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-const TILE_ATTRIB = "© OpenStreetMap contributors";
-const POLL_MS = 4000;
+/* OpenFreeMap free vector styles (labels for roads, areas, mosques, schools and markets are part
+ * of the style). Light uses Liberty; dark uses OpenFreeMap's own dark style, which keeps its label
+ * layers instead of inverting raster tiles. */
+const STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty";
+const STYLE_DARK = "https://tiles.openfreemap.org/styles/dark";
+const MAP_ATTRIB = "© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors";
+const POLL_MS = 5000;
 const FIX_TTL = 75000;
 const ROUTE_RETRY = 30 * 1000;
+const LIVE_ROUTE_MIN_MOVE_KM = 0.04;
+const LIVE_ROUTE_MAX_AGE = 10 * 1000;
+
+function isDarkTheme(): boolean {
+  try {
+    return document.documentElement.dataset.theme === "dark";
+  } catch {
+    return false;
+  }
+}
+function styleForTheme(dark: boolean): string {
+  return dark ? STYLE_DARK : STYLE_LIGHT;
+}
 
 let mlPromise: Promise<ML | null> | null = null;
 
@@ -206,6 +224,7 @@ export function LiveMap(props: LiveMapProps) {
   const instRef = useRef<MapInst>({
     ML: null, map: null, ready: false, tileOk: false, destroyed: false, markers: null, geo: null, geoTag: "", fitKey: "",
     routeKey: "", routeInFlight: "", failedKey: "", failedAt: 0, route: null, resizeObs: null, retryTimer: 0,
+    styleDark: isDarkTheme(), themeObs: null, routeOrigin: null, routeAt: 0,
   });
   const fixRef = useRef<RiderFix | null>(null);
   const propsRef = useRef(props);
@@ -217,6 +236,7 @@ export function LiveMap(props: LiveMapProps) {
   const [glTimedOut, setGlTimedOut] = useState(false);
   const [fix, setFix] = useState<RiderFix | null>(null);
   const [road, setRoad] = useState<RoadRoute | null>(null);
+  const [roadLive, setRoadLive] = useState(false);
 
   /* create the MapLibre instance once (script + CSS are served from /vendor) */
   useEffect(() => {
@@ -239,35 +259,29 @@ export function LiveMap(props: LiveMapProps) {
       inst.ML = ML;
       const p = propsRef.current;
       let map: MapInst;
+      const startDark = isDarkTheme();
+      inst.styleDark = startDark;
       try {
         map = new ML.Map({
           container: el,
-          style: {
-            version: 8,
-            name: "Meera Foodi — OpenStreetMap",
-            sources: { osm: { type: "raster", tiles: [TILE_URL], tileSize: 256, maxzoom: 19, attribution: TILE_ATTRIB } },
-            layers: [{ id: "osm", type: "raster", source: "osm" }],
-          },
+          style: styleForTheme(startDark),
           center: [(p.from.lng + p.to.lng) / 2, (p.from.lat + p.to.lat) / 2],
           zoom: 12,
           minZoom: 9,
-          maxZoom: 17,
+          maxZoom: 18,
           interactive: false,
           attributionControl: false,
           fadeDuration: 0,
-          refreshExpiredTiles: false,
         });
       } catch {
         setSupported(false);
         return;
       }
       inst.map = map;
-      /* Tile/network errors are expected offline — swallow them and keep the bundled fallback. */
+      /* Network errors are expected offline — swallow them and keep the bundled fallback. */
       map.on("error", () => {});
-      /* Reveal the live layer only once one OSM tile actually loaded; offline the bundled mosaic stays visible. */
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      map.on("data", (e: any) => {
-        if (!e || e.sourceId !== "osm" || !e.tile || inst.tileOk || inst.destroyed || inst.map !== map) return;
+      const markReady = () => {
+        if (inst.tileOk || inst.destroyed || inst.map !== map) return;
         inst.tileOk = true;
         try {
           map.resize();
@@ -277,14 +291,25 @@ export function LiveMap(props: LiveMapProps) {
         setGlTimedOut(false);
         setGlReady(true);
         applyRef.current();
+      };
+      /* Reveal the live layer once OpenFreeMap vector tiles/glyphs for the openmaptiles source arrive. */
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      map.on("data", (e: any) => {
+        if (!e || inst.tileOk || inst.destroyed || inst.map !== map) return;
+        if (e.sourceId !== "openmaptiles" && e.sourceId !== "ne2_shaded") return;
+        if (e.tile || e.isSourceLoaded) markReady();
+      });
+      map.on("idle", () => {
+        if (inst.ready) markReady();
       });
       /* If no tile arrives shortly (offline / blocked), stop showing the loading pill and leave the fallback as-is. */
       loadTimer = window.setTimeout(() => {
         if (alive && !inst.tileOk) setGlTimedOut(true);
-      }, 6000);
-      map.on("load", () => {
+      }, 8000);
+      const onStyleReady = () => {
         if (inst.destroyed || inst.map !== map) return;
         inst.ready = true;
+        inst.geoTag = "";
         try {
           addRouteLayers(map);
         } catch {
@@ -301,7 +326,29 @@ export function LiveMap(props: LiveMapProps) {
             applyRef.current();
           }
         }, 80);
-      });
+      };
+      map.on("load", onStyleReady);
+      map.on("style.load", onStyleReady);
+      /* Follow the website light/dark toggle: swap to the OpenFreeMap dark style (labels kept), never a CSS filter. */
+      if (typeof MutationObserver !== "undefined") {
+        try {
+          const obs = new MutationObserver(() => {
+            if (inst.destroyed || !inst.map) return;
+            const dark = isDarkTheme();
+            if (dark === inst.styleDark) return;
+            inst.styleDark = dark;
+            try {
+              inst.map.setStyle(styleForTheme(dark));
+            } catch {
+              // ignore style races
+            }
+          });
+          obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+          inst.themeObs = obs;
+        } catch {
+          inst.themeObs = null;
+        }
+      }
       if (typeof ResizeObserver !== "undefined") {
         try {
           const ro = new ResizeObserver(() => {
@@ -326,6 +373,12 @@ export function LiveMap(props: LiveMapProps) {
       window.clearTimeout(inst.retryTimer);
       inst.destroyed = true;
       inst.tileOk = false;
+      try {
+        inst.themeObs?.disconnect();
+      } catch {
+        // ignore
+      }
+      inst.themeObs = null;
       try {
         inst.resizeObs?.disconnect();
       } catch {
@@ -408,23 +461,54 @@ export function LiveMap(props: LiveMapProps) {
     const ic = m.rider.getElement().querySelector(".rider-ic");
     setText(ic, d.emoji || "🛵");
 
-    /* road route (Worker /v1/route; straight line until it arrives) */
-    const key = `${fmtLL(d.from)}>${fmtLL(d.to)}`;
-    if (inst.routeKey !== key) {
-      const cached = readCachedRoute(d.from, d.to);
+    /* Road route (Worker /v1/route -> OSRM): normally pickup -> drop. While a live rider GPS fix is
+     * fresh, recalculate from the rider to the current target (pickup/store before pickup, then drop)
+     * as the rider moves, so the drawn line and the distance/eta follow the rider's real position. */
+    const liveFix = d.active && !d.done && fixRef.current && Date.now() - fixRef.current.at <= FIX_TTL ? fixRef.current : null;
+    const headingPickup = d.t !== null && d.t !== undefined && d.t <= 0.15;
+    const liveFrom: LatLng | null = liveFix ? { lat: liveFix.lat, lng: liveFix.lng } : null;
+    let routeFrom: LatLng = d.from;
+    let routeTo: LatLng = d.to;
+    if (liveFrom) {
+      if (headingPickup) {
+        routeFrom = liveFrom;
+        routeTo = d.from;
+      } else {
+        routeFrom = liveFrom;
+        routeTo = d.to;
+      }
+    }
+    const baseKey = `${fmtLL(d.from)}>${fmtLL(d.to)}`;
+    let routeKey = liveFrom ? `live:${fmtLL(routeFrom)}>${fmtLL(routeTo)}` : baseKey;
+    const keepLive = !!liveFrom && !!inst.routeOrigin && typeof inst.routeKey === "string" && inst.routeKey.startsWith("live:");
+    const movedFromLiveOrigin = !inst.routeOrigin || !liveFrom ||
+      haversineKm(inst.routeOrigin, liveFrom) >= LIVE_ROUTE_MIN_MOVE_KM;
+    const staleLiveRoute = liveFrom && Date.now() - (inst.routeAt || 0) >= LIVE_ROUTE_MAX_AGE;
+    if (liveFrom && keepLive && !movedFromLiveOrigin && !staleLiveRoute) routeKey = inst.routeKey;
+    if (inst.routeKey !== routeKey || (liveFrom && (movedFromLiveOrigin || staleLiveRoute))) {
+      const cached = liveFrom ? null : readCachedRoute(d.from, d.to);
       if (cached) {
         inst.route = cached;
-        inst.routeKey = key;
+        inst.routeKey = routeKey;
+        inst.routeOrigin = null;
+        inst.routeAt = Date.now();
         setRoad(cached);
-      } else if (inst.routeInFlight !== key && !(inst.failedKey === key && Date.now() - inst.failedAt < ROUTE_RETRY)) {
-        inst.routeInFlight = key;
-        fetchRoute(d.from, d.to).then((r) => {
-          if (inst.routeInFlight === key) inst.routeInFlight = "";
+        setRoadLive(false);
+      } else if (inst.routeInFlight !== routeKey && !(inst.failedKey === routeKey && Date.now() - inst.failedAt < ROUTE_RETRY)) {
+        inst.routeInFlight = routeKey;
+        const startedAt = Date.now();
+        fetchRoute(routeFrom, routeTo).then((r) => {
+          if (inst.routeInFlight === routeKey) inst.routeInFlight = "";
           if (inst.destroyed) return;
           const cur = propsRef.current;
-          if (`${fmtLL(cur.from)}>${fmtLL(cur.to)}` !== key) return;
+          const curFix = fixRef.current && Date.now() - fixRef.current.at <= FIX_TTL ? fixRef.current : null;
+          if (liveFrom) {
+            if (!curFix || !cur.active || cur.done) return;
+          } else if (`${fmtLL(cur.from)}>${fmtLL(cur.to)}` !== baseKey) {
+            return;
+          }
           if (!r) {
-            inst.failedKey = key;
+            inst.failedKey = routeKey;
             inst.failedAt = Date.now();
             /* try the Worker again after the cooldown even if no other re-render happens */
             window.clearTimeout(inst.retryTimer);
@@ -432,15 +516,19 @@ export function LiveMap(props: LiveMapProps) {
             return;
           }
           inst.route = r;
-          inst.routeKey = key;
+          inst.routeKey = routeKey;
+          inst.routeOrigin = liveFrom ? { lat: routeFrom.lat, lng: routeFrom.lng } : null;
+          inst.routeAt = startedAt;
+          if (liveFrom) inst.routeAt = Date.now();
           setRoad(r);
+          setRoadLive(!!liveFrom);
         });
       }
     }
-    const roadNow: RoadRoute | null = inst.route && inst.routeKey === key ? inst.route : null;
-    const geoTag = `${key}:${roadNow ? "road" : "approx"}`;
+    const roadNow: RoadRoute | null = inst.route && inst.routeKey === routeKey ? inst.route : null;
+    const geoTag = `${routeKey}:${roadNow ? "road" : "approx"}`;
     if (inst.geoTag !== geoTag) {
-      const pts: [number, number][] = roadNow ? roadNow.geometry : [[d.from.lat, d.from.lng], [d.to.lat, d.to.lng]];
+      const pts: [number, number][] = roadNow ? roadNow.geometry : [[routeFrom.lat, routeFrom.lng], [routeTo.lat, routeTo.lng]];
       inst.geo = prepGeo(pts);
       inst.geoTag = geoTag;
       try {
@@ -456,8 +544,11 @@ export function LiveMap(props: LiveMapProps) {
     } catch {
       // ignore style races
     }
-    if (inst.fitKey !== geoTag) {
-      inst.fitKey = geoTag;
+    /* Fit once per trip / live stage; live rider route refreshes keep the camera still
+     * so the map does not jump every time the rider moves. */
+    const fitKey = `${baseKey}:${liveFrom ? (headingPickup ? "toPickup" : "toDrop") : "static"}:${liveFrom ? "" : geoTag}`;
+    if (inst.fitKey !== fitKey) {
+      inst.fitKey = fitKey;
       fitMap(inst);
     }
 
@@ -485,18 +576,29 @@ export function LiveMap(props: LiveMapProps) {
   const showRiderRow = t !== null && t <= -0.5 ? false : t !== null;
   const usingGps = !!fix && !done && active && showRiderRow && Date.now() - fix.at <= FIX_TTL;
   const totalKm = tripKm ?? haversineKm(from, to);
-  const kmLeft = usingGps && fix ? haversineKm({ lat: fix.lat, lng: fix.lng }, to) : totalKm * (1 - clamp01(t ?? 0));
+  const liveRoad = usingGps && road && roadLive ? road : null;
+  const kmLeft = liveRoad && liveRoad.distanceM > 0
+    ? liveRoad.distanceM / 1000
+    : usingGps && fix ? haversineKm({ lat: fix.lat, lng: fix.lng }, to) : totalKm * (1 - clamp01(t ?? 0));
   const towardsDrop = usingGps || (t ?? 0) > 0.02 || done;
   const kmText = kmLeft < 10 ? kmLeft.toFixed(1) : String(Math.round(kmLeft));
-  const roadMins = road && road.durationS > 0 ? Math.max(1, Math.round((road.durationS * (1 - clamp01(t ?? 0))) / 60)) : 0;
-  const etaText = !done && active && t !== null && roadMins > 0
+  const roadSecsLeft = liveRoad && liveRoad.durationS > 0
+    ? liveRoad.durationS
+    : road && road.durationS > 0 ? road.durationS * (1 - clamp01(t ?? 0)) : 0;
+  const roadMins = roadSecsLeft > 0 ? Math.max(1, Math.round(roadSecsLeft / 60)) : 0;
+  const roadTotalMins = road && road.durationS > 0 ? Math.max(1, Math.round(road.durationS / 60)) : 0;
+  const roadTotalKm = road && road.distanceM > 0 ? (road.distanceM / 1000).toFixed(1) : "";
+  const etaText = !done && active && roadMins > 0
     ? (locale === "bn" ? `${roadMins} মিনিট বাকি` : `${roadMins} min left`)
     : eta;
   const statusText = done ? tr("Arrived at destination", "গন্তব্যে পৌঁছে গেছে") : (status || (active ? "" : tr("Route overview", "রুটের ওভারভিউ")));
+  const routeSummary = !active && !done && road && roadTotalMins > 0
+    ? `${roadTotalKm} ${locale === "bn" ? "কিমি" : "km"} · ${roadTotalMins} ${locale === "bn" ? "মিনিট" : "min"}`
+    : "";
 
   return (
     <div
-      className={`live-map${active ? " is-live" : ""}${done ? " is-done" : ""}${geoReady ? " gl-on" : ""}`}
+      className={`live-map${active ? " is-live" : ""}${done ? " is-done" : ""}${geoReady ? " gl-on" : ""} ${styles.liveMapRoot}`}
       role="img"
       aria-label={`${tr("Live map", "লাইভ ম্যাপ")} — ${fromLabel || ""} → ${toLabel || ""}`}
     >
@@ -511,17 +613,19 @@ export function LiveMap(props: LiveMapProps) {
             {active ? <span className="live-map-badge"><i aria-hidden />{tr("LIVE", "লাইভ")}</span> : null}
             <span className="live-map-status">{statusText}</span>
             {etaText ? <span className="live-map-eta">{etaText}</span> : null}
+            {routeSummary ? <span className="live-map-eta">{routeSummary}</span> : null}
           </div>
           {showRiderRow && active && !done ? (
             <div className="live-map-dist">
               {towardsDrop ? tr("To destination: ", "গন্তব্য থেকে ") : tr("Rider ", "রাইডার ")}
               <b>{kmText} {towardsDrop ? tr("km left", "কিমি বাকি") : tr("km away", "কিমি দূরে")}</b>
+              {roadMins > 0 ? <> · {roadMins} {tr("min", "মিনিট")}</> : null}
               {usingGps ? <span className="live-map-gps">GPS</span> : null}
             </div>
           ) : null}
         </div>
       ) : null}
-      <span className="live-map-credit">© OpenStreetMap contributors</span>
+      <span className="live-map-credit">{MAP_ATTRIB}</span>
     </div>
   );
 }

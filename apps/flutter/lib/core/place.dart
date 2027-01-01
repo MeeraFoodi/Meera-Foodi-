@@ -11,6 +11,9 @@ class MfPlace {
     this.kind = 'place',
     this.areaId,
     this.source = 'search',
+    this.road = '',
+    this.area = '',
+    this.city = '',
   });
 
   /// Short title (e.g. `Bashundhara City`).
@@ -29,6 +32,11 @@ class MfPlace {
 
   /// `area` | `search` | `gps` | `map`.
   final String source;
+
+  /// Reverse-geocoded parts: road, area (suburb / neighbourhood) and city.
+  final String road;
+  final String area;
+  final String city;
 
   bool get isArea => areaId != null && source == 'area';
 
@@ -50,6 +58,9 @@ class MfPlace {
         kind: (j['kind'] ?? 'place').toString(),
         areaId: j['areaId']?.toString(),
         source: (j['source'] ?? 'search').toString(),
+        road: (j['road'] ?? '').toString(),
+        area: (j['area'] ?? '').toString(),
+        city: (j['city'] ?? '').toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -60,9 +71,22 @@ class MfPlace {
         'kind': kind,
         if (areaId != null) 'areaId': areaId,
         'source': source,
+        if (road.isNotEmpty) 'road': road,
+        if (area.isNotEmpty) 'area': area,
+        if (city.isNotEmpty) 'city': city,
       };
 
-  MfPlace copyWith({String? name, String? label, String? areaId, String? source, String? kind}) => MfPlace(
+  MfPlace copyWith({
+    String? name,
+    String? label,
+    String? areaId,
+    String? source,
+    String? kind,
+    String? road,
+    String? area,
+    String? city,
+  }) =>
+      MfPlace(
         name: name ?? this.name,
         label: label ?? this.label,
         lat: lat,
@@ -70,6 +94,9 @@ class MfPlace {
         kind: kind ?? this.kind,
         areaId: areaId ?? this.areaId,
         source: source ?? this.source,
+        road: road ?? this.road,
+        area: area ?? this.area,
+        city: city ?? this.city,
       );
 
   /// Bundled areas are bilingual, so their title follows the current language.

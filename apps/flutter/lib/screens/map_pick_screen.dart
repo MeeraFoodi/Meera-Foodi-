@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:meera_ui/meera_ui.dart';
 
@@ -50,7 +49,7 @@ class MapPickScreen extends StatefulWidget {
 }
 
 class _MapPickScreenState extends State<MapPickScreen> with WidgetsBindingObserver {
-  final MapController _controller = MapController();
+  final MfMapController _controller = MfMapController();
   late LatLng _center = LatLng(widget.initialLat ?? kDhakaLat, widget.initialLng ?? kDhakaLng);
   bool _locating = false;
   bool _confirming = false;
@@ -145,7 +144,7 @@ class _MapPickScreenState extends State<MapPickScreen> with WidgetsBindingObserv
     });
     _debounce?.cancel();
     _seq++; // invalidate any reverse lookup still in flight for the old pin
-    _debounce = Timer(const Duration(milliseconds: 320), () => _lookup(c));
+    _debounce = Timer(const Duration(milliseconds: 450), () => _lookup(c));
   }
 
   Future<void> _lookup(LatLng c) async {

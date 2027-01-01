@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:meera_ui/meera_ui.dart';
@@ -33,7 +32,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  final MapController _map = MapController();
+  final MfMapController _map = MfMapController();
   bool _started = false;
   bool _mapReady = false;
   Timer? _tick;
@@ -306,6 +305,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           refresh = _routeFetchedAt == null;
         }
         break;
+      case RiderRouteStage.toDrop:
+        if (fix != null) {
+          from = fix;
+          to = LatLng(b.drop.lat, b.drop.lng);
+          refresh = !_routeFollowsFix ||
+              shouldRefreshRoute(
+                lastLat: _routeOriginLat,
+                lastLng: _routeOriginLng,
+                lat: fix.latitude,
+                lng: fix.longitude,
+                lastAt: _routeFetchedAt,
+                now: now,
+              );
+        } else {
+          from = LatLng(b.pickup.lat, b.pickup.lng);
+          to = LatLng(b.drop.lat, b.drop.lng);
+          refresh = _routeFetchedAt == null;
+        }
+        break;
       case RiderRouteStage.trip:
         from = LatLng(b.pickup.lat, b.pickup.lng);
         to = LatLng(b.drop.lat, b.drop.lng);
@@ -313,7 +331,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         break;
     }
     if (refresh && !_routeLoading) {
-      _fetchRoute(key, stage, from, to, b, followsFix: stage == RiderRouteStage.toPickup && fix != null);
+      final live = (stage == RiderRouteStage.toPickup || stage == RiderRouteStage.toDrop) && fix != null;
+      _fetchRoute(key, stage, from, to, b, followsFix: live);
     }
 
     // Camera fits the points that matter for the current stage. The pickup
@@ -407,6 +426,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       pts.add(pickup);
       pts.add(drop);
       if (fix != null) pts.add(fix);
+    } else if (stage == RiderRouteStage.toDrop && fix != null) {
+      pts.add(drop);
+      pts.add(fix);
     } else {
       pts.add(pickup);
       pts.add(drop);
@@ -416,17 +438,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (d < 40000) pts.add(fix);
       }
     }
-    try {
-      _map.fitCamera(
-        CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(pts),
-          padding: const EdgeInsets.fromLTRB(46, 60, 46, 150),
-          maxZoom: 15.5,
-        ),
-      );
-    } catch (_) {
-      // Map not laid out yet.
-    }
+    _map.fitPoints(
+      pts,
+      padding: const EdgeInsets.fromLTRB(46, 60, 46, 150),
+      maxZoom: 15.5,
+    );
   }
 
   void _recenter() {
@@ -944,81 +960,60 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final stage = _stage(state);
     return Stack(
       children: [
-        FlutterMap(
-      mapController: _map,
-      options: MapOptions(
-        initialCenter: center,
-        initialZoom: 14,
-        minZoom: 9,
-        maxZoom: 19,
-        backgroundColor: context.mfSurface2,
-        interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-        onMapReady: () {
-          _mapReady = true;
-          final st = AppScope.read(context);
-          _syncRouteAndCamera(st);
-        },
-      ),
-      children: [
-        const MfTileLayer(),
-        if (line.length >= 2)
-          PolylineLayer(
-            polylines: [
-              Polyline(points: line, strokeWidth: 7, color: Colors.white.withValues(alpha: 0.9)),
-              Polyline(points: line, strokeWidth: 4, color: accent),
-            ],
-          ),
-        MarkerLayer(
+        MfMapView(
+          initialCenter: center,
+          initialZoom: 14,
+          minZoom: 9,
+          maxZoom: 19,
+          controller: _map,
+          lines: [
+            if (line.length >= 2) MfMapLine(points: line, color: accent, width: 4),
+          ],
           markers: [
             if (b != null) ...[
-              if (!b.isCustom) ...[
-                Marker(
-                  point: LatLng(b.pickup.lat, b.pickup.lng),
-                  width: 36,
-                  height: 36,
-                  child: MfMapPin(color: kindAccent(b.kind, b.accentService), icon: b.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded),
-                ),
-              ],
-              Marker(
-                point: LatLng(b.drop.lat, b.drop.lng),
-                width: 36,
-                height: 36,
-                child: const MfMapPin(color: MfColors.danger, icon: Icons.location_on_rounded),
-              ),
               if (!b.isCustom)
-                Marker(
+                MfMapMarker(
                   point: LatLng(b.pickup.lat, b.pickup.lng),
-                  width: 156,
-                  height: 46,
-                  alignment: Alignment.topCenter,
-                  child: _MapPinLabel(
-                    text: displayPickup(state, b).name.isEmpty
-                        ? state.t(b.isOrder ? 'orderStoreLabel' : 'pickupLabel')
-                        : displayPickup(state, b).name,
-                    color: kindAccent(b.kind, b.accentService),
-                  ),
+                  color: kindAccent(b.kind, b.accentService),
+                  icon: b.isOrder ? Icons.storefront_rounded : Icons.my_location_rounded,
                 ),
-              Marker(
+              MfMapMarker(
                 point: LatLng(b.drop.lat, b.drop.lng),
-                width: 156,
-                height: 46,
-                alignment: Alignment.topCenter,
-                child: _MapPinLabel(
-                  text: b.drop.name.isEmpty ? state.t(b.isOrder ? 'orderDeliverLabel' : 'dropLabel') : b.drop.name,
-                  color: MfColors.danger,
-                ),
+                color: MfColors.danger,
+                icon: Icons.location_on_rounded,
               ),
             ],
             if (fix != null)
-              Marker(
+              MfMapMarker(
                 point: fix,
-                width: 40,
-                height: 40,
-                child: const MfMapPin(color: RiderColors.primary, icon: Icons.navigation_rounded, size: 40),
+                color: RiderColors.primary,
+                icon: Icons.navigation_rounded,
+                size: 40,
+                isRider: true,
               ),
           ],
-        ),
+          labels: [
+            if (b != null) ...[
+              if (!b.isCustom)
+                MfMapLabel(
+                  point: LatLng(b.pickup.lat, b.pickup.lng),
+                  text: displayPickup(state, b).name.isEmpty
+                      ? state.t(b.isOrder ? 'orderStoreLabel' : 'pickupLabel')
+                      : displayPickup(state, b).name,
+                  color: kindAccent(b.kind, b.accentService),
+                ),
+              MfMapLabel(
+                point: LatLng(b.drop.lat, b.drop.lng),
+                text: b.drop.name.isEmpty ? state.t(b.isOrder ? 'orderDeliverLabel' : 'dropLabel') : b.drop.name,
+                color: MfColors.danger,
+              ),
+            ],
           ],
+          onReady: () {
+            _mapReady = true;
+            final st = AppScope.read(context);
+            _syncRouteAndCamera(st);
+          },
         ),
         if (b != null && _routeLoading)
           Positioned(
@@ -1091,40 +1086,6 @@ class _MapBadge extends StatelessWidget {
             style: context.mfText.labelSmall?.copyWith(fontSize: 11.5, fontWeight: FontWeight.w700, color: context.mfInk),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Small label chip shown under a map pin with the pickup / drop name.
-class _MapPinLabel extends StatelessWidget {
-  const _MapPinLabel({required this.text, required this.color});
-
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 22),
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-            decoration: BoxDecoration(
-              color: context.mfSurface.withValues(alpha: 0.95),
-              borderRadius: BorderRadius.circular(MfRadii.pill),
-              border: Border.all(color: color.withValues(alpha: 0.55), width: 1),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: context.isDark ? 0.3 : 0.12), blurRadius: 6, offset: const Offset(0, 2))],
-            ),
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.mfText.labelSmall?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: context.mfInk, height: 1.15),
-            ),
-          ),
-        ),
       ),
     );
   }

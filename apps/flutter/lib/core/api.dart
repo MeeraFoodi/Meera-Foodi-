@@ -197,9 +197,10 @@ class MeeraApi {
 
   /// Place search anywhere in Bangladesh (Worker proxies Photon / Nominatim
   /// on OpenStreetMap data). [nearLat]/[nearLng] bias results to the user.
-  Future<List<MfPlace>> geocode(String query, {double? nearLat, double? nearLng, int limit = 8}) async {
+  Future<List<MfPlace>> geocode(String query, {double? nearLat, double? nearLng, int limit = 10}) async {
     final q = query.trim();
     if (q.length < 2) return const <MfPlace>[];
+    await _geoThrottle(reverse: false);
     var path = '/v1/geocode?q=${Uri.encodeQueryComponent(q)}&limit=$limit';
     if (nearLat != null && nearLng != null) {
       path += '&near=${nearLat.toStringAsFixed(4)},${nearLng.toStringAsFixed(4)}';
@@ -211,14 +212,44 @@ class MeeraApi {
   /// Address text for a map pin / GPS fix; null when nothing is known there.
   Future<MfPlace?> reverseGeocode(double lat, double lng) async {
     try {
+      await _geoThrottle(reverse: true);
       final json = await _get('/v1/geocode/reverse?at=${lat.toStringAsFixed(6)},${lng.toStringAsFixed(6)}');
       final raw = json['place'];
       if (raw is! Map) return null;
       final p = MfPlace.fromJson(raw.cast<String, dynamic>());
       if (p.label.isEmpty) return null;
-      return MfPlace(name: p.name, label: p.label, lat: lat, lng: lng, kind: p.kind, source: 'map');
+      return MfPlace(
+        name: p.name,
+        label: p.label,
+        lat: lat,
+        lng: lng,
+        kind: p.kind,
+        source: 'map',
+        road: p.road,
+        area: p.area,
+        city: p.city,
+      );
     } on ApiException {
       return null;
+    }
+  }
+
+  /// Serialises geocoding calls so the Worker / OpenStreetMap services never
+  /// receive more than one search or reverse lookup per second.
+  DateTime? _lastGeocodeAt;
+  DateTime? _lastReverseAt;
+
+  Future<void> _geoThrottle({required bool reverse}) async {
+    final last = reverse ? _lastReverseAt : _lastGeocodeAt;
+    if (last != null) {
+      final wait = const Duration(seconds: 1) - DateTime.now().difference(last);
+      if (wait > Duration.zero) await Future<void>.delayed(wait);
+    }
+    final now = DateTime.now();
+    if (reverse) {
+      _lastReverseAt = now;
+    } else {
+      _lastGeocodeAt = now;
     }
   }
 

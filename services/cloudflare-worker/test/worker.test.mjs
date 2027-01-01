@@ -65,14 +65,32 @@ test("health + config report capabilities honestly", async () => {
   data = await res.json();
   assert.deepEqual(data.capabilities, { sms: true, email: true, google: true, push: false });
   assert.equal(data.google.startUrl, "/v1/auth/google/start");
-  assert.deepEqual(data.routing, { enabled: true, provider: "osrm", fallback: "osrm" });
+  assert.deepEqual(data.routing, { enabled: true, provider: "osrm", fallback: "none" });
   assert.equal(data.tracking.enabled, true);
-  assert.equal(data.map.tiles, "openstreetmap");
+  assert.equal(data.tracking.minIntervalMs, 5000);
+  assert.equal(data.map.tiles, "openfreemap");
+  assert.equal(data.map.styleLight, "https://tiles.openfreemap.org/styles/liberty");
+  assert.equal(data.map.styleDark, "https://tiles.openfreemap.org/styles/dark");
+  assert.ok(data.map.attribution.includes("OpenFreeMap"));
+  assert.deepEqual(data.geocoding, {
+    search: "photon", searchFallback: "nominatim", reverse: "nominatim", reverseFallback: "photon", barikoi: false
+  });
   assert.equal(data.maps, undefined, "legacy Google Maps key is not exposed");
   const envOrs = { KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" };
   res = await call(envOrs, "GET", "/v1/config");
   data = await res.json();
-  assert.deepEqual(data.routing, { enabled: true, provider: "openrouteservice", fallback: "osrm" });
+  assert.deepEqual(data.routing, { enabled: true, provider: "osrm", fallback: "openrouteservice" });
+  const envBk = { KV: makeKV(), ...BASE_ENV, BARIKOI_API_KEY: "bk_real_key" };
+  res = await call(envBk, "GET", "/v1/config");
+  data = await res.json();
+  assert.equal(data.geocoding.search, "barikoi");
+  assert.equal(data.geocoding.reverse, "barikoi");
+  assert.equal(data.geocoding.barikoi, true);
+  const envPlaceholder = { KV: makeKV(), ...BASE_ENV, BARIKOI_API_KEY: "YOUR_BARIKOI_API_KEY" };
+  res = await call(envPlaceholder, "GET", "/v1/config");
+  data = await res.json();
+  assert.equal(data.geocoding.barikoi, false);
+  assert.equal(data.geocoding.reverse, "nominatim");
 });
 
 test("app latest release: picks the customer APK from the release list, ignores Rider releases, caches and falls back to stale", async () => {
@@ -431,7 +449,7 @@ function encodePolyline(coords) {
   return out;
 }
 
-test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallback", async () => {
+test("routing: public OSRM primary, KV cache, validation, ORS fallback", async () => {
   const env = { KV: makeKV(), ...BASE_ENV };
   const rec = [];
   const osrmBody = {
@@ -487,7 +505,7 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
   res = await call(env, "GET", "/v1/route?from=23.75,90.38&to=23.75,90.38", null, {}, ff);
   assert.equal((await res.json()).error, "same_point");
 
-  // ORS when configured: POST body [lng,lat], polyline geometry, Authorization header
+  // ORS fallback when OSRM fails: POST body [lng,lat], polyline geometry, Authorization header
   const rec2 = [];
   const line = encodePolyline([[23.7461, 90.3742], [23.77, 90.39], [23.7925, 90.4078]]);
   const ffOrs = fakeFetch(rec2, [["api.heigit.org", (u, init) => {
@@ -506,7 +524,25 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
     }] }), { status: 200 });
   }]]);
   const envOrs = { KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" };
-  res = await call(envOrs, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffOrs);
+  const ffOrsOnly = fakeFetch(rec2, [
+    ["router.project-osrm.org", () => new Response("down", { status: 503 })],
+    ["api.heigit.org", (u, init) => {
+      assert.equal(u, "https://api.heigit.org/openrouteservice/v2/directions/driving-car");
+      assert.ok(!u.includes("ors-test"), "API key must not be placed in the URL");
+      assert.equal(init.headers.Authorization, "ors-test");
+      const body = JSON.parse(init.body);
+      assert.deepEqual(body.coordinates, [[90.3742, 23.7461], [90.4078, 23.7925]]);
+      assert.equal(body.instructions, true);
+      return new Response(JSON.stringify({ routes: [{
+        summary: { distance: 6123.4, duration: 1234.5 }, geometry: line,
+        segments: [{ steps: [
+          { instruction: "Head north on Kazi Nazrul Islam Ave", name: "Kazi Nazrul Islam Ave", type: 11, way_points: [0, 1], distance: 2000.2, duration: 300.4 },
+          { instruction: "Turn left onto Mirpur Rd", name: "Mirpur Rd", type: 0, way_points: [1, 2], distance: 4123.2, duration: 934.1 }
+        ] }]
+      }] }), { status: 200 });
+    }]
+  ]);
+  res = await call(envOrs, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffOrsOnly);
   data = await res.json();
   assert.equal(data.ok, true);
   assert.equal(data.provider, "openrouteservice");
@@ -523,19 +559,21 @@ test("routing: public OSRM fallback, KV cache, validation, ORS primary and fallb
   assert.equal(data.steps[1].name, "Mirpur Rd");
   assert.equal(data.steps[1].distanceM, 4123);
   assert.deepEqual(data.steps[1].point, [23.77, 90.39]);
-  assert.equal(rec2.length, 1);
+  assert.equal(rec2.length, 2, "OSRM was tried first, then ORS fallback");
+  assert.ok(rec2[0].url.startsWith("https://router.project-osrm.org/route/v1/driving/"));
+  assert.ok(rec2[1].url.startsWith("https://api.heigit.org/openrouteservice/v2/directions/"));
 
-  // ORS failure falls back to OSRM, and total failure returns 502 route_failed
+  // OSRM succeeds even when ORS is configured (OSRM is the free primary)
   const rec3 = [];
-  const ffFallback = fakeFetch(rec3, [
-    ["api.heigit.org", () => new Response("quota", { status: 429 })],
-    ["router.project-osrm.org", () => new Response(JSON.stringify(osrmBody), { status: 200, headers: { "Content-Type": "application/json" } })]
+  const ffPrimary = fakeFetch(rec3, [
+    ["router.project-osrm.org", () => new Response(JSON.stringify(osrmBody), { status: 200, headers: { "Content-Type": "application/json" } })],
+    ["api.heigit.org", () => new Response("down", { status: 500 })]
   ]);
-  res = await call({ KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" }, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffFallback);
+  res = await call({ KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "ors-test" }, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffPrimary);
   data = await res.json();
   assert.equal(data.ok, true);
   assert.equal(data.provider, "osrm");
-  assert.equal(rec3.length, 2);
+  assert.equal(rec3.length, 1);
 
   const ffDown = fakeFetch([], [["api.heigit.org", () => new Response("down", { status: 500 })], ["router.project-osrm.org", () => new Response("down", { status: 500 })]]);
   res = await call({ KV: makeKV(), ...BASE_ENV, ORS_API_KEY: "x" }, "GET", "/v1/route?from=23.7461,90.3742&to=23.7925,90.4078", null, {}, ffDown);
@@ -586,8 +624,14 @@ test("live tracking: push/get, validation, write throttling, staleness", async (
   assert.equal(data.track.stale, false);
   assert.ok(data.track.ageMs >= 0);
 
-  // simulate a 4.5s old record -> next push is saved; simulate a 2 min old record -> stale
+  // simulate a 4.5s old record -> still throttled (5s minimum); 5.5s old -> saved; 2 min old -> stale
   stored.at = Date.now() - 4500;
+  kv._map.set("trk:MR1007-ABC123", { val: JSON.stringify(stored), exp: Date.now() + 3600000 });
+  res = await call(env, "POST", "/v1/track/push", { code: "MR1007-ABC123", lat: 23.755, lng: 90.385 });
+  data = await res.json();
+  assert.equal(data.saved, false);
+  assert.equal(data.throttled, true);
+  stored.at = Date.now() - 5500;
   kv._map.set("trk:MR1007-ABC123", { val: JSON.stringify(stored), exp: Date.now() + 3600000 });
   res = await call(env, "POST", "/v1/track/push", { code: "MR1007-ABC123", lat: 23.76, lng: 90.39 });
   data = await res.json();
@@ -676,6 +720,7 @@ test("geocode: Photon search normalised to BD places, Nominatim fallback, revers
   assert.equal(data.results[0].lng, 90.390641);
   assert.equal(data.results[0].kind, "mall");
   assert.ok(calls[0].url.includes("bbox=88.0%2C20.5%2C92.7%2C26.7") || calls[0].url.includes("bbox=88.0,20.5,92.7,26.7"));
+  assert.ok(calls[0].url.includes("limit=10"), "Photon search defaults to limit=10");
   assert.ok(calls[0].init.headers["User-Agent"].startsWith("MeeraFoodi/"));
 
   // Photon empty -> Nominatim fallback
@@ -698,13 +743,66 @@ test("geocode: Photon search normalised to BD places, Nominatim fallback, revers
   const ff3 = fakeFetch([], [
     ["nominatim.openstreetmap.org/reverse", () => new Response(JSON.stringify({ osm_type: "way", osm_id: 9, lat: "23.7461", lon: "90.3742", name: "", type: "residential", category: "highway", display_name: "Road 27, Dhanmondi, Dhaka", address: { road: "Road 27", suburb: "Dhanmondi", city: "Dhaka", country_code: "bd" } }), { status: 200 })]
   ]);
-  res = await call(env, "GET", "/v1/geocode/reverse?at=23.7461,90.3742", null, {}, ff3);
+  const revCalls = [];
+  const ffRev = fakeFetch(revCalls, [
+    ["nominatim.openstreetmap.org/reverse", () => new Response(JSON.stringify({ osm_type: "way", osm_id: 9, lat: "23.7461", lon: "90.3742", name: "", type: "residential", category: "highway", display_name: "Road 27, Dhanmondi, Dhaka", address: { road: "Road 27", suburb: "Dhanmondi", city: "Dhaka", country_code: "bd" } }), { status: 200 })]
+  ]);
+  res = await call(env, "GET", "/v1/geocode/reverse?at=23.7461,90.3742", null, {}, ffRev);
   assert.equal(res.status, 200);
   data = await res.json();
+  assert.equal(data.provider, "nominatim");
   assert.equal(data.place.name, "Road 27");
   assert.equal(data.place.label, "Road 27, Dhanmondi, Dhaka");
-  res = await call(env, "GET", "/v1/geocode/reverse?at=abc", null, {}, ff3);
+  assert.equal(data.place.road, "Road 27");
+  assert.equal(data.place.area, "Dhanmondi");
+  assert.equal(data.place.city, "Dhaka");
+  assert.ok(revCalls[0].url.includes("accept-language=bn"));
+  assert.ok(revCalls[0].url.includes("format=jsonv2"));
+  assert.ok(revCalls[0].init.headers["User-Agent"].startsWith("MeeraFoodi/"));
+  res = await call(env, "GET", "/v1/geocode/reverse?at=abc", null, {}, ffRev);
   assert.equal(res.status, 400);
+
+  // Barikoi is used first for exact addresses when a real key is present, with Nominatim fallback
+  const bkCalls = [];
+  const bkEnv = { KV: makeKV(), ...BASE_ENV, BARIKOI_API_KEY: "bk_real_key" };
+  const ffBk = fakeFetch(bkCalls, [
+    ["barikoi.xyz/v2/api/search/reverse/geocode", () => new Response(JSON.stringify({
+      place_code: "ABC", place: { name: "House 12", address: "Road 5, Dhanmondi", area: "Dhanmondi", city: "Dhaka", latitude: "23.7461", longitude: "90.3742" }
+    }), { status: 200 })],
+    ["barikoi.xyz/v2/api/search/autocomplete", () => new Response(JSON.stringify({
+      places: [{ id: "p1", name: "Dhanmondi", address: "Dhanmondi, Dhaka", area: "Dhanmondi", city: "Dhaka", latitude: "23.7461", longitude: "90.3742" }]
+    }), { status: 200 })]
+  ]);
+  res = await call(bkEnv, "GET", "/v1/geocode/reverse?at=23.7461,90.3742", null, {}, ffBk);
+  data = await res.json();
+  assert.equal(data.provider, "barikoi");
+  assert.equal(data.place.label, "Road 5, Dhanmondi, Dhaka");
+  assert.equal(data.place.area, "Dhanmondi");
+  assert.ok(bkCalls[0].url.startsWith("https://barikoi.xyz/v2/api/search/reverse/geocode?"));
+  assert.ok(bkCalls[0].url.includes("longitude=90.3742"));
+  assert.ok(bkCalls[0].url.includes("latitude=23.7461"));
+  assert.ok(bkCalls[0].url.includes("api_key=bk_real_key"));
+  res = await call(bkEnv, "GET", "/v1/geocode?q=dhanmondi", null, {}, ffBk);
+  data = await res.json();
+  assert.equal(data.provider, "barikoi");
+  assert.equal(data.results[0].name, "Dhanmondi");
+  assert.ok(bkCalls[1].url.startsWith("https://barikoi.xyz/v2/api/search/autocomplete/dhanmondi?"));
+  // Barikoi failure falls back to Nominatim reverse
+  const ffBkDown = fakeFetch([], [
+    ["barikoi.xyz", () => new Response("down", { status: 503 })],
+    ["nominatim.openstreetmap.org/reverse", () => new Response(JSON.stringify({ osm_type: "way", osm_id: 9, lat: "23.7461", lon: "90.3742", type: "residential", address: { road: "Road 27", suburb: "Dhanmondi", city: "Dhaka", country_code: "bd" } }), { status: 200 })]
+  ]);
+  res = await call(bkEnv, "GET", "/v1/geocode/reverse?at=23.7461,90.3742", null, {}, ffBkDown);
+  data = await res.json();
+  assert.equal(data.provider, "nominatim");
+  assert.equal(data.place.label, "Road 27, Dhanmondi, Dhaka");
+  // placeholder key is ignored -> Photon search stays free
+  const phCalls = [];
+  const ffPlaceholder = fakeFetch(phCalls, [["photon.komoot.io/api", () => new Response(JSON.stringify(photon), { status: 200 })]]);
+  res = await call({ KV: makeKV(), ...BASE_ENV, BARIKOI_API_KEY: "YOUR_BARIKOI_API_KEY" }, "GET", "/v1/geocode?q=bashundhara%20city", null, {}, ffPlaceholder);
+  data = await res.json();
+  assert.equal(data.provider, "photon");
+  assert.ok(phCalls[0].url.includes("limit=10"));
 
   // both providers down -> honest 502
   const down = fakeFetch([], [

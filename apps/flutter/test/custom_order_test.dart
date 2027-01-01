@@ -334,8 +334,8 @@ void main() {
     expect(find.text('৳৮২০'), findsOneWidget);
     expect(find.text('অতিরিক্ত চার্জ (দোকানে বেশি দাম)'), findsNothing);
 
-    // Advance past the 3.6 s poll: the server returns an extra ৳120 → total ৳940.
-    await tester.pump(const Duration(milliseconds: 3700));
+    // Advance past the 5 s poll: the server returns an extra ৳120 → total ৳940.
+    await tester.pump(const Duration(milliseconds: 5200));
     await _pumpFrames(tester, 4, 100);
     expect(calls, greaterThanOrEqualTo(2));
     expect(find.text('৳৯৪০'), findsWidgets);

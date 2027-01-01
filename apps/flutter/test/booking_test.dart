@@ -108,8 +108,8 @@ void main() {
     expect(customerRouteStage(status: 'searching', hasRiderPoint: true), CustomerRouteStage.trip);
     expect(customerRouteStage(status: 'accepted', hasRiderPoint: false), CustomerRouteStage.trip);
     expect(customerRouteStage(status: 'accepted', hasRiderPoint: true), CustomerRouteStage.toPickup);
-    expect(customerRouteStage(status: 'arrived', hasRiderPoint: true), CustomerRouteStage.trip);
-    expect(customerRouteStage(status: 'in_progress', hasRiderPoint: true), CustomerRouteStage.trip);
+    expect(customerRouteStage(status: 'arrived', hasRiderPoint: true), CustomerRouteStage.toDrop);
+    expect(customerRouteStage(status: 'in_progress', hasRiderPoint: true), CustomerRouteStage.toDrop);
     expect(customerRouteStage(status: 'completed', hasRiderPoint: false), CustomerRouteStage.trip);
 
     // Dhanmondi 27 -> Gulshan 2 is roughly 5.5 km crow-flies.

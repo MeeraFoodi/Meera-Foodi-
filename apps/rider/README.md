@@ -62,8 +62,9 @@ Meera Foodi logo, colours and header — original code and design.
    state, notification status and location settings are handled through the
    native `xyz.meerafoodi.rider/permissions` channel (`MainActivity.kt`,
    `core/permissions.dart`).
-5. **Home** (`screens/home_screen.dart`) — live OpenStreetMap map with cached
-   tiles, online / offline switch, GPS status strip with permission / settings
+5. **Home** (`screens/home_screen.dart`) — live **MapLibre/OpenFreeMap** vector map
+   (`liberty` light / `dark` dark, labels kept; flutter_map raster fallback in tests),
+   online / offline switch, GPS status strip with permission / settings
    actions (plus a background-location notice when needed), incoming request card (service, fare, your earning, pickup, drop,
    note, distance, ETA, 2-minute acceptance countdown with progress bar,
    Accept / Decline), and the active trip panel:
@@ -114,7 +115,7 @@ Meera Foodi logo, colours and header — original code and design.
      (`/v1/partner/payouts`) and shows the admin payout schedule.
    - **route + live ETA**: offer = pickup→drop preview; accepted = rider GPS→
      pickup (waits for the first fix, refetches on ≥60 m movement or 15 s,
-     straight-line fallback if routing fails); arrived/in_progress/picked_up =
+     straight-line fallback if routing fails); trip started (in_progress/picked_up) = rider→drop refreshed every 5 s as the rider moves; arrived =
      pickup→drop; map chip and panel show remaining km and minutes. For orders
      pickup = the store and drop = the customer. Before the first GPS fix the
      accepted stage still shows the pickup→drop road preview and frames both

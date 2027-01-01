@@ -153,7 +153,7 @@ var MEDIA = (function () {
     var labelTo = window.MF ? MF.L("গন্তব্য", "Drop") : "Drop";
     if (opts.kind === "order") { labelFrom = window.MF ? MF.L("দোকান", "Store") : "Store"; labelTo = window.MF ? MF.L("ডেলিভারি", "Delivery") : "Delivery"; }
     var fmt = function (ll) { return ll.lat.toFixed(5) + "," + ll.lng.toFixed(5); };
-    /* MapLibre (OSM raster tiles + Worker road route + rider GPS) is layered on top when WebGL2 is available.
+    /* MapLibre (OpenFreeMap vector styles + Worker road route + rider GPS) is layered on top when WebGL2 is available.
      * The bundled OSM mosaic below is the fallback; CSS hides it only once the live tiles have loaded. */
     var glOn = !!(window.MFMap && MFMap.supported && MFMap.supported());
     var kind = opts.kind || "map";
@@ -178,7 +178,7 @@ var MEDIA = (function () {
       (showRider ? '<div class="map-rider' + (live ? " moving" : " arrived") + '" id="mapRider" style="left:' + (rp.x / MAP.w * 100).toFixed(2) + '%;top:' + (rp.y / MAP.h * 100).toFixed(2) + '%">' +
         '<span class="rider-pulse"></span><span class="rider-ic">' + emoji + '</span></div>' : '<div class="map-wait">' + (window.MF ? MF.L("রাইডার নিয়োগ হলেই ম্যাপে দেখা যাবে", "Rider appears here once assigned") : "") + '</div>') +
       info +
-      '<span class="map-credit">© OpenStreetMap contributors</span>' +
+      '<span class="map-credit">© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors</span>' +
       gl +
     '</div>';
   }

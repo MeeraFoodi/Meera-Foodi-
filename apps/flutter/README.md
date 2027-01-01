@@ -41,11 +41,11 @@ are called; anything not built yet is shown as **শীঘ্রই আসছে
 - `GET /v1/auth/google/start` → Chrome Custom Tab (`flutter_web_auth_2`, callback `meerafoodi://oauth`) → `POST /v1/auth/google/exchange` — Google Sign-In. The native `google_sign_in` picker is only a fallback when no Custom Tab browser is available.
 - `POST /v1/auth/google/token` — fallback verification of a native Google ID token.
 - `GET /v1/route?from=lat,lng&to=lat,lng&profile=driving-car` — real road distance/time + polyline used by Ride and Parcel maps/estimates.
-- `GET /v1/geocode?q=&near=lat,lng` — place search across Bangladesh (shop, house, road, area, town) via Photon/Nominatim, merged after the bundled division/district/upazila matches.
+- `GET /v1/geocode?q=&near=lat,lng` — place search across Bangladesh (shop, house, road, area, town) via Photon/Nominatim (Barikoi first when a real key is configured), merged after the bundled division/district/upazila matches. `GET /v1/geocode/reverse?at=lat,lng` returns a Bengali `রাস্তার নাম, এলাকা, শহর` label; reverse lookups are debounced to at most one request per second.
 - `GET /v1/geocode/reverse?at=lat,lng` — reverse-geocoded address for GPS and the map pin picker.
 - `POST /v1/bookings` · `GET /v1/bookings/<id>` · `POST /v1/bookings/<id>/cancel` · `POST /v1/bookings/<id>/rate` — live Ride & Parcel booking, tracking, cancel and rating.
 - `POST /v1/orders` · `GET /v1/orders/<id>` · `POST /v1/orders/list` · `POST /v1/orders/<id>/cancel` · `POST /v1/orders/<id>/rate` · `POST /v1/orders/<id>/reviews` — real cash-on-delivery food / grocery / pharmacy orders from the catalogue stores: server-priced items + variants, store delivery fee, 8-char `OD-…` id, delivery PIN for the customer, live rider GPS and stage-aware route, cancel before pickup, rating after delivery and per-item product reviews (1–5 stars + text, one per delivered item, pending admin moderation).
-- `POST /v1/custom-orders` · `POST /v1/partner/media` — customer-described **Custom Order** (`CO-…` id): items not in the app (name, details, qty in pcs, per-piece price, optional photo uploaded first via `/v1/partner/media`), customer name/phone, delivery address and note. The Worker prices it as sum of quoted items + fixed service charge ৳20 + fixed delivery charge ৳60 = estimated total, dispatches to online riders (not stores), and returns the order id for live tracking (`GET /v1/orders/<id>`). The rider can add an extra charge when the real shop price is higher; the customer's tracking screen shows the updated total live on its 3.6 s poll.
+- `POST /v1/custom-orders` · `POST /v1/partner/media` — customer-described **Custom Order** (`CO-…` id): items not in the app (name, details, qty in pcs, per-piece price, optional photo uploaded first via `/v1/partner/media`), customer name/phone, delivery address and note. The Worker prices it as sum of quoted items + fixed service charge ৳20 + fixed delivery charge ৳60 = estimated total, dispatches to online riders (not stores), and returns the order id for live tracking (`GET /v1/orders/<id>`). The rider can add an extra charge when the real shop price is higher; the customer's tracking screen shows the updated total live on its 5 s poll.
 - `GET /v1/reviews?productId=…` — approved public product reviews + rating aggregate shown on the product page.
 - `POST /v1/notifications/list` — in-app inbox for this device's random `notifyKey`.
 - `POST /v1/notifications/register` — registers this phone's Firebase Cloud Messaging (FCM) token under the same random `notifyKey`, so the Worker can deliver background push for order / ride / parcel / support updates.
@@ -106,7 +106,7 @@ optional note. The live estimate shows Estimated items + Service charge ৳20 +
 Delivery charge ৳60 = Estimated total. Placing the order sends it to riders,
 not stores. `CustomOrderTrackScreen` shows live status, rider + call, the item
 list with photos, the bill breakdown (including any extra charge the rider
-adds, updating live on the 3.6 s poll), delivery PIN, rating and cancel
+adds, updating live on the 5 s poll), delivery PIN, rating and cancel
 before pickup. Constants `_kServiceCharge = 20` / `_kDeliveryCharge = 60` in
 `lib/screens/custom_order_screen.dart` mirror the Worker
 (`services/cloudflare-worker/src/custom_orders.mjs`).
@@ -158,7 +158,7 @@ requests notification permission on Android 13+, shows system notifications on
 the high-importance `meera_updates` channel and registers the phone's FCM token
 under `notifyKey` (`/v1/notifications/register`, refreshed on token rotation).
 If Firebase is unavailable or permission is denied, the app keeps working with
-the in-app inbox and 3.6 s tracking polls. `android/app/google-services.json`
+the in-app inbox and 5 s tracking polls. `android/app/google-services.json`
 is git-ignored and written in CI from the `GOOGLE_SERVICES_JSON` GitHub secret;
 for a local Android build place the Firebase config there yourself.
 
@@ -167,7 +167,7 @@ stars + 2–600 character note, one review per order line). Reviews are stored
 pending and only appear publicly after admin approval in the private console;
 approved reviews appear on `ProductScreen` with the product rating, which is
 refreshed from `/v1/catalog/products`. Still shown honestly as “শীঘ্রই আসছে”
-(coming soon): online payment / wallet top-up. Tracking still polls every 3.6 s
+(coming soon): online payment / wallet top-up. Tracking still polls every 5 s
 while open, and Orders/Messages refresh from the server when opened.
 
 ## Develop
@@ -196,8 +196,8 @@ it, local release builds fall back to the debug key.
 - `meerafoodi://oauth` callback activity for the browser Google sign-in; `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` requested only when tapping location; `POST_NOTIFICATIONS` requested for background push updates; `REQUEST_INSTALL_PACKAGES` + `FileProvider` (`${applicationId}.fileprovider`, `res/xml/file_paths.xml`) for installing downloaded updates
 - Firebase Messaging via `firebase_core` / `firebase_messaging` and the `com.google.gms.google-services` Gradle plugin 4.6.0; the `meera_updates` notification channel is created in `MainActivity.kt`; `google-services.json` is never committed
 - In-app portals (`web_portal_screen.dart`) handle WebView file chooser via `image_picker` (camera or files/gallery), returning `file://` URIs to the page
-- Maps (`widgets/mf_map.dart`) share one `NetworkTileProvider` with `BuiltInMapCachingProvider` (7-day fresh age, 300 MB disk cache), instant tile display and settle-only center reporting
-- Map tiles/data © OpenStreetMap contributors (flutter_map)
+- Maps (`widgets/mf_map.dart`) use native **MapLibre GL** (`maplibre_gl` 0.28.2) with free **OpenFreeMap** vector styles (`liberty` light / `dark` dark, both keeping road, area, mosque, school and market labels; attribution `© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors`). Camera-idle reverse geocoding shows the live Bengali road/area/city label (`খোঁজা হচ্ছে...` while loading). In widget tests / platforms without native MapLibre the same widget falls back to `flutter_map` with cached raster tiles (`NetworkTileProvider` + `BuiltInMapCachingProvider`, 7-day fresh age, 300 MB disk cache).
+- Map data © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors
 
 ## Regenerating data
 

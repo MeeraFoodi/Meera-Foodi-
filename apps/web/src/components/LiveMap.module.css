@@ -1,0 +1,6 @@
+/* OpenFreeMap serves a real dark style whose label layers must stay readable — never invert or
+ * darken the canvas with a CSS filter. This overrides the legacy raster-tile dark filter without
+ * touching the global stylesheet. */
+.liveMapRoot :global(.maplibregl-canvas) {
+  filter: none !important;
+}

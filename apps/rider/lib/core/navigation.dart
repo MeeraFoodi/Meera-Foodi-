@@ -11,7 +11,10 @@ enum RiderRouteStage {
   /// Accepted, heading to the customer: rider's live GPS -> pickup.
   toPickup,
 
-  /// Arrived / trip started: pickup -> drop.
+  /// Trip started: rider's live GPS -> drop, refreshed as the rider moves.
+  toDrop,
+
+  /// Arrived / waiting: pickup -> drop preview.
   trip,
 }
 
@@ -26,6 +29,7 @@ RiderRouteStage riderRouteStage({
 }) {
   if (hasActive) {
     if (isCustom || status == 'accepted') return RiderRouteStage.toPickup;
+    if (status == 'in_progress' || status == 'picked_up') return RiderRouteStage.toDrop;
     return RiderRouteStage.trip;
   }
   return RiderRouteStage.offer;
@@ -60,8 +64,8 @@ bool shouldRefreshRoute({
   required double lng,
   required DateTime? lastAt,
   required DateTime now,
-  double minMoveM = 60,
-  Duration maxAge = const Duration(seconds: 15),
+  double minMoveM = 40,
+  Duration maxAge = const Duration(seconds: 10),
 }) {
   if (lastLat == null || lastLng == null || lastAt == null) return true;
   if (now.difference(lastAt) >= maxAge) return true;

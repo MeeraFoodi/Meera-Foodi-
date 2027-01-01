@@ -154,7 +154,7 @@ function orderFraction(o, pr) {
   if (el < 78) return 0.03 + 0.12 * (el - 68) / 10;       // picked up
   return 0.15 + 0.85 * Math.min(1, (el - 78) / 42);       // on the way → delivered
 }
-/* Live map card: MapLibre + OpenStreetMap tiles when WebGL2 is available, bundled OSM mosaic as fallback. */
+/* Live map card: MapLibre + OpenFreeMap styles when WebGL2 is available, bundled OSM mosaic as fallback. */
 function trackMapHTML(opts) {
   return MEDIA.mapHTML(opts);
 }
