@@ -4,7 +4,7 @@
 function viewProfile() {
   var u = MF.me();
   var unread = MF.unreadCount();
-  var head = '<header class="topbar"><div class="brand-plate"><img src="brand/wordmark.png" alt="Meera Foodi"></div>' +
+  var head = '<header class="topbar"><div class="brand-plate"><img src="brand/wordmark.png?v=2.12.2" alt="Meera Foodi"></div>' +
     '<div class="top-actions">' +
       '<button class="icon-btn" data-act="toggle-theme" aria-label="' + MF.L("থিম পরিবর্তন", "Toggle theme") + '">' + ic(MF.state.theme === "dark" ? "sun" : "moon") + '</button>' +
       '<button class="icon-btn" data-act="go" data-to="settings" aria-label="' + MF.L("সেটিংস", "Settings") + '">' + ic("settings") + '</button>' +

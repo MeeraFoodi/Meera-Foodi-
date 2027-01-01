@@ -360,6 +360,25 @@ class RiderState extends ChangeNotifier {
     }
   }
 
+  /// Submits a rider profile change request. The approved profile stays
+  /// unchanged until an admin approves it; the pending request is stored on
+  /// the rider record and survives restarts.
+  Future<void> submitProfileChanges(Map<String, String> changes) async {
+    final tok = _token;
+    if (tok == null || tok.isEmpty) throw RiderApiException('invalid_token', status: 401);
+    try {
+      final res = await api.requestProfile(tok, changes);
+      final p = MfRiderProfile.tryParse(res['rider']);
+      if (p != null) {
+        _applyProfile(p);
+        _notify();
+      }
+    } on RiderApiException catch (e) {
+      if (e.isAuthError) await sessionExpired();
+      rethrow;
+    }
+  }
+
   /// Whether the one-time background-location explanation dialog was shown.
   bool get bgLocPromptSeen => _prefs.getBool(_kBgLocAsked) ?? false;
 
@@ -452,6 +471,7 @@ class RiderState extends ChangeNotifier {
           trips: _profile!.trips,
           online: snap.online,
           activeBooking: snap.booking,
+          profileRequest: _profile!.profileRequest,
         );
       }
       _notify();

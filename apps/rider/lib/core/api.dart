@@ -183,6 +183,11 @@ class RiderApi {
 
   Future<Map<String, dynamic>> me(String token) => _get('/v1/rider/me', token: token);
 
+  /// Submits a rider profile change request; it stays pending until an admin
+  /// approves it in the private console.
+  Future<Map<String, dynamic>> requestProfile(String token, Map<String, String> changes) =>
+      _post('/v1/rider/profile', {'changes': changes}, token: token);
+
   Future<Map<String, dynamic>> setStatus(String token, {required bool online}) =>
       _post('/v1/rider/status', {'online': online}, token: token);
 

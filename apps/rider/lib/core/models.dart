@@ -423,6 +423,61 @@ class MfPayoutAccount {
   Map<String, dynamic> toJson() => {'method': method, 'name': name, 'numberLast4': numberLast4};
 }
 
+/// Pending/decided profile change request stored on the rider record. Edits
+/// only take effect after an admin approves them in the console.
+class MfProfileRequest {
+  const MfProfileRequest({
+    required this.id,
+    required this.status,
+    this.changes = const <String, String>{},
+    this.requestedAt = 0,
+    this.decidedAt = 0,
+    this.note = '',
+  });
+
+  final String id;
+  final String status; // pending | approved | rejected
+  final Map<String, String> changes;
+  final int requestedAt;
+  final int decidedAt;
+  final String note;
+
+  bool get isPending => status == 'pending';
+  bool get isApproved => status == 'approved';
+  bool get isRejected => status == 'rejected';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'status': status,
+        'changes': changes,
+        'requestedAt': requestedAt,
+        'decidedAt': decidedAt,
+        'note': note,
+      };
+
+  static MfProfileRequest? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final j = raw.cast<String, dynamic>();
+    final id = _s(j['id']);
+    if (id.isEmpty) return null;
+    final out = <String, String>{};
+    final c = j['changes'];
+    if (c is Map) {
+      c.forEach((k, v) {
+        if (v != null) out[k.toString()] = v.toString();
+      });
+    }
+    return MfProfileRequest(
+      id: id,
+      status: _s(j['status']).isEmpty ? 'pending' : _s(j['status']),
+      changes: out,
+      requestedAt: _i(j['requestedAt']),
+      decidedAt: _i(j['decidedAt']),
+      note: _s(j['note']),
+    );
+  }
+}
+
 class MfRiderProfile {
   const MfRiderProfile({
     required this.id,
@@ -441,6 +496,7 @@ class MfRiderProfile {
     required this.trips,
     required this.online,
     this.activeBooking,
+    this.profileRequest,
   });
 
   final String id;
@@ -459,6 +515,7 @@ class MfRiderProfile {
   final int trips;
   final bool online;
   final MfRideBooking? activeBooking;
+  final MfProfileRequest? profileRequest;
 
   factory MfRiderProfile.fromJson(Map<String, dynamic> j) => MfRiderProfile(
         id: _s(j['id']),
@@ -477,6 +534,7 @@ class MfRiderProfile {
         trips: _i(j['trips']),
         online: j['online'] == true,
         activeBooking: MfRideBooking.tryParse(j['activeBooking']),
+        profileRequest: MfProfileRequest.tryParse(j['profileRequest']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -495,6 +553,7 @@ class MfRiderProfile {
         'ratingCount': ratingCount,
         'trips': trips,
         'online': online,
+        if (profileRequest != null) 'profileRequest': profileRequest!.toJson(),
       };
 
   static MfRiderProfile? tryParse(Object? raw) {

@@ -101,7 +101,7 @@ function subbarHTML(title, opts) {
     '<div class="subbar-title">' + MF.esc(title) + '</div>' + (opts.right || "") + '</header>';
 }
 function topbarSimple(title, right) {
-  return '<header class="topbar"><div class="brand-plate"><img src="brand/wordmark.png" alt="Meera Foodi"></div><div class="top-actions">' + (right || "") + '</div></header>' +
+  return '<header class="topbar"><div class="brand-plate"><img src="brand/wordmark.png?v=2.12.2" alt="Meera Foodi"></div><div class="top-actions">' + (right || "") + '</div></header>' +
     '<div class="pad" style="padding-top:2px;padding-bottom:4px"><div class="h1">' + MF.esc(title) + '</div></div>';
 }
 function billHTML(b, payLabel) {
@@ -359,7 +359,7 @@ function viewHome() {
     '<div class="home-copy">Meera Foodi · meerafoodi.xyz<br>' + MF.L("সব মূল্য ভ্যাটসহ · ঢাকা, বাংলাদেশ", "All prices include VAT · Dhaka, Bangladesh") + '</div>';
 
   var html =
-    '<header class="topbar"><div class="brand-plate"><img src="brand/wordmark.png" alt="Meera Foodi"></div>' +
+    '<header class="topbar"><div class="brand-plate"><img src="brand/wordmark.png?v=2.12.2" alt="Meera Foodi"></div>' +
       '<div class="top-actions">' +
         '<button class="icon-btn" data-act="toggle-theme" aria-label="' + MF.L("থিম পরিবর্তন", "Toggle theme") + '">' + ic(MF.state.theme === "dark" ? "sun" : "moon") + '</button>' +
         '<button class="icon-btn" data-act="open-notifications" aria-label="' + MF.L("নোটিফিকেশন", "Notifications") + '">' + ic("bell") + (unread ? '<span class="badge-dot">' + MF.num(unread) + '</span>' : "") + '</button>' +

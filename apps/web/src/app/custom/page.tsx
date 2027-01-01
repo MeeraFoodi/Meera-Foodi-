@@ -34,7 +34,7 @@ export default function CustomPage() {
             <Link href="/parcel/" className="btn btn-parcel">{t("Send a parcel", "পার্সেল পাঠান")}</Link>
           </div>
           <p className="hint mt-2">
-            {t("Online Custom Order on this website is coming soon — it is available only in the Android app (v2.12.1) right now.", "এই ওয়েবসাইটে অনলাইন কাস্টম অর্ডার শীঘ্রই আসছে — এখন এটি শুধু Android অ্যাপে (v2.12.1) চালু আছে।")}
+            {t("Online Custom Order on this website is coming soon — it is available only in the Android app (v2.12.2) right now.", "এই ওয়েবসাইটে অনলাইন কাস্টম অর্ডার শীঘ্রই আসছে — এখন এটি শুধু Android অ্যাপে (v2.12.2) চালু আছে।")}
           </p>
         </div>
       </div>

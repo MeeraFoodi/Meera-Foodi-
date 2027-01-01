@@ -23,6 +23,7 @@ import { handleReviewRoute } from "./reviews.mjs";
 import { handleEngagementRoute } from "./engagement.mjs";
 import { handleCouponPublic } from "./coupons.mjs";
 import { fcmConfigured } from "./push.mjs";
+import { handleCustomerProfileRoute } from "./profiles.mjs";
 
 const JSON_HEADERS = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 
@@ -428,7 +429,7 @@ function emailHtml(code, kind, ttlMin, env) {
               '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="mf-pad" style="padding:22px 32px 26px">' +
                 '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>' +
                   '<td style="background-color:#ffffff;border-radius:14px;padding:9px 15px">' +
-                    '<img src="' + site + '/brand/wordmark.png" width="176" height="35" alt="Meera Foodi" style="display:block;width:176px;height:35px;border:0;outline:none;text-decoration:none">' +
+                    '<img src="' + site + '/brand/wordmark.png?v=2.12.2" width="176" height="35" alt="Meera Foodi" style="display:block;width:176px;height:35px;border:0;outline:none;text-decoration:none">' +
                   '</td>' +
                 '</tr></table>' +
                 '<div style="font-family:' + BN + ';font-size:12.5px;line-height:1.7;color:#CFE3DA;padding-top:14px">খাবার · গ্রোসারি · শপিং · রাইড · পার্সেল <span style="color:#F4A300">—</span> সব এক অ্যাপে</div>' +
@@ -1024,6 +1025,15 @@ async function route(req, env, fetchImpl, url, p, method) {
   if (p.startsWith("/v1/partner/auth/")) {
     try {
       return await handlePartnerAuthRoute(req, env, fetchImpl, p, method);
+    } catch (e) {
+      return json({ ok: false, error: "server_error" }, 500);
+    }
+  }
+  /* Customer profile + admin-approved profile change requests. */
+  if (p.startsWith("/v1/customer/profile")) {
+    try {
+      const res = await handleCustomerProfileRoute(req, env, p, method);
+      if (res) return res;
     } catch (e) {
       return json({ ok: false, error: "server_error" }, 500);
     }

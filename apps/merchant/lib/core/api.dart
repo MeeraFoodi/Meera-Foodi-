@@ -127,6 +127,11 @@ class MerchantApi {
   Future<Map<String, dynamic>> updateAccount(String token, Map<String, dynamic> account) =>
       _put('/v1/partner/account', {'account': account}, token: token);
 
+  /// Submits a shop profile change request; it stays pending until an admin
+  /// approves it in the private console.
+  Future<Map<String, dynamic>> requestProfile(String token, Map<String, String> changes) =>
+      _post('/v1/partner/profile', {'changes': changes}, token: token);
+
   /// Uploads a compressed JPEG data URL to KV-backed media storage and returns
   /// the media id used in application and product records.
   Future<String> uploadMedia(String dataUrl) async {

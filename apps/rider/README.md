@@ -1,4 +1,4 @@
-# MF Rider (v1.8.2)
+# MF Rider (v1.8.3)
 
 Separate Android app for **approved Meera Foodi riders**: go online, receive
 live ride, parcel, catalog delivery order and **Custom Order** requests from
@@ -10,7 +10,7 @@ higher than the customer's quoted price. Bangla by default, English toggle, ligh
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.rider`, namespace `xyz.meerafoodi.rider`, version
-  `1.8.2+11`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
+  `1.8.3+12`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0 (API 24).
 - **Rider-only palette** (`lib/core/theme.dart`): primary blue `#1D4ED8`,
   secondary violet `#6D28D9`, light cream background `#FEF6E5`, dark navy
   background `#0E1626` (injected into `meera_ui` via `MfThemeColors`; the
@@ -242,7 +242,7 @@ flutter run         # needs an attached Android device
 ```
 
 CI: `.github/workflows/rider-android.yml` builds, signs, tests and publishes
-`MeeraFoodiRider-v1.8.2.apk` on GitHub Release `rider-v1.8.2` (tag prefix
+`MeeraFoodiRider-v1.8.3.apk` on GitHub Release `rider-v1.8.3` (tag prefix
 `rider-v` keeps it separate from customer releases). The workflow writes
 `android/app/google-services.json` from the `GOOGLE_SERVICES_JSON` GitHub
 secret before the build; the file is git-ignored and never committed. Android permissions: `INTERNET`, `VIBRATE`, `POST_NOTIFICATIONS` (Android 13+

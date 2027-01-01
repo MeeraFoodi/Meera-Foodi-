@@ -1,4 +1,4 @@
-# MF Merchant (v2.0.2)
+# MF Merchant (v2.0.3)
 
 Native Android app for **approved Meera Foodi merchants**: manage the shop's
 open/pause state, accept and progress incoming food / grocery / shop /
@@ -9,7 +9,7 @@ console. Bangla by default, English toggle, light / dark / system theme,
 Meera Foodi logo, colours and header — original code and design.
 
 - App id `xyz.meerafoodi.merchant`, namespace `xyz.meerafoodi.merchant`,
-  version `2.0.2+5`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0
+  version `2.0.3+6`, Flutter 3.50.4 / Dart 3.14.4, minimum Android 7.0
   (API 24).
 - Brand palette: the customer app's burnt-orange primary `#C8440B` on cream
   `#FEF6E5` (dark mode `#0E1626`) via the default `MfTheme`; module accents

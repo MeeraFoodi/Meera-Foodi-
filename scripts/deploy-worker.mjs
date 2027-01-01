@@ -121,6 +121,7 @@ const pushSrc = fs.readFileSync(path.join(WORKER_DIR, "src/push.mjs"), "utf8");
 const couponsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/coupons.mjs"), "utf8");
 const storeStateSrc = fs.readFileSync(path.join(WORKER_DIR, "src/store_state.mjs"), "utf8");
 const merchantOpsSrc = fs.readFileSync(path.join(WORKER_DIR, "src/merchant_ops.mjs"), "utf8");
+const profilesSrc = fs.readFileSync(path.join(WORKER_DIR, "src/profiles.mjs"), "utf8");
 
 const SECRET_KEYS = ["SMSGATE_PASSWORD", "RESEND_API_KEY", "GOOGLE_CLIENT_SECRET", "TOKEN_SECRET", "EMAIL_REPLY_TO", "ORS_API_KEY", "ADMIN_BOOTSTRAP_TOKEN", "GITHUB_TOKEN", "FIREBASE_SERVICE_ACCOUNT"];
 const PLAIN_KEYS = ["SMSGATE_USERNAME", "SMSGATE_BASE_URL", "SMSGATE_DEVICE_ID", "SMSGATE_SIM_NUMBER", "EMAIL_FROM", "GOOGLE_CLIENT_ID", "GOOGLE_REDIRECT_URI", "ALLOWED_ORIGINS", "APP_SCHEME", "APP_RIDER_SCHEME",
@@ -158,6 +159,7 @@ form.append("push.mjs", new Blob([pushSrc], { type: "application/javascript+modu
 form.append("coupons.mjs", new Blob([couponsSrc], { type: "application/javascript+module" }), "coupons.mjs");
 form.append("store_state.mjs", new Blob([storeStateSrc], { type: "application/javascript+module" }), "store_state.mjs");
 form.append("merchant_ops.mjs", new Blob([merchantOpsSrc], { type: "application/javascript+module" }), "merchant_ops.mjs");
+form.append("profiles.mjs", new Blob([profilesSrc], { type: "application/javascript+module" }), "profiles.mjs");
 
 let up = await api("PUT", `/accounts/${ACCOUNT}/workers/scripts/${WORKER_NAME}`, form, true);
 if (!up.ok) {

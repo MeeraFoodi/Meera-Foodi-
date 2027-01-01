@@ -93,6 +93,7 @@ class _GoogleSignInScreenState extends State<GoogleSignInScreen> {
         name: name.isNotEmpty ? name : (email.isNotEmpty ? email.split('@').first : 'Google user'),
         contact: email,
         provider: 'google',
+        token: (res['token'] ?? '').toString(),
       );
       await state.setSession(session);
       if (!mounted) return;

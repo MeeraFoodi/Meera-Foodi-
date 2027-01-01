@@ -1,3 +1,18 @@
+## Meera Foodi Rider — Android APK (v1.8.3)
+
+The separate Android app for **approved Meera Foodi riders**, now with the newly supplied Rider logo and rider-profile editing that applies after admin approval.
+
+### New in v1.8.3
+- **Newly supplied Rider logo everywhere** — the Android launcher and adaptive icon, splash screen and login header now use the newly supplied Rider logo at its natural size (resized only, no new artwork drawn). The adaptive launcher background is now white to match the supplied artwork (previously black); app id, package and signing certificate are unchanged.
+- **Edit rider profile with admin approval** — Profile → Edit profile lets you request changes to full name, email, vehicle type, vehicle model, registration number and licence number. The request stays pending and your approved details stay active until an admin approves it in the private console; the screen shows pending, approved or rejected with the reason. Phone number, NID, documents and payout account cannot be changed from profile editing.
+- **Everything from v1.8.2 stays** — MF Rider name, partner-store preparation stages and rejection handling, Custom Orders with extra charge, background GPS, push notifications, in-app updates and the Rider palette.
+
+### Notes
+- App id `xyz.meerafoodi.rider`, version `1.8.3` (12). Minimum Android 7.0 (API 24).
+- Signed with the same Meera Foodi release keystore as earlier releases, so it updates in place.
+
+---
+
 ## Meera Foodi Rider — Android APK (v1.8.2)
 
 The separate Android app for **approved Meera Foodi riders**, now named **MF Rider** everywhere Android and the app show its name.

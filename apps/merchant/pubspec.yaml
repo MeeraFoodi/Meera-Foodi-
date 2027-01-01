@@ -1,7 +1,7 @@
 name: meera_merchant
 description: "MF Merchant — manage your Meera Foodi shop, orders, products, earnings and payouts."
 publish_to: 'none'
-version: 2.0.2+5
+version: 2.0.3+6
 
 environment:
   sdk: ^3.9.0

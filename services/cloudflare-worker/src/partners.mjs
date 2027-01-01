@@ -40,6 +40,10 @@ import {
 } from "./merchant_ops.mjs";
 import { handleCouponAdmin } from "./coupons.mjs";
 import { getStoreState } from "./store_state.mjs";
+import {
+  adminCustomerProfileRequests, adminPartnerProfileRequests, decideCustomerProfile,
+  publicPartnerProfileRequest, submitPartnerProfileChange
+} from "./profiles.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -412,7 +416,8 @@ function publicApplication(app) {
     submittedAt: app.submittedAt, updatedAt: app.updatedAt, autoVerifiedAt: app.autoVerifiedAt || 0,
     reviewDueAt: app.reviewDueAt || 0, approvedAt: app.approvedAt || 0, rejectedAt: app.rejectedAt || 0,
     reviewNote: app.reviewNote || "", reviewCount: (app.history || []).length,
-    feesSnapshot: app.feesSnapshot || null, data: app.data
+    feesSnapshot: app.feesSnapshot || null, data: app.data,
+    profileRequest: publicPartnerProfileRequest(app.profileRequest)
   };
 }
 
@@ -806,6 +811,14 @@ export async function handlePartnerRoute(req, env, p, method, url) {
     if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
     return updateAccount(env, req, app);
   }
+  if (method === "POST" && p === "/v1/partner/profile") {
+    const app = await partnerAuth(env, req);
+    if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
+    if (app.status !== "approved") return jres({ ok: false, error: "not_approved" }, 403);
+    const r = await submitPartnerProfileChange(env, req, app, await getFees(env));
+    if (!r.ok) return jres({ ok: false, error: r.error, issues: r.issues }, r.status || 400);
+    return jres({ ok: true, application: publicApplication(app), profileRequest: r.profileRequest });
+  }
   if (method === "GET" && p === "/v1/partner/earnings") {
     const app = await partnerAuth(env, req);
     if (!app) return jres({ ok: false, error: "invalid_token" }, 401);
@@ -1012,6 +1025,22 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
     return jres({ ok: true, fees });
   }
 
+  if (method === "GET" && p === "/v1/admin/ops/profile-requests") {
+    const status = url.searchParams.get("status") || "pending";
+    const { apps } = await listApplicationsState(env);
+    const partners = await adminPartnerProfileRequests(apps, status);
+    const customers = await adminCustomerProfileRequests(env, status);
+    const requests = customers.concat(partners).sort((a, b) => (b.requestedAt || 0) - (a.requestedAt || 0));
+    return jres({ ok: true, requests, total: requests.length });
+  }
+  if (method === "POST" && p === "/v1/admin/ops/profile-requests/customer/decision") {
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    const res = await decideCustomerProfile(env, req, by);
+    let body = null;
+    try { body = await res.clone().json(); } catch (e) {}
+    if (body && body.ok) await log("customer_profile." + (body.request && body.request.status === "approved" ? "approved" : "rejected"), { id: body.request && body.request.id });
+    return res;
+  }
   if (method === "GET" && p === "/v1/admin/ops/partners") {
     const type = url.searchParams.get("type") || "";
     const status = url.searchParams.get("status") || "";
@@ -1060,6 +1089,54 @@ export async function handlePartnerAdmin(env, req, p, method, url, ctx) {
     await kvPutJson(env, "papp:" + app.id, app);
     await ensurePartnerIndexes(env, app);
     await log("partner." + (decision === "needs_info" ? "needs_info" : decision === "reject" ? "rejected" : "approved"), { id: app.id, type: app.type, note });
+    return jres({ ok: true, application: publicApplication(app) });
+  }
+  const pdec = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/profile-decision$/.exec(p);
+  if (pdec && method === "POST") {
+    const app = await kvGetJson(env, "papp:" + pdec[1]);
+    if (!app) return jres({ ok: false, error: "not_found" }, 404);
+    const pr = app.profileRequest;
+    if (!pr || pr.status !== "pending") return jres({ ok: false, error: "no_profile_request" }, 409);
+    const parsed = await readJsonLimited(req, 16 * 1024);
+    if (parsed.error) return jres({ ok: false, error: parsed.error }, 400);
+    const decision = String(parsed.data.decision || "");
+    const note = cleanStr(parsed.data.note, 300);
+    if (!["approve", "reject"].includes(decision)) return jres({ ok: false, error: "invalid_decision" }, 400);
+    if (decision === "reject" && note.length < 2) return jres({ ok: false, error: "note_required" }, 400);
+    const now = Date.now();
+    const by = (ctx && ctx.auth && ctx.auth.admin && ctx.auth.admin.id) || "admin";
+    if (decision === "approve") {
+      const changes = pr.changes || {};
+      const oldEmail = String((app.data && app.data.email) || "").toLowerCase();
+      const oldShopName = String((app.data && app.data.shopName) || "");
+      const merged = Object.assign({}, app.data || {});
+      for (const key of Object.keys(changes)) {
+        if (key === "addressLine") merged.presentAddress = Object.assign({}, merged.presentAddress || {}, { line: changes[key] });
+        else merged[key] = changes[key];
+      }
+      const norm = normalizeApplicationData(app.type, merged);
+      if (norm.email && norm.email !== oldEmail) {
+        if (oldEmail) { try { await env.KV.delete("pidx:email:" + app.type + ":" + oldEmail); } catch (e) {} }
+      }
+      app.data = norm;
+      if (app.type === "merchant" && norm.shopName !== oldShopName) {
+        /* keep the merchant's product snapshots in sync with the approved shop name */
+        for (const pid of (await merchantProducts(env, app.id))) {
+          if (pid.shopName !== norm.shopName) {
+            pid.shopName = norm.shopName;
+            await kvPutJson(env, "prod:" + pid.id, pid);
+          }
+        }
+      }
+      app.profileRequest = Object.assign({}, pr, { status: "approved", decidedAt: now, decidedBy: by, note });
+    } else {
+      app.profileRequest = Object.assign({}, pr, { status: "rejected", decidedAt: now, decidedBy: by, note });
+    }
+    app.updatedAt = now;
+    app.history = (app.history || []).concat([{ at: now, action: decision === "approve" ? "profile_change_approved" : "profile_change_rejected", by, note }]).slice(-30);
+    await kvPutJson(env, "papp:" + app.id, app);
+    await ensurePartnerIndexes(env, app);
+    await log("partner.profile_" + (decision === "approve" ? "approved" : "rejected"), { id: app.id, type: app.type, requestId: pr.id, note });
     return jres({ ok: true, application: publicApplication(app) });
   }
   const led = /^\/v1\/admin\/ops\/partners\/([RM]-[A-F0-9]{6})\/ledger$/.exec(p);

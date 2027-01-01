@@ -26,6 +26,61 @@ class MfPartnerIssue {
       MfPartnerIssue(field: mfStr(j['field']), code: mfStr(j['code'], 'required'));
 }
 
+/// Pending/decided profile change request stored on the partner application.
+/// Edits only take effect after an admin approves them in the console.
+class MfProfileRequest {
+  const MfProfileRequest({
+    required this.id,
+    required this.status,
+    this.changes = const <String, String>{},
+    this.requestedAt = 0,
+    this.decidedAt = 0,
+    this.note = '',
+  });
+
+  final String id;
+  final String status; // pending | approved | rejected
+  final Map<String, String> changes;
+  final int requestedAt;
+  final int decidedAt;
+  final String note;
+
+  bool get isPending => status == 'pending';
+  bool get isApproved => status == 'approved';
+  bool get isRejected => status == 'rejected';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'status': status,
+        'changes': changes,
+        'requestedAt': requestedAt,
+        'decidedAt': decidedAt,
+        'note': note,
+      };
+
+  static MfProfileRequest? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final j = mfMap(raw);
+    final id = mfStr(j['id']);
+    if (id.isEmpty) return null;
+    final out = <String, String>{};
+    final c = j['changes'];
+    if (c is Map) {
+      mfMap(c).forEach((k, v) {
+        if (v != null) out[k] = v.toString();
+      });
+    }
+    return MfProfileRequest(
+      id: id,
+      status: mfStr(j['status'], 'pending'),
+      changes: out,
+      requestedAt: mfInt(j['requestedAt']),
+      decidedAt: mfInt(j['decidedAt']),
+      note: mfStr(j['note']),
+    );
+  }
+}
+
 class MfApplication {
   const MfApplication({
     required this.id,
@@ -40,6 +95,7 @@ class MfApplication {
     this.reviewDueAt = 0,
     this.approvedAt = 0,
     this.rejectedAt = 0,
+    this.profileRequest,
   });
 
   final String id;
@@ -54,6 +110,7 @@ class MfApplication {
   final int reviewDueAt;
   final int approvedAt;
   final int rejectedAt;
+  final MfProfileRequest? profileRequest;
 
   bool get isApproved => status == 'approved';
   bool get isPending => status == 'pending_review';
@@ -82,6 +139,7 @@ class MfApplication {
         'reviewDueAt': reviewDueAt,
         'approvedAt': approvedAt,
         'rejectedAt': rejectedAt,
+        if (profileRequest != null) 'profileRequest': profileRequest!.toJson(),
         'data': data,
       };
 
@@ -107,6 +165,7 @@ class MfApplication {
       reviewDueAt: mfInt(j['reviewDueAt']),
       approvedAt: mfInt(j['approvedAt']),
       rejectedAt: mfInt(j['rejectedAt']),
+      profileRequest: MfProfileRequest.tryParse(j['profileRequest']),
     );
   }
 }

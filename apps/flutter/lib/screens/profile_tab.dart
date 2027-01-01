@@ -16,10 +16,11 @@ import 'wallet_screen.dart';
 import '../widgets/update_sheet.dart';
 import '../core/updater.dart';
 import 'web_portal_screen.dart';
+import 'profile_edit_screen.dart';
 
 /// Profile & settings tab: account, language, theme, area, partner portals
 /// (Merchant / Rider) and help pages.
-class ProfileTab extends StatelessWidget {
+class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key, required this.onRequireAuth});
 
   final VoidCallback onRequireAuth;
@@ -28,6 +29,27 @@ class ProfileTab extends StatelessWidget {
   static const String riderUrl = 'https://meerafoodi.xyz/rider';
   static const String privacyUrl = 'https://meerafoodi.xyz/privacy';
   static const String termsUrl = 'https://meerafoodi.xyz/terms';
+
+  @override
+  State<ProfileTab> createState() => _ProfileTabState();
+}
+
+class _ProfileTabState extends State<ProfileTab> {
+  @override
+  void initState() {
+    super.initState();
+    // Pull the approved profile + latest change request whenever this tab opens.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(AppScope.read(context).refreshProfile());
+    });
+  }
+
+  Future<void> _openEdit() async {
+    await pushScreen(context, const ProfileEditScreen());
+    if (!mounted) return;
+    unawaited(AppScope.read(context).refreshProfile());
+  }
 
   Future<void> _logout(BuildContext context, AppState state) async {
     final ok = await showMfConfirm(
@@ -55,11 +77,14 @@ class ProfileTab extends StatelessWidget {
     final dark = context.isDark;
     final session = state.session;
     final loggedIn = state.isLoggedIn;
+    final approvedName = (state.customerProfile?.name ?? '').trim();
+    final displayName = approvedName.isNotEmpty ? approvedName : session?.name.trim() ?? '';
     final name = loggedIn
-        ? (session!.name.trim().isNotEmpty
-            ? session.name.trim()
+        ? (displayName.isNotEmpty
+            ? displayName
             : (isBn ? 'মীরা ফুডি ব্যবহারকারী' : 'Meera Foodi user'))
         : state.t('guestName');
+    final pendingProfile = state.customerProfile?.request?.isPending ?? false;
     final contact = loggedIn ? digitsFor(isBn, session!.contact) : state.t('guestNote');
 
     return SingleChildScrollView(
@@ -145,7 +170,7 @@ class ProfileTab extends StatelessWidget {
                             expanded: false,
                             color: Colors.white,
                             foreground: MfColors.brand,
-                            onPressed: onRequireAuth,
+                            onPressed: widget.onRequireAuth,
                           ),
                         ),
                       ],
@@ -188,6 +213,18 @@ class ProfileTab extends StatelessWidget {
                 _Card(
                   child: Column(
                     children: [
+                      if (loggedIn) ...[
+                        _MenuRow(
+                          icon: Icons.edit_rounded,
+                          iconColor: MfColors.brand,
+                          title: state.t('profileEditTitle'),
+                          subtitle: pendingProfile
+                              ? state.t('profileEditPendingMsg')
+                              : (state.canEditProfile ? state.t('profileEditSub') : state.t('profileEditNoToken')),
+                          onTap: _openEdit,
+                        ),
+                        Divider(height: 1, color: context.mfLine),
+                      ],
                       Padding(
                         padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
                         child: Column(
@@ -296,7 +333,7 @@ class ProfileTab extends StatelessWidget {
                         iconColor: MfColors.custom,
                         title: state.t('partnerMerchant'),
                         subtitle: state.t('partnerMerchantSub'),
-                        onTap: () => _openWeb(context, 'partnerMerchant', merchantUrl),
+                        onTap: () => _openWeb(context, 'partnerMerchant', ProfileTab.merchantUrl),
                       ),
                       Divider(height: 1, color: context.mfLine),
                       _MenuRow(
@@ -304,7 +341,7 @@ class ProfileTab extends StatelessWidget {
                         iconColor: MfColors.ride,
                         title: state.t('partnerRider'),
                         subtitle: state.t('partnerRiderSub'),
-                        onTap: () => _openWeb(context, 'partnerRider', riderUrl),
+                        onTap: () => _openWeb(context, 'partnerRider', ProfileTab.riderUrl),
                       ),
                     ],
                   ),
@@ -331,14 +368,14 @@ class ProfileTab extends StatelessWidget {
                         icon: Icons.privacy_tip_outlined,
                         iconColor: MfColors.grocery,
                         title: state.t('privacyPolicy'),
-                        onTap: () => _openWeb(context, 'privacyPolicy', privacyUrl),
+                        onTap: () => _openWeb(context, 'privacyPolicy', ProfileTab.privacyUrl),
                       ),
                       Divider(height: 1, color: context.mfLine),
                       _MenuRow(
                         icon: Icons.description_outlined,
                         iconColor: MfColors.muted,
                         title: state.t('termsOfUse'),
-                        onTap: () => _openWeb(context, 'termsOfUse', termsUrl),
+                        onTap: () => _openWeb(context, 'termsOfUse', ProfileTab.termsUrl),
                       ),
                     ],
                   ),

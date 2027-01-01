@@ -708,7 +708,8 @@
     bookings: null, bookingsErr: "", bookingStatus: "", bookingsStats: null, bookingDetailId: "",
     reviews: null, reviewsErr: "", reviewStatus: "pending", reviewsStats: null,
     coupons: null, couponsErr: "", couponBusy: "", couponDraft: emptyCouponDraft(),
-    payouts: null, payoutsErr: "", payoutStatus: "pending", payoutsStats: null, payoutBusy: ""
+    payouts: null, payoutsErr: "", payoutStatus: "pending", payoutsStats: null, payoutBusy: "",
+    profileReqs: null, profileReqsErr: "", profileReqStatus: "pending", profileReqBusy: ""
   };
   function resetOps() {
     OPS.tab = "overview"; OPS.loading = ""; OPS.overview = null; OPS.ovErr = ""; OPS.ovLimited = false;
@@ -723,6 +724,7 @@
     OPS.reviews = null; OPS.reviewsErr = ""; OPS.reviewStatus = "pending"; OPS.reviewsStats = null;
     OPS.coupons = null; OPS.couponsErr = ""; OPS.couponBusy = ""; OPS.couponDraft = emptyCouponDraft();
     OPS.payouts = null; OPS.payoutsErr = ""; OPS.payoutStatus = "pending"; OPS.payoutsStats = null; OPS.payoutBusy = "";
+    OPS.profileReqs = null; OPS.profileReqsErr = ""; OPS.profileReqStatus = "pending"; OPS.profileReqBusy = "";
   }
   function emptyCouponDraft() {
     return { code: "", kind: "percent", value: "", cap: "", min: "", c1: "#C8440B", c2: "#F4A300", emoji: "🎟️",
@@ -772,14 +774,15 @@
     vehicleType: ["বাহন", "Vehicle"], vehicleModel: ["মডেল", "Model"], vehicleReg: ["রেজিস্ট্রেশন", "Registration"], vehiclePhoto: ["বাহনের ছবি", "Vehicle photo"],
     shopPhotos: ["দোকানের ছবি", "Shop photos"], tradeLicenceNo: ["ট্রেড লাইসেন্স নম্বর", "Trade licence no."], tradeLicencePhoto: ["ট্রেড লাইসেন্সের ছবি", "Trade licence photo"],
     selfiePhoto: ["সেলফি (ফেস যাচাই)", "Selfie (face check)"], faceReadyAt: ["ফেস যাচাইয়ের প্রস্তুত সময়", "Face verification ready time"],
-    email: ["ইমেইল", "Email"], notes: ["অতিরিক্ত তথ্য", "Notes"],
+    email: ["ইমেইল", "Email"], notes: ["অতিরিক্ত তথ্য", "Notes"], name: ["নাম", "Name"], addressLine: ["ঠিকানা", "Address"],
     "presentAddress.areaId": ["বর্তমান এলাকা", "Present area"], "presentAddress.line": ["বর্তমান ঠিকানা", "Present address"],
     "permanentAddress.areaId": ["স্থায়ী এলাকা", "Permanent area"], "permanentAddress.line": ["স্থায়ী ঠিকানা", "Permanent address"],
     "account.method": ["পেআউট পদ্ধতি", "Payout method"], "account.name": ["অ্যাকাউন্টের নাম", "Account name"], "account.number": ["অ্যাকাউন্ট নম্বর", "Account number"], "account.bankName": ["ব্যাংকের নাম", "Bank name"]
   };
   var ISSUE_CODES = {
     required: ["আবশ্যক — দেওয়া হয়নি", "required — missing"], invalid_phone: ["ফোন নম্বর সঠিক নয়", "invalid phone"], invalid_nid: ["NID ১০–১৭ সংখ্যার হতে হবে", "NID must be 10–17 digits"],
-    invalid_mobile: ["মোবাইল নম্বর সঠিক নয়", "invalid mobile number"], invalid_account: ["অ্যাকাউন্ট নম্বর সঠিক নয়", "invalid account number"], media_missing: ["ছবি পাওয়া যায়নি — আবার আপলোড করুন", "photo missing — upload again"]
+    invalid_mobile: ["মোবাইল নম্বর সঠিক নয়", "invalid mobile number"], invalid_account: ["অ্যাকাউন্ট নম্বর সঠিক নয়", "invalid account number"], media_missing: ["ছবি পাওয়া যায়নি — আবার আপলোড করুন", "photo missing — upload again"],
+    invalid_email: ["ইমেইল সঠিক নয়", "invalid email"]
   };
   function issueText(it) {
     var lab = FIELD_LABELS[it.field] || [it.field, it.field];
@@ -908,6 +911,14 @@
     if (r.ok) { OPS.payouts = r.payouts || []; OPS.payoutsStats = r.stats || null; OPS.payoutsErr = ""; } else OPS.payoutsErr = r.error || "server_error";
     render();
   }
+  async function loadOpsProfileReqs() {
+    if (OPS.loading) return;
+    OPS.loading = "profileReqs"; OPS.profileReqsErr = "";
+    var r = await opsApi("/v1/admin/ops/profile-requests?status=" + encodeURIComponent(OPS.profileReqStatus));
+    OPS.loading = "";
+    if (r.ok) { OPS.profileReqs = r.requests || []; OPS.profileReqsErr = ""; } else OPS.profileReqsErr = r.error || "server_error";
+    render();
+  }
   function ensureOps() {
     if (OPS.loading || S.view !== "console") return;
     if (OPS.tab === "overview" && !OPS.overview && !OPS.ovErr) { loadOpsOverview(); return; }
@@ -924,6 +935,7 @@
     if (OPS.tab === "reviews" && !OPS.reviews && !OPS.reviewsErr) { loadOpsReviews(); return; }
     if (OPS.tab === "coupons" && !OPS.coupons && !OPS.couponsErr) { loadOpsCoupons(); return; }
     if (OPS.tab === "payouts" && !OPS.payouts && !OPS.payoutsErr) { loadOpsPayouts(); return; }
+    if (OPS.tab === "profileReqs" && !OPS.profileReqs && !OPS.profileReqsErr) { loadOpsProfileReqs(); return; }
     if (OPS.tab === "orders" && OPS.orderDetailId && OPS.riders === null && !OPS.ridersErr) { loadOpsRiders(); return; }
   }
   function setOpsTab(tab) {
@@ -953,6 +965,7 @@
     else if (OPS.tab === "reviews") { OPS.reviews = null; OPS.reviewsErr = ""; OPS.reviewsStats = null; }
     else if (OPS.tab === "coupons") { OPS.coupons = null; OPS.couponsErr = ""; }
     else if (OPS.tab === "payouts") { OPS.payouts = null; OPS.payoutsErr = ""; OPS.payoutsStats = null; }
+    else if (OPS.tab === "profileReqs") { OPS.profileReqs = null; OPS.profileReqsErr = ""; }
     render();
   }
 
@@ -973,6 +986,7 @@
       box.appendChild(h("p", { class: "hint", text: feesNote() }));
       box.appendChild(h("div", { class: "row mt-3" },
         h("button", { type: "button", class: "btn btn-primary btn-sm", onclick: function () { setOpsTab("partners"); } }, L("আবেদন দেখুন", "View applications")),
+        h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("profileReqs"); } }, L("প্রোফাইল পরিবর্তন", "Profile changes")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("products"); } }, L("পণ্য মডারেশন", "Product moderation")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("orders"); } }, L("অর্ডার", "Orders")),
         h("button", { type: "button", class: "btn btn-sm", onclick: function () { setOpsTab("bookings"); } }, L("রাইড ও পার্সেল", "Rides & parcels")),
@@ -1233,6 +1247,87 @@
     render();
   }
 
+  var PROFILE_KIND = {
+    customer: ["গ্রাহক", "Customer"], merchant: ["দোকানদার", "Merchant"], rider: ["রাইডার", "Rider"]
+  };
+  function profileReqRow(req) {
+    var row = h("div", { class: "ops-item" });
+    var kind = PROFILE_KIND[req.kind] || [req.kind, req.kind];
+    var changes = req.changes || {};
+    var cur = req.current || {};
+    var changeRows = h("div", { class: "ops-item-sub" });
+    Object.keys(changes).forEach(function (k) {
+      var lab = FIELD_LABELS[k] || [k, k];
+      var before = cur[k] === undefined || cur[k] === "" ? "—" : String(cur[k]);
+      var after = changes[k] === undefined || changes[k] === "" ? "—" : String(changes[k]);
+      changeRows.appendChild(h("div", { text: L(lab[0], lab[1]) + ": " + before + " → " + after }));
+    });
+    row.appendChild(h("div", { class: "ops-item-main" },
+      h("div", { class: "ops-item-title" }, h("b", { text: L(kind[0], kind[1]) + " · " + (req.name || "—") })),
+      h("div", { class: "ops-item-sub", text: (req.account || "") + (req.partnerId ? " · " + req.partnerId : "") + " · " + fmtDate(req.requestedAt) }),
+      changeRows,
+      req.note ? h("div", { class: "ops-item-sub", text: L("নোট: ", "Note: ") + req.note }) : null
+    ));
+    row.appendChild(h("span", { class: "pill" + (req.status === "pending" ? " pill-warn" : req.status === "rejected" ? " pill-red" : ""),
+      text: req.status === "approved" ? L("অনুমোদিত", "Approved") : req.status === "rejected" ? L("প্রত্যাখ্যাত", "Rejected") : L("অপেক্ষমাণ", "Pending") }));
+    if (req.status === "pending") {
+      var act = h("div", { class: "ops-item-actions" });
+      act.appendChild(h("input", { id: "ops-preq-note-" + req.id, class: "input", type: "text", maxlength: "300", placeholder: L("প্রত্যাখ্যানের কারণ / নোট", "Reject reason / note") }));
+      act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-green", disabled: !!OPS.loading, onclick: function () { decideProfileReq(req, "approve"); } }, L("অনুমোদন", "Approve")));
+      act.appendChild(h("button", { type: "button", class: "btn btn-sm btn-danger", disabled: !!OPS.loading, onclick: function () { decideProfileReq(req, "reject"); } }, L("প্রত্যাখ্যান", "Reject")));
+      row.appendChild(act);
+    }
+    return row;
+  }
+  async function decideProfileReq(req, decision) {
+    if (OPS.loading) return;
+    var noteEl = $("ops-preq-note-" + req.id);
+    var note = noteEl ? String(noteEl.value || "").trim() : "";
+    if (decision === "reject" && note.length < 2) {
+      OPS.error = L("প্রত্যাখ্যানের জন্য একটি নোট লিখুন।", "Write a note to reject.");
+      OPS.notice = ""; render(); return;
+    }
+    OPS.loading = "profileReq"; OPS.error = ""; OPS.notice = "";
+    var path = req.kind === "customer"
+      ? "/v1/admin/ops/profile-requests/customer/decision"
+      : "/v1/admin/ops/partners/" + encodeURIComponent(req.partnerId) + "/profile-decision";
+    var body = req.kind === "customer" ? { id: req.id, decision: decision, note: note } : { decision: decision, note: note };
+    var r = await opsApi(path, { method: "POST", body: body });
+    OPS.loading = "";
+    if (r.ok) {
+      opsNotice("ok", decision === "approve"
+        ? L("প্রোফাইল পরিবর্তন অনুমোদিত হয়েছে — ব্যবহারকারীর পরবর্তী রিফ্রেশে নতুন তথ্য কার্যকর হবে।", "Profile change approved — it applies on the user's next refresh.")
+        : L("প্রোফাইল পরিবর্তন প্রত্যাখ্যান করা হয়েছে।", "Profile change rejected."));
+      OPS.profileReqs = null; OPS.overview = null;
+      render();
+      if (OPS.tab === "profileReqs") loadOpsProfileReqs();
+      return;
+    }
+    OPS.error = errText(r.error);
+    if (r.error === "note_required") OPS.error = L("নোট লিখুন।", "A note is required.");
+    if (r.error === "already_decided" || r.error === "no_profile_request") OPS.error = L("এই অনুরোধটি ইতিমধ্যে নিষ্পত্তি হয়েছে।", "This request has already been decided.");
+    render();
+  }
+  function opsProfileReqsPanel() {
+    var box = h("div", { class: "ops-panel" });
+    var sel = h("select", { class: "input", "aria-label": "Profile request status", onchange: function (e) { OPS.profileReqStatus = e.target.value; OPS.profileReqs = null; OPS.profileReqsErr = ""; render(); } },
+      h("option", { value: "pending", text: L("অপেক্ষমাণ", "Pending") }),
+      h("option", { value: "approved", text: L("অনুমোদিত", "Approved") }),
+      h("option", { value: "rejected", text: L("প্রত্যাখ্যাত", "Rejected") }),
+      h("option", { value: "all", text: L("সব", "All") })
+    );
+    sel.value = OPS.profileReqStatus;
+    box.appendChild(h("div", { class: "ops-filters" }, h("label", { class: "field" }, h("span", { text: L("অবস্থা", "Status") }), sel),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.profileReqs = null; OPS.profileReqsErr = ""; render(); } }, L("রিফ্রেশ", "Refresh"))));
+    box.appendChild(h("p", { class: "hint", text: L("গ্রাহক, দোকানদার ও রাইডারের প্রোফাইল সম্পাদনার অনুরোধ এখানে আসে। অনুমোদন করলে তবেই নতুন তথ্য কার্যকর হয়; প্রত্যাখ্যান করলে পুরোনো তথ্যই থাকে।", "Profile edit requests from customers, merchants and riders arrive here. Changes apply only after approval; rejection keeps the old profile.") }));
+    addAlert(box, "error", OPS.profileReqsErr ? errText(OPS.profileReqsErr) : "");
+    if (OPS.loading === "profileReqs" || OPS.profileReqs === null) { if (!OPS.profileReqsErr) box.appendChild(spinner(L("প্রোফাইল অনুরোধ আনা হচ্ছে…", "Loading profile requests…"))); return box; }
+    if (!OPS.profileReqs.length) { box.appendChild(h("p", { class: "hint", text: L("এই ফিল্টারে কোনো প্রোফাইল পরিবর্তনের অনুরোধ নেই।", "No profile change requests in this filter.") })); return box; }
+    var list = h("div", { class: "ops-list" });
+    OPS.profileReqs.forEach(function (req) { list.appendChild(profileReqRow(req)); });
+    box.appendChild(list);
+    return box;
+  }
   function opsProductsPanel() {
     var box = h("div", { class: "ops-panel" });
     var sel = h("select", { class: "input", "aria-label": "Product status", onchange: function (e) { OPS.prodStatus = e.target.value; OPS.products = null; OPS.prodErr = ""; render(); } },
@@ -2096,6 +2191,7 @@
     else if (OPS.tab === "bookings") sec.appendChild(opsBookingsPanel());
     else if (OPS.tab === "coupons") sec.appendChild(opsCouponsPanel());
     else if (OPS.tab === "payouts") sec.appendChild(opsPayoutsPanel());
+    else if (OPS.tab === "profileReqs") sec.appendChild(opsProfileReqsPanel());
     else sec.appendChild(opsFeesPanel());
     return sec;
   }
@@ -2110,6 +2206,7 @@
       bookings: ["রাইড ও পার্সেল", "Rides & parcels"],
       coupons: ["কুপন", "Coupons"],
       payouts: ["পেআউট", "Payouts"],
+      profileReqs: ["প্রোফাইল পরিবর্তন", "Profile changes"],
       support: ["সাপোর্ট", "Support"],
       fees: ["চার্জ", "Fees"],
       audit: ["অডিট লগ", "Audit log"],
@@ -2208,7 +2305,7 @@
       h("span", null, "Meera Foodi", h("small", { text: L("প্রাইভেট কনসোল", "Private console") }))
     ));
     var nav = h("nav", { class: "tabs ops-tabs app-nav", role: "tablist", "aria-label": L("সেকশন", "Sections") });
-    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["reviews", L("রিভিউ", "Reviews")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["coupons", L("কুপন", "Coupons")], ["payouts", L("পেআউট", "Payouts")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")], ["audit", L("অডিট লগ", "Audit log")], ["security", L("নিরাপত্তা ও অ্যাকাউন্ট", "Security & account")]].forEach(function (t) {
+    [["overview", L("সারসংক্ষেপ", "Overview")], ["partners", L("আবেদন", "Applications")], ["products", L("পণ্য", "Products")], ["reviews", L("রিভিউ", "Reviews")], ["orders", L("অর্ডার", "Orders")], ["bookings", L("রাইড ও পার্সেল", "Rides & parcels")], ["coupons", L("কুপন", "Coupons")], ["payouts", L("পেআউট", "Payouts")], ["profileReqs", L("প্রোফাইল পরিবর্তন", "Profile changes")], ["support", L("সাপোর্ট", "Support")], ["fees", L("চার্জ", "Fees")], ["audit", L("অডিট লগ", "Audit log")], ["security", L("নিরাপত্তা ও অ্যাকাউন্ট", "Security & account")]].forEach(function (t) {
       nav.appendChild(h("button", { type: "button", class: "tab" + (OPS.tab === t[0] ? " on" : ""), role: "tab", "aria-selected": OPS.tab === t[0] ? "true" : "false", onclick: function () { setOpsTab(t[0]); } }, t[1]));
     });
     side.appendChild(nav);

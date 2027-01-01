@@ -397,7 +397,7 @@ export default function HomePage() {
         <section className="card card-pad-lg" style={{ display: "flex", gap: 18, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div>
             <div className="eyebrow">{t("Meera Foodi app", "মীরা ফুডি অ্যাপ")}</div>
-            <h2 style={{ fontSize: 22 }}>{t("Get the new v2.12.1 app for Android", "নতুন v2.12.1 অ্যাপ নিন Android-এর জন্য")}</h2>
+            <h2 style={{ fontSize: 22 }}>{t("Get the new v2.12.2 app for Android", "নতুন v2.12.2 অ্যাপ নিন Android-এর জন্য")}</h2>
             <p className="small muted" style={{ marginTop: 6, maxWidth: 560 }}>
               {t(
                 "Food, grocery, ride, custom order, parcel and pharmacy — the redesigned customer app is a free APK download.",

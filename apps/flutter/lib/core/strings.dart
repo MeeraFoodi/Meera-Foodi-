@@ -736,6 +736,29 @@ class MfStrings {
     'storeBusyMsg': ['এখন নতুন অর্ডার নেওয়া হচ্ছে না — কিছুক্ষণ পরে আবার চেষ্টা করুন।', 'New orders are paused for a short while — please try again soon.'],
     'storePrepTime': ['প্রস্তুতির সময়', 'Preparation time'],
     'storeOpenHours': ['খোলার সময়', 'Opening hours'],
+
+    // Profile editing with admin approval
+    'profileEditTitle': ['প্রোফাইল সম্পাদনা', 'Edit profile'],
+    'profileEditSub': ['নাম ও ইমেইল পরিবর্তনের অনুরোধ করুন — অ্যাডমিন অনুমোদনের পর কার্যকর হবে', 'Request a name or email change — it applies after admin approval'],
+    'profileEditName': ['নাম', 'Name'],
+    'profileEditEmail': ['ইমেইল (ঐচ্ছিক)', 'Email (optional)'],
+    'profileEditPhoneLocked': ['লগইন নম্বর', 'Login number'],
+    'profileEditPhoneNote': ['লগইন নম্বর এখান থেকে বদলানো যায় না।', 'The login number cannot be changed here.'],
+    'profileEditNameRequired': ['নাম কমপক্ষে ২ অক্ষরের হতে হবে।', 'Name must be at least 2 characters.'],
+    'profileEditEmailInvalid': ['ইমেইল ঠিকানা সঠিক নয়।', 'Email address is not valid.'],
+    'profileEditNoChanges': ['কোনো পরিবর্তন নেই।', 'No changes.'],
+    'profileEditInvalid': ['তথ্য সঠিক নয় — আবার দেখুন।', 'Some details are invalid — please check.'],
+    'profileEditNetwork': ['ইন্টারনেট সমস্যা — আবার চেষ্টা করুন।', 'Network problem — please try again.'],
+    'profileEditSubmit': ['পরিবর্তনের অনুরোধ পাঠান', 'Submit change request'],
+    'profileEditSent': ['অনুরোধ পাঠানো হয়েছে — অ্যাডমিন অনুমোদনের পর পরিবর্তন কার্যকর হবে।', 'Request sent — changes apply after admin approval.'],
+    'profileEditPending': ['অনুমোদনের অপেক্ষায়', 'Pending approval'],
+    'profileEditPendingMsg': ['আপনার পরিবর্তনের অনুরোধ অ্যাডমিনের কাছে অপেক্ষমাণ আছে। অনুমোদনের আগে পুরোনো তথ্যই চালু থাকবে।', 'Your change request is waiting for admin approval. The old details stay active until then.'],
+    'profileEditApproved': ['অনুমোদিত', 'Approved'],
+    'profileEditRejected': ['প্রত্যাখ্যাত', 'Rejected'],
+    'profileEditRejectedNote': ['কারণ', 'Reason'],
+    'profileEditPendingChanges': ['অপেক্ষমাণ পরিবর্তন', 'Pending changes'],
+    'profileEditNoToken': ['এই সেশনে প্রোফাইল সম্পাদনার অনুমতি নেই। লগআউট করে আবার লগইন করুন।', 'This session cannot edit the profile. Log out and log in again.'],
+    'profileEditCurrent': ['অনুমোদিত তথ্য', 'Approved details'],
   };
 
   /// Returns the localised value for [key]; falls back to the key itself so

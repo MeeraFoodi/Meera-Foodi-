@@ -1,3 +1,18 @@
+## Meera Foodi Merchant — Android APK (v2.0.3)
+
+The separate Android app for **approved Meera Foodi merchants**, now with the newly supplied Merchant logo and shop-profile editing that applies after admin approval.
+
+### New in v2.0.3
+- **Newly supplied Merchant logo everywhere** — the Android launcher and adaptive icon, splash screen, login header and dashboard header now use the newly supplied Merchant logo at its natural size (resized only, no new artwork drawn).
+- **Edit shop profile with admin approval** — Profile → Edit profile lets you request changes to owner name, shop name, email, business category and shop address. The request stays pending and your approved details stay active until an admin approves it in the private console; the screen shows pending, approved or rejected with the reason, and approved changes (including the shop name on your products) apply after approval. Phone number, NID, documents and payout account cannot be changed from profile editing.
+- **Everything from v2.0.2 stays** — MF Merchant name, native Flutter dashboard, phone OTP + Google login, merchant registration and approval gate, live orders/store controls/products/earnings/payouts, automatic SHA-256-verified in-app updates, Bangla/English and light/dark themes.
+
+### Notes
+- App id `xyz.meerafoodi.merchant`, version `2.0.3` (6). Minimum Android 7.0 (API 24).
+- Signed with the same Meera Foodi release keystore as earlier releases, so it updates in place.
+
+---
+
 ## Meera Foodi Merchant — Android APK (v2.0.2)
 
 The separate Android app for **approved Meera Foodi merchants**, now named **MF Merchant** everywhere Android and the app show its name.

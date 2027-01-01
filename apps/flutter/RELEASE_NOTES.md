@@ -1,3 +1,20 @@
+## Meera Foodi — Android APK (v2.12.2)
+
+Native Flutter customer app — the newly supplied Meera Foodi logo replaces the earlier logo everywhere, and customers can now request profile changes that apply after admin approval.
+
+### New in v2.12.2
+- **Newly supplied Meera Foodi logo everywhere** — the Android launcher and adaptive icon, splash screen, in-app logos and the website favicon, PWA icons and legacy web logo now use the newly supplied Meera Foodi artwork, kept at its natural size (no new artwork drawn, no extra zoom).
+- **Edit profile with admin approval** — Profile now has an Edit profile screen for your name and optional email (your verified login mobile number stays the same). Saving sends a change request to the Meera Foodi team; your current details stay active and visible until an admin approves the request in the private console. The screen shows the pending request, its approved/rejected state and any rejection reason, and the approved name updates across the app after approval.
+- **Everything from v2.12.1 stays** — live Admin coupons, live Merchant store availability and preparation stages, Custom Order, Pharmacy, multi-store cart/checkout, cash-on-delivery ordering, live ride/parcel booking, background push, in-app updates and all earlier features. Online payment and wallet top-up remain “শীঘ্রই আসছে” (cash only).
+
+### Notes
+- App id `xyz.meerafoodi.app`, version `2.12.2` (313). Minimum Android 7.0 (API 24).
+- Built with the same Meera Foodi release keystore as earlier releases, so it updates in place; settings, cart, favourites, saved place, bookings and orders are kept.
+- Logo files are only resized/cropped/padded from the supplied artwork; no generated or redrawn logo is included.
+- Profile edits need a login session created on v2.12.2 or later; sessions from older versions can browse and refresh, and editing asks you to sign in again.
+
+---
+
 ## Meera Foodi — Android APK (v2.12.1)
 
 Native Flutter customer app — the supplied new Meera Foodi icon now replaces the old branding everywhere the app shows it.

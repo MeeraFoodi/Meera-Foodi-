@@ -11,6 +11,7 @@ import 'booking.dart';
 import 'catalog.dart';
 import 'images.dart';
 import 'order.dart';
+import 'profile.dart';
 import 'permissions.dart';
 import 'place.dart';
 import 'push.dart';
@@ -19,20 +20,46 @@ import 'updater.dart';
 
 /// Signed-in (or guest) session stored on the device.
 class MfSession {
-  const MfSession({required this.name, required this.contact, required this.provider, this.guest = false});
+  const MfSession({
+    required this.name,
+    required this.contact,
+    required this.provider,
+    this.guest = false,
+    this.token = '',
+  });
 
   final String name;
   final String contact;
   final String provider;
   final bool guest;
 
-  Map<String, dynamic> toJson() => {'name': name, 'contact': contact, 'provider': provider, 'guest': guest};
+  /// Verified login token (30-day) returned by OTP / email / Google. Required
+  /// for server-side profile reads and change requests; older sessions saved
+  /// before it was stored simply have an empty token.
+  final String token;
+
+  MfSession copyWith({String? name, String? token}) => MfSession(
+        name: name ?? this.name,
+        contact: contact,
+        provider: provider,
+        guest: guest,
+        token: token ?? this.token,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'contact': contact,
+        'provider': provider,
+        'guest': guest,
+        if (token.isNotEmpty) 'token': token,
+      };
 
   factory MfSession.fromJson(Map<String, dynamic> j) => MfSession(
         name: (j['name'] ?? '').toString(),
         contact: (j['contact'] ?? '').toString(),
         provider: (j['provider'] ?? '').toString(),
         guest: j['guest'] == true,
+        token: (j['token'] ?? '').toString(),
       );
 
   static const guestSession = MfSession(name: '', contact: '', provider: 'guest', guest: true);
@@ -275,6 +302,7 @@ class AppState extends ChangeNotifier {
   /// (permissions / installer access) are picked up without restarting.
   Future<void> handleAppResume() async {
     await refreshPermissions();
+    unawaited(refreshProfile());
   }
 
   bool get locationPromptAsked => _prefs.getBool(_kLocAsked) ?? false;
@@ -435,6 +463,62 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     await _prefs.remove(_kSession);
+    _customerProfile = null;
+    _profileError = '';
+    _profileLoading = false;
+    notifyListeners();
+  }
+
+  MfCustomerProfile? _customerProfile;
+  bool _profileLoading = false;
+  String _profileError = '';
+
+  /// Latest approved profile + change request fetched from the Worker.
+  MfCustomerProfile? get customerProfile => _customerProfile;
+  bool get profileLoading => _profileLoading;
+  String get profileError => _profileError;
+
+  /// True when the saved session carries a verified login token, so the
+  /// server-side profile can be read and a change request submitted.
+  bool get canEditProfile => isLoggedIn && (session?.token.isNotEmpty ?? false);
+
+  /// Refreshes the approved profile + latest request (no-op for guests and
+  /// for old sessions without a login token, or while offline).
+  Future<void> refreshProfile() async {
+    final s = session;
+    if (s == null || s.guest || s.token.isEmpty) return;
+    if (_profileLoading) return;
+    _profileLoading = true;
+    notifyListeners();
+    try {
+      final profile = await api.customerProfile(s.token);
+      if (session?.token != s.token) return;
+      _customerProfile = profile;
+      _profileError = '';
+      // Reflect an admin-approved name in the stored session display name.
+      if (profile.name.trim().isNotEmpty && profile.name.trim() != s.name) {
+        await _prefs.setString(_kSession, jsonEncode(s.copyWith(name: profile.name.trim()).toJson()));
+      }
+    } on ApiException catch (e) {
+      _profileError = e.code;
+    } catch (_) {
+      _profileError = 'network';
+    } finally {
+      _profileLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Submits a profile change request. Returns true when the Worker accepted
+  /// the request (it stays pending until an admin approves it).
+  Future<void> submitProfileChanges(Map<String, String> changes) async {
+    final s = session;
+    if (s == null || s.guest || s.token.isEmpty) {
+      throw ApiException('login_required', status: 401);
+    }
+    final profile = await api.requestCustomerProfile(s.token, changes);
+    _customerProfile = profile;
+    _profileError = '';
     notifyListeners();
   }
 

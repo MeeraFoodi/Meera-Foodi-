@@ -32,6 +32,7 @@
 import { orderOffersFor, riderOrderView, isOrderId, orderIsActive } from "./orders.mjs";
 import { sanitizeNotifyKey, pushNotification } from "./engagement.mjs";
 import { registerRiderPush, notifyOnlineRiders } from "./push.mjs";
+import { publicPartnerProfileRequest, submitPartnerProfileChange } from "./profiles.mjs";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -443,7 +444,8 @@ async function riderProfile(env, app, origin) {
     ratingCount: rating.count,
     trips,
     online,
-    activeBooking
+    activeBooking,
+    profileRequest: publicPartnerProfileRequest(app.profileRequest)
   };
 }
 
@@ -1189,6 +1191,12 @@ export async function handleBookingRoute(req, env, p, method, url) {
     if (auth.error) return auth.error;
     const app = auth.app;
     if (method === "GET" && p === "/v1/rider/me") return riderMe(env, req, app);
+    if (method === "POST" && p === "/v1/rider/profile") {
+      const r = await submitPartnerProfileChange(env, req, app, await riderFees(env));
+      if (!r.ok) return jres({ ok: false, error: r.error, issues: r.issues }, r.status || 400);
+      const origin = new URL(req.url).origin;
+      return jres({ ok: true, rider: await riderProfile(env, app, origin), profileRequest: r.profileRequest });
+    }
     if (method === "POST" && p === "/v1/rider/status") return riderSetStatus(env, req, app);
     if (method === "POST" && p === "/v1/rider/location") return riderLocation(env, req, app);
     if (method === "POST" && p === "/v1/rider/push-token") return registerRiderPush(env, req, app);

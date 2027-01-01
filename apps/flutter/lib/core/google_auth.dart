@@ -8,10 +8,13 @@ import 'api.dart';
 enum GoogleAuthOutcome { success, cancelled, failed, notConfigured, browserUnavailable }
 
 class GoogleAuthResult {
-  const GoogleAuthResult(this.outcome, {this.profile = const <String, dynamic>{}, this.method = '', this.detail = ''});
+  const GoogleAuthResult(this.outcome, {this.profile = const <String, dynamic>{}, this.method = '', this.detail = '', this.token = ''});
 
   final GoogleAuthOutcome outcome;
   final Map<String, dynamic> profile;
+
+  /// Verified login token issued by the Worker (empty on failure/cancel).
+  final String token;
 
   /// `browser` (Chrome Custom Tab) or `native` (Credential Manager account picker).
   final String method;
@@ -84,6 +87,7 @@ class GoogleAuthFlow {
         GoogleAuthOutcome.success,
         profile: profileRaw is Map ? profileRaw.cast<String, dynamic>() : {'email': account.email, 'name': account.displayName ?? ''},
         method: 'native',
+        token: (res['token'] ?? '').toString(),
       );
     } on GoogleSignInException catch (e) {
       debugPrint('[google] native sign-in failed: ${e.code} ${e.description ?? ''}');
@@ -148,6 +152,7 @@ class GoogleAuthFlow {
         GoogleAuthOutcome.success,
         profile: profileRaw is Map ? profileRaw.cast<String, dynamic>() : const <String, dynamic>{},
         method: 'browser',
+        token: (res['token'] ?? '').toString(),
       );
     } on ApiException catch (e) {
       debugPrint('[google] ticket exchange failed: ${e.code} (${e.status})');

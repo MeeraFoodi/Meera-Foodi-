@@ -13,6 +13,7 @@ import '../widgets/account_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/store_sheet.dart';
 import '../widgets/update_sheet.dart';
+import 'profile_edit_screen.dart';
 
 /// Profile tab: shop identity, approval status, store settings, payout
 /// account, language, theme, in-app update check, web portal link and logout.
@@ -27,16 +28,34 @@ class _ProfileTabState extends State<ProfileTab> {
   bool _refreshing = false;
   bool _openingPortal = false;
 
-  Future<void> _refresh() async {
+  @override
+  void initState() {
+    super.initState();
+    // Refresh the approved profile + latest change request when the tab opens.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_refresh(silent: true));
+    });
+  }
+
+  Future<void> _openEdit() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const ProfileEditScreen()),
+    );
+    if (!mounted) return;
+    await _refresh(silent: true);
+  }
+
+  Future<void> _refresh({bool silent = false}) async {
     if (_refreshing) return;
     final state = AppScope.read(context);
     setState(() => _refreshing = true);
     try {
       await state.refreshMe(silent: true);
     } on MerchantApiException catch (e) {
-      if (mounted) showMfToast(context, merchantErrorText(state, e), tone: MfToastTone.error);
+      if (mounted && !silent) showMfToast(context, merchantErrorText(state, e), tone: MfToastTone.error);
     } catch (_) {
-      if (mounted) showMfToast(context, state.t('serverError'), tone: MfToastTone.error);
+      if (mounted && !silent) showMfToast(context, state.t('serverError'), tone: MfToastTone.error);
     }
     if (mounted) setState(() => _refreshing = false);
   }
@@ -276,6 +295,17 @@ class _ProfileTabState extends State<ProfileTab> {
                   padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
                   child: Column(
                     children: [
+                      _tile(
+                        context,
+                        icon: Icons.edit_rounded,
+                        color: MerchantColors.primary,
+                        label: state.t('profileEditTitle'),
+                        value: app?.profileRequest?.isPending == true
+                            ? state.t('profileEditPendingTile')
+                            : (app?.profileRequest?.isRejected == true ? state.t('profileEditRejected') : null),
+                        onTap: _openEdit,
+                      ),
+                      Divider(height: 1, color: context.mfLine),
                       _tile(
                         context,
                         icon: Icons.storefront_rounded,

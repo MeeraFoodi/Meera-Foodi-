@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { handleRequest } from "../src/app.mjs";
+import { handleRequest, signToken } from "../src/app.mjs";
 
 function makeKV() {
   const m = new Map();
@@ -516,4 +516,124 @@ test("merchant login: phone OTP and Google ticket issue partner tokens (legacy i
   const rt = "c".repeat(40);
   await env.KV.put("gticket:" + rt, JSON.stringify({ sub: "g-3", email: "rider@example.com", name: "Rider" }), { expirationTtl: 300 });
   assert.equal((await call(env, "POST", "/v1/partner/auth/google", { ticket: rt })).status, 404);
+});
+
+test("profile edits stay pending until admin approval (merchant, rider, customer)", async () => {
+  const env = await makeEnv();
+
+  /* ---------- merchant ---------- */
+  const ids = [];
+  for (let i = 0; i < 6; i++) ids.push(await upload(env, null));
+  const applied = await j(env, "POST", "/v1/partner/apply", {
+    type: "merchant",
+    data: {
+      ownerName: "Rahima Begum", shopName: "Rahima Store", category: "toy", phone: "+8801812345678", nidNumber: "1995123456789",
+      nidFront: ids[0], nidBack: ids[1], shopPhotos: [ids[2], ids[3]], tradeLicenceNo: "TR-9988", tradeLicencePhoto: ids[4],
+      selfiePhoto: ids[5], faceReadyAt: "2026-12-29T18:00", email: "rahima@example.com",
+      presentAddress: { areaId: "mirpur", line: "Shop 3, Mirpur 10 Circle" },
+      permanentAddress: { areaId: "mirpur", line: "House 9, Block B, Mirpur" },
+      account: { method: "bank", name: "Rahima Begum", number: "1234567890123", bankName: "Sonali Bank" },
+      agreeTerms: true
+    }
+  });
+  assert.equal(applied.ok, true, JSON.stringify(applied));
+  const appId = applied.application.id;
+  const token = applied.token;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + appId + "/decision", { decision: "approve", note: "ok" });
+
+  const invalid = await j(env, "POST", "/v1/partner/profile", { changes: { shopName: "X", email: "not-an-email" } }, { token });
+  assert.equal(invalid.error, "invalid_profile");
+  assert.ok(invalid.issues.some(i => i.field === "shopName"));
+  assert.ok(invalid.issues.some(i => i.field === "email"));
+  const same = await j(env, "POST", "/v1/partner/profile", { changes: { shopName: "Rahima Store" } }, { token });
+  assert.equal(same.error, "no_changes");
+  const sub = await j(env, "POST", "/v1/partner/profile", {
+    changes: { shopName: "Rahima Mini Mart", ownerName: "Rahima Akter", category: "grocery", email: "new@example.com", addressLine: "Shop 9, Mirpur 2" }
+  }, { token });
+  assert.equal(sub.ok, true, JSON.stringify(sub));
+  assert.equal(sub.application.profileRequest.status, "pending");
+  assert.equal(sub.application.data.shopName, "Rahima Store", "pending edit must not apply yet");
+  assert.equal((await j(env, "GET", "/v1/partner/me", null, { token })).application.data.shopName, "Rahima Store");
+
+  const list = await adminCall(env, "GET", "/v1/admin/ops/profile-requests?status=pending");
+  assert.equal(list.ok, true);
+  const mreq = list.requests.find(r => r.partnerId === appId && r.kind === "merchant");
+  assert.ok(mreq);
+  assert.equal(mreq.changes.shopName, "Rahima Mini Mart");
+  assert.equal(mreq.current.shopName, "Rahima Store");
+  assert.equal((await adminCall(env, "POST", "/v1/admin/ops/partners/" + appId + "/profile-decision", { decision: "reject", note: "" })).error, "note_required");
+  const dec = await adminCall(env, "POST", "/v1/admin/ops/partners/" + appId + "/profile-decision", { decision: "approve", note: "Checked" });
+  assert.equal(dec.ok, true, JSON.stringify(dec));
+  assert.equal(dec.application.data.shopName, "Rahima Mini Mart");
+  assert.equal(dec.application.data.ownerName, "Rahima Akter");
+  assert.equal(dec.application.data.category, "grocery");
+  assert.equal(dec.application.data.email, "new@example.com");
+  assert.equal(dec.application.data.presentAddress.line, "Shop 9, Mirpur 2");
+  assert.equal(dec.application.profileRequest.status, "approved");
+  assert.equal((await adminCall(env, "POST", "/v1/admin/ops/partners/" + appId + "/profile-decision", { decision: "approve", note: "" })).error, "no_profile_request");
+  assert.equal((await j(env, "GET", "/v1/partner/me", null, { token })).application.data.shopName, "Rahima Mini Mart");
+
+  /* ---------- rider (via rider token and /v1/rider/profile) ---------- */
+  const riderApp = await j(env, "POST", "/v1/partner/apply", await validRider(env, null));
+  assert.equal(riderApp.ok, true, JSON.stringify(riderApp));
+  const riderId = riderApp.application.id;
+  await adminCall(env, "POST", "/v1/admin/ops/partners/" + riderId + "/decision", { decision: "approve", note: "ok" });
+  const nowSec = Math.floor(Date.now() / 1000);
+  const riderToken = await signToken(env, { kind: "rider", sub: riderId, typ: "rider", iat: nowSec, exp: nowSec + 3600 });
+  const rsub = await j(env, "POST", "/v1/rider/profile", {
+    changes: { fullName: "Karim Ahmed", email: "karim@example.com", vehicleType: "cng", vehicleModel: "Bajaj CNG", vehicleReg: "Dhaka Metro-GA-11-2222", licenceNumber: "DK-654321" }
+  }, { token: riderToken });
+  assert.equal(rsub.ok, true, JSON.stringify(rsub));
+  assert.equal(rsub.rider.fullName, "Karim Mia", "pending rider edit must not apply yet");
+  assert.equal(rsub.rider.profileRequest.status, "pending");
+  const rdec = await adminCall(env, "POST", "/v1/admin/ops/partners/" + riderId + "/profile-decision", { decision: "approve", note: "ok" });
+  assert.equal(rdec.ok, true, JSON.stringify(rdec));
+  assert.equal(rdec.application.data.fullName, "Karim Ahmed");
+  assert.equal(rdec.application.data.vehicleType, "cng");
+  assert.equal(rdec.application.data.vehicleReg, "DHAKA METRO-GA-11-2222");
+  const rme = await j(env, "GET", "/v1/rider/me", null, { token: riderToken });
+  assert.equal(rme.rider.fullName, "Karim Ahmed");
+  assert.equal(rme.rider.profileRequest.status, "approved");
+
+  /* ---------- customer ---------- */
+  const custToken = await signToken(env, { kind: "sms", target: "+8801712345678", purpose: "login", iat: nowSec, exp: nowSec + 3600 });
+  assert.equal((await call(env, "GET", "/v1/customer/profile")).status, 401);
+  const cp0 = await j(env, "GET", "/v1/customer/profile", null, { token: custToken });
+  assert.equal(cp0.ok, true);
+  assert.equal(cp0.profile.phone, "+8801712345678");
+  assert.equal(cp0.profile.name, "");
+  assert.equal(cp0.request, null);
+  const badName = await j(env, "POST", "/v1/customer/profile/request", { name: "A" }, { token: custToken });
+  assert.equal(badName.error, "invalid_profile");
+  const badEmail = await j(env, "POST", "/v1/customer/profile/request", { name: "Nadia Islam", email: "nope" }, { token: custToken });
+  assert.equal(badEmail.error, "invalid_profile");
+  const csub = await j(env, "POST", "/v1/customer/profile/request", { name: "Nadia Islam", email: "nadia@example.com" }, { token: custToken });
+  assert.equal(csub.ok, true, JSON.stringify(csub));
+  assert.equal(csub.request.status, "pending");
+  assert.equal(csub.profile.name, "", "pending customer edit must not apply yet");
+  const clist = await adminCall(env, "GET", "/v1/admin/ops/profile-requests?status=pending");
+  const creq = clist.requests.find(r => r.kind === "customer" && String(r.account).includes("+8801712345678"));
+  assert.ok(creq);
+  assert.equal(creq.changes.name, "Nadia Islam");
+  const cdec = await adminCall(env, "POST", "/v1/admin/ops/profile-requests/customer/decision", { id: creq.id, decision: "approve", note: "ok" });
+  assert.equal(cdec.ok, true, JSON.stringify(cdec));
+  assert.equal(cdec.request.status, "approved");
+  const cp1 = await j(env, "GET", "/v1/customer/profile", null, { token: custToken });
+  assert.equal(cp1.profile.name, "Nadia Islam");
+  assert.equal(cp1.profile.email, "nadia@example.com");
+  assert.equal(cp1.request.status, "approved");
+  assert.equal((await adminCall(env, "POST", "/v1/admin/ops/profile-requests/customer/decision", { id: creq.id, decision: "approve", note: "" })).error, "already_decided");
+
+  /* reject path keeps old profile and records a note */
+  const csub2 = await j(env, "POST", "/v1/customer/profile/request", { name: "Another Name" }, { token: custToken });
+  assert.equal(csub2.ok, true);
+  assert.equal((await adminCall(env, "POST", "/v1/admin/ops/profile-requests/customer/decision", { id: csub2.request.id, decision: "reject", note: "" })).error, "note_required");
+  const crej = await adminCall(env, "POST", "/v1/admin/ops/profile-requests/customer/decision", { id: csub2.request.id, decision: "reject", note: "Use your real name" });
+  assert.equal(crej.ok, true);
+  assert.equal((await j(env, "GET", "/v1/customer/profile", null, { token: custToken })).profile.name, "Nadia Islam");
+
+  /* audit trail records profile decisions */
+  const audit = await adminCall(env, "GET", "/v1/admin/ops/audit");
+  assert.ok(audit.entries.some(e => e.action === "partner.profile_approved"));
+  assert.ok(audit.entries.some(e => e.action === "customer_profile.approved"));
 });

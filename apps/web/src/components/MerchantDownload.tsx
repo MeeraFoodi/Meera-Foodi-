@@ -5,7 +5,7 @@ import { pick } from "@/lib/hooks";
 import { apiBase } from "@/lib/livemap";
 import type { Locale } from "@/lib/types";
 
-export const MERCHANT_VERSION = "2.0.2";
+export const MERCHANT_VERSION = "2.0.3";
 export const MERCHANT_APK_NAME = `MeeraFoodiMerchant-v${MERCHANT_VERSION}.apk`;
 export const MERCHANT_APK_URL = `https://github.com/MeeraFoodi/Meera-Foodi-/releases/download/merchant-v${MERCHANT_VERSION}/${MERCHANT_APK_NAME}`;
 export const MERCHANT_RELEASES_URL = "https://github.com/MeeraFoodi/Meera-Foodi-/releases";
@@ -26,7 +26,7 @@ function sizeLabel(bytes: number): string {
 
 /** Light download card for the MF Merchant Android app. Reads the
  * latest published merchant APK from the Worker (`/v1/app/latest/merchant`)
- * and falls back to the v2.0.2 GitHub release link when the request fails. */
+ * and falls back to the v2.0.3 GitHub release link when the request fails. */
 export function MerchantDownload({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
   const t = (en: string, bn: string) => pick(locale, en, bn);
   const [rel, setRel] = useState<MerchantRelease>(FALLBACK);

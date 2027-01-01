@@ -21,7 +21,7 @@ function viewOnboarding() {
   var s = slides[ONB.i];
   var html = '<div class="onb">' +
     '<div class="onb-art"><img src="' + s.img + '" alt="" draggable="false"><div class="onb-shade"></div>' +
-      '<div class="onb-top"><div class="onb-logo"><img src="brand/wordmark.png" alt="Meera Foodi"></div>' +
+      '<div class="onb-top"><div class="onb-logo"><img src="brand/wordmark.png?v=2.12.2" alt="Meera Foodi"></div>' +
         '<button class="onb-lang" data-act="lang-toggle" aria-label="Language">' + (MF.isEn() ? "বাংলা" : "EN") + '</button></div>' +
       '<div class="onb-badge">' + ic("spark", "ic-xs") + ' Meera Foodi</div>' +
     '</div>' +
@@ -129,7 +129,7 @@ function authHeroHTML() {
   return '<div class="authx-hero">' +
     '<img class="authx-bg" src="img/banners/food.jpg" alt="" draggable="false">' +
     '<div class="authx-shade"></div>' +
-    '<div class="authx-top"><div class="auth-logo-plate"><img src="brand/wordmark.png" alt="Meera Foodi"></div>' +
+    '<div class="authx-top"><div class="auth-logo-plate"><img src="brand/wordmark.png?v=2.12.2" alt="Meera Foodi"></div>' +
       '<button class="onb-lang" data-act="lang-toggle" aria-label="Language">' + (MF.isEn() ? "বাংলা" : "EN") + '</button></div>' +
     '<div class="authx-copy"><h1>' + MF.L("স্বাগতম<br>Meera Foodi-তে", "Welcome to<br>Meera Foodi") + '</h1>' +
       '<p>' + MF.L("খাবার, মুদি, শপিং, রাইড ও পার্সেল — সব এক অ্যাপে।", "Food, grocery, shopping, rides & parcels — all in one app.") + '</p></div>' +

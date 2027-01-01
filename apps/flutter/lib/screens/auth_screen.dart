@@ -156,6 +156,7 @@ class _AuthScreenState extends State<AuthScreen> {
           name: '',
           contact: contact,
           provider: _method == _AuthMethod.phone ? 'phone' : 'email',
+          token: (res['token'] ?? '').toString(),
         ),
       );
       if (!mounted) return;
@@ -196,6 +197,7 @@ class _AuthScreenState extends State<AuthScreen> {
           name: name.isNotEmpty ? name : (email.isNotEmpty ? email.split('@').first : 'Google user'),
           contact: email,
           provider: 'google',
+          token: result.token,
         ));
         if (!mounted) return;
         widget.onDone();

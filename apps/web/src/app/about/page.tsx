@@ -47,7 +47,7 @@ export default function AboutPage() {
       ]}
     >
       <section className="card card-pad-lg center" style={{ background: "#FFFFFF", color: "#10231D" }}>
-        <img src="/brand/logo-full.png?v=2.12.1" alt="Meera Foodi" style={{ width: "min(260px, 72vw)", height: "auto", display: "inline-block" }} />
+        <img src="/brand/logo-full.png?v=2.12.2" alt="Meera Foodi" style={{ width: "min(260px, 72vw)", height: "auto", display: "inline-block" }} />
         <div className="row-wrap mt-3" style={{ justifyContent: "center" }}>
           <Link href="/download/" className="btn btn-primary">{t("Download the Android app", "Android অ্যাপ ডাউনলোড করুন")}</Link>
           <Link href="/contact/" className="btn">{t("Contact support", "সাপোর্টে যোগাযোগ")}</Link>

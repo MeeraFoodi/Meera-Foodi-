@@ -9,6 +9,7 @@ import 'catalog.dart';
 import 'engagement.dart';
 import 'order.dart';
 import 'place.dart';
+import 'profile.dart';
 
 /// Error raised for any failed Worker call. [code] is the Worker error string
 /// (e.g. `invalid_phone`, `sms_not_configured`, `network`, `route_failed`).
@@ -169,6 +170,27 @@ class MeeraApi {
       _post('/v1/email/verify', {'email': email, 'code': code});
 
   Uri googleStartUri() => Uri.parse('$baseUrl/v1/auth/google/start');
+
+  /// Approved customer profile + latest change request (needs the login token
+  /// returned by OTP/email/Google verification).
+  Future<MfCustomerProfile> customerProfile(String token) async {
+    final json = await _send(() => _client.get(
+          Uri.parse('$baseUrl/v1/customer/profile'),
+          headers: {'Accept': 'application/json', 'Authorization': 'Bearer $token'},
+        ));
+    return MfCustomerProfile.fromJson(json);
+  }
+
+  /// Submits a profile change request; it stays pending until an admin
+  /// approves it in the private console.
+  Future<MfCustomerProfile> requestCustomerProfile(String token, Map<String, String> changes) async {
+    final json = await _send(() => _client.post(
+          Uri.parse('$baseUrl/v1/customer/profile/request'),
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json', 'Authorization': 'Bearer $token'},
+          body: jsonEncode({'changes': changes}),
+        ));
+    return MfCustomerProfile.fromJson(json);
+  }
 
   Future<Map<String, dynamic>> exchangeGoogleTicket(String ticket) =>
       _post('/v1/auth/google/exchange', {'ticket': ticket});

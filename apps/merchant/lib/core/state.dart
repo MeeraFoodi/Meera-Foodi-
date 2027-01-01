@@ -291,6 +291,26 @@ class MerchantState extends ChangeNotifier {
     return app ?? _application!;
   }
 
+  /// Submits a shop profile change request. The approved application stays
+  /// unchanged until an admin approves the request; the pending request is
+  /// stored on the application and survives restarts.
+  Future<void> submitProfileChanges(Map<String, String> changes) async {
+    final tok = _token;
+    if (tok == null || tok.isEmpty) throw MerchantApiException('invalid_token', status: 401);
+    try {
+      final res = await api.requestProfile(tok, changes);
+      final app = MfApplication.tryParse(res['application']);
+      if (app != null) {
+        _application = app;
+        await _persistSession();
+        _notify();
+      }
+    } on MerchantApiException catch (e) {
+      if (e.isAuthError) await sessionExpired();
+      rethrow;
+    }
+  }
+
   // -------------------------------- logout -------------------------------
   Future<void> sessionExpired() async {
     _token = null;
