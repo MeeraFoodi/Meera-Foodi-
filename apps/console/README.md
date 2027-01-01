@@ -52,6 +52,12 @@ switch, which turns on the wide sidebar layout (18 sidebar sections); the same s
 nothing is stored. All UI copy is English-only, and local Poppins fonts are bundled under
 `public/fonts/` (CSP allows `font-src 'self'`).
 
+Browser and phone **Back** stay inside the console: every tab, Overview module, person/order/booking/
+application/customer detail and People-profile jump is mirrored in `history.state`, so Back walks
+detail → list → module → previous tab and Forward reopens it. In-app back buttons share the same
+history entries, and the root Overview entry exits the site normally. Login/lock starts a fresh
+history epoch so stale states from a previous session are ignored.
+
 ## Deploy
 
 The private hostname and bootstrap token live only in gitignored files

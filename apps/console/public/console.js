@@ -372,6 +372,7 @@
     }
     S.view = "console"; S.error = ""; S.notice = ""; S.busy = ""; S.loginTab = "passkey"; S.trustDevice = false;
     S.audit = null; S.auditError = ""; resetOps();
+    initFreshNavHistory();
     render();
     startTimers();
     loadAudit();
@@ -687,7 +688,7 @@
       if (sr.ok) {
         adoptSession(sr);
         resetOps();
-        S.view = "console"; S.error = ""; render(); startTimers(); loadAudit(); return;
+        S.view = "console"; S.error = ""; restoreNavHistory(); render(); startTimers(); loadAudit(); return;
       }
       S.token = ""; writeSS(K.token, "");
     }
@@ -970,6 +971,126 @@
     OPS.gsearchQ = ""; OPS.gsearch = null; OPS.gsearchErr = ""; OPS.gsearchBusy = false; OPS.exportBusy = "";
     OPS.payLog = null; OPS.payLogErr = ""; OPS.payLogSummary = null; OPS.payLogPayments = null;
     OPS.dash = null; OPS.dashErr = ""; OPS.overviewModule = "";
+  }
+
+  /* --------------------------- in-app browser history ---------------------- */
+  /* The console is a single page: every module, tab and detail view is a screen.
+   * Keep browser/phone Back inside the console (detail -> list -> module -> tab)
+   * instead of leaving the site, by mirroring the visible screen in history.state. */
+  var NAV_TABS = ["overview", "people", "customers", "partners", "products", "reviews", "support", "orders", "bookings", "coupons", "payouts", "profileReqs", "control", "payments", "fees", "audit", "security", "more"];
+  var navEpoch = "";
+  function newNavEpoch() { return String(Date.now()) + ":" + Math.random().toString(36).slice(2, 8); }
+  function navSnapshot() {
+    return {
+      tab: OPS.tab || "overview",
+      overviewModule: OPS.overviewModule || "",
+      detailId: OPS.detailId || "",
+      orderDetailId: OPS.orderDetailId || "",
+      bookingDetailId: OPS.bookingDetailId || "",
+      customerDetailKey: OPS.customerDetailKey || "",
+      personType: OPS.personType || "",
+      personKey: OPS.personKey || "",
+      ticketQuery: OPS.ticketQuery || ""
+    };
+  }
+  function sanitizeNav(nav) {
+    nav = nav || {};
+    var out = {
+      tab: NAV_TABS.indexOf(nav.tab) >= 0 ? nav.tab : "overview",
+      overviewModule: String(nav.overviewModule || "").slice(0, 40),
+      detailId: String(nav.detailId || "").slice(0, 200),
+      orderDetailId: String(nav.orderDetailId || "").slice(0, 200),
+      bookingDetailId: String(nav.bookingDetailId || "").slice(0, 200),
+      customerDetailKey: String(nav.customerDetailKey || "").slice(0, 200),
+      personType: String(nav.personType || ""),
+      personKey: String(nav.personKey || "").slice(0, 200),
+      ticketQuery: String(nav.ticketQuery || "").slice(0, 80)
+    };
+    if (out.tab !== "overview" || (out.overviewModule && !overviewModuleMeta(out.overviewModule))) out.overviewModule = "";
+    if (["customer", "rider", "merchant"].indexOf(out.personType) < 0) out.personType = out.personKey ? "customer" : "";
+    if (!out.personKey) out.personType = "";
+    return out;
+  }
+  function navSame(a, b) {
+    a = sanitizeNav(a); b = sanitizeNav(b);
+    return a.tab === b.tab && a.overviewModule === b.overviewModule && a.detailId === b.detailId &&
+      a.orderDetailId === b.orderDetailId && a.bookingDetailId === b.bookingDetailId &&
+      a.customerDetailKey === b.customerDetailKey && a.personType === b.personType &&
+      a.personKey === b.personKey && a.ticketQuery === b.ticketQuery;
+  }
+  function navWith(overrides) {
+    var snap = navSnapshot();
+    if (overrides) Object.keys(overrides).forEach(function (k) { snap[k] = overrides[k]; });
+    return sanitizeNav(snap);
+  }
+  function overviewRootNav() {
+    return { tab: "overview", overviewModule: "", detailId: "", orderDetailId: "", bookingDetailId: "", customerDetailKey: "", personType: "", personKey: "", ticketQuery: "" };
+  }
+  function navStateFor(snap, from) { return { __mfcNav: 1, epoch: navEpoch, nav: sanitizeNav(snap), from: from ? sanitizeNav(from) : null }; }
+  function currentHistoryNav() {
+    var st = null;
+    try { st = history.state; } catch (e) { return null; }
+    if (!st || !st.__mfcNav || st.epoch !== navEpoch || !st.nav) return null;
+    return st;
+  }
+  function pushNav() {
+    if (S.view !== "console" || !navEpoch) return;
+    var snap = navSnapshot();
+    var cur = currentHistoryNav();
+    if (cur && navSame(cur.nav, snap)) return;
+    try { history.pushState(navStateFor(snap, cur ? cur.nav : null), ""); } catch (e) {}
+  }
+  function replaceNav() {
+    if (S.view !== "console" || !navEpoch) return;
+    var cur = currentHistoryNav();
+    try { history.replaceState(navStateFor(navSnapshot(), cur ? cur.from : null), ""); } catch (e) {}
+  }
+  function applyNavState(nav, skipRender) {
+    var cur = navSnapshot();
+    var next = sanitizeNav(nav);
+    OPS.notice = ""; OPS.error = "";
+    if (cur.detailId !== next.detailId) { OPS.detail = null; OPS.detailErr = ""; }
+    if (cur.orderDetailId !== next.orderDetailId) { OPS.orderActionErr = ""; OPS.orderActionBusy = ""; }
+    if (cur.customerDetailKey !== next.customerDetailKey) { OPS.customerDetail = null; OPS.customerDetailErr = ""; OPS.accountNotice = ""; }
+    if (cur.personKey !== next.personKey || cur.personType !== next.personType) {
+      OPS.person = null; OPS.personErr = ""; OPS.personTab = "overview"; OPS.personBusy = "";
+    }
+    OPS.tab = next.tab;
+    OPS.overviewModule = next.overviewModule;
+    OPS.detailId = next.detailId;
+    OPS.orderDetailId = next.orderDetailId;
+    OPS.bookingDetailId = next.bookingDetailId;
+    OPS.customerDetailKey = next.customerDetailKey;
+    OPS.personType = next.personType;
+    OPS.personKey = next.personKey;
+    OPS.ticketQuery = next.ticketQuery;
+    if (!skipRender) render();
+  }
+  function navBack(target) {
+    if (S.view !== "console" || !navEpoch) return;
+    var snap = sanitizeNav(target);
+    var cur = currentHistoryNav();
+    if (cur && cur.from && navSame(cur.from, snap)) {
+      try { history.back(); return; } catch (e) {}
+    }
+    applyNavState(snap, true);
+    replaceNav();
+    render();
+  }
+  function restoreNavHistory() {
+    var st = null;
+    try { st = history.state; } catch (e) {}
+    if (st && st.__mfcNav && st.nav) {
+      navEpoch = st.epoch || newNavEpoch();
+      applyNavState(st.nav, true);
+    } else {
+      navEpoch = newNavEpoch();
+    }
+    replaceNav();
+  }
+  function initFreshNavHistory() {
+    navEpoch = newNavEpoch();
+    replaceNav();
   }
   function emptyCouponDraft() {
     return { code: "", kind: "percent", value: "", cap: "", min: "", c1: "#C8440B", c2: "#F4A300", emoji: "🎟️",
@@ -1342,7 +1463,7 @@
     }
     ensureOpsFor(OPS.tab);
   }
-  function setOpsTab(tab) {
+  function setOpsTab(tab, skipHistory) {
     OPS.tab = tab; OPS.overviewModule = ""; OPS.notice = ""; OPS.error = ""; OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
     if (tab !== "support") OPS.ticketQuery = "";
     OPS.orderDetailId = ""; OPS.bookingDetailId = ""; OPS.orderActionErr = ""; OPS.orderActionBusy = "";
@@ -1351,6 +1472,7 @@
     if (tab === "people") { OPS.peopleType = "all"; OPS.peopleStatus = "all"; OPS.peopleQuery = ""; OPS.peopleStatusCounts = null; OPS.people = null; OPS.peopleErr = ""; }
     if (tab === "audit" && S.audit === null && !S.auditError && S.token) loadAudit();
     if (tab === "security") { OPS.sec = null; OPS.secErr = ""; OPS.secTotp = null; OPS.secReset = null; OPS.secCodes = null; OPS.secSetupLink = null; }
+    if (!skipHistory) pushNav();
     render();
   }
   function openSupportFor(ref) {
@@ -1359,6 +1481,9 @@
     OPS.notice = ""; OPS.error = ""; OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
     OPS.orderDetailId = ""; OPS.bookingDetailId = "";
     OPS.ticketStatus = ""; OPS.ticketQuery = ref || ""; OPS.tickets = null; OPS.ticketsErr = "";
+    OPS.personKey = ""; OPS.personType = ""; OPS.person = null; OPS.personErr = ""; OPS.personTab = "overview"; OPS.personBusy = "";
+    OPS.customerDetailKey = ""; OPS.customerDetail = null; OPS.customerDetailErr = "";
+    pushNav();
     render();
   }
   function resetOpsSection(sec) {
@@ -1446,6 +1571,7 @@
     if (key === "orders") { OPS.orderDetailId = ""; OPS.orderActionErr = ""; OPS.riders = null; OPS.ridersErr = ""; }
     if (key === "bookings") { OPS.bookingDetailId = ""; OPS.riders = null; OPS.ridersErr = ""; }
     if (key !== "people" && key !== "customers") { OPS.personKey = ""; OPS.person = null; OPS.personErr = ""; }
+    pushNav();
     render();
   }
   function gotoOpsSection(tab) {
@@ -1504,7 +1630,7 @@
   function opsOverviewModuleView(box, key) {
     var meta = overviewModuleMeta(key);
     box.appendChild(h("div", { class: "mod-head" },
-      h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.overviewModule = ""; OPS.notice = ""; OPS.error = ""; render(); } }, "← Back to Overview"),
+      h("button", { type: "button", class: "btn btn-sm", onclick: function () { navBack(overviewRootNav()); } }, "← Back to Overview"),
       h("div", { class: "mod-title" },
         h("span", { class: "mod-head-ico tone-" + ((meta && meta.tone) || "brand"), "aria-hidden": "true" }, ico((meta && meta.icon) || "grid")),
         h("div", null,
@@ -1583,7 +1709,7 @@
           h("div", { class: "ops-item-sub", text: [a.type === "rider" ? L("রাইডার", "Rider") : L("দোকানদার", "Merchant"), d.phone || "", fmtDate(a.submittedAt)].filter(Boolean).join(" · ") })
         ),
         statusPill(a.status),
-        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.detail = null; OPS.detailErr = ""; OPS.detailId = a.id; OPS.notice = ""; render(); loadOpsPartner(a.id); } }, L("খুলুন", "Open"))
+        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.detail = null; OPS.detailErr = ""; OPS.detailId = a.id; OPS.notice = ""; pushNav(); render(); loadOpsPartner(a.id); } }, L("খুলুন", "Open"))
       ));
     });
     box.appendChild(list);
@@ -1591,7 +1717,7 @@
   }
 
   function opsPartnerDetail(box) {
-    var back = h("button", { type: "button", class: "btn btn-sm", onclick: function () { OPS.detailId = ""; OPS.detail = null; OPS.detailErr = ""; OPS.list = null; OPS.notice = ""; render(); } }, L("← তালিকায় ফিরুন", "← Back to list"));
+    var back = h("button", { type: "button", class: "btn btn-sm", onclick: function () { navBack(navWith({ detailId: "" })); } }, L("← তালিকায় ফিরুন", "← Back to list"));
     box.appendChild(back);
     if (OPS.detail && OPS.detail.application) {
       box.appendChild(h("div", { class: "row mt-2" },
@@ -2139,6 +2265,7 @@
             ? "Order details updated and saved to the audit log."
             : L("অর্ডার বাতিল করা হয়েছে; রাইডার ও গ্রাহককে জানানো হয়েছে।", "Order cancelled; the rider and customer were notified.");
       if (kind === "cancel") OPS.orderDetailId = "";
+      if (kind === "cancel") replaceNav();
       OPS.orderStatus = "";
       OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null;
       OPS.riders = null; OPS.ridersErr = "";
@@ -2200,7 +2327,7 @@
           h("div", { class: "ops-item-sub", text: [serviceText(o.service), o.customer ? o.customer.name : "", o.customer ? o.customer.phone : "", taka(o.total), (o.itemCount || 0) + L(" আইটেম", " items"), o.merchantStatus ? L("দোকান: ", "Store: ") + opsMerchantStatusText(o.merchantStatus) : "", fmtDate(o.createdAt)].filter(Boolean).join(" · ") })
         ),
         opsStatusPill(o.status, ORDER_STATUS),
-        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.orderDetailId = o.id; OPS.notice = ""; render(); } }, L("খুলুন", "Open"))
+        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.orderDetailId = o.id; OPS.notice = ""; pushNav(); render(); } }, L("খুলুন", "Open"))
       ));
     });
     box.appendChild(list);
@@ -2210,7 +2337,7 @@
   function opsOrderDetail(box) {
     var o = null;
     (OPS.orders || []).forEach(function (x) { if (x.id === OPS.orderDetailId) o = x; });
-    var ok = opsDetailShell(box, function () { OPS.orderDetailId = ""; render(); },
+    var ok = opsDetailShell(box, function () { navBack(navWith({ orderDetailId: "" })); },
       L("ডেলিভারি অর্ডার", "Delivery order"),
       o ? ((o.store && o.store.emoji ? o.store.emoji + " " : "") + (o.store ? (S.lang === "en" ? o.store.en : o.store.bn) : "—") + " · #" + o.id) : ("#" + OPS.orderDetailId),
       o ? opsStatusPill(o.status, ORDER_STATUS) : null,
@@ -2349,7 +2476,7 @@
           h("div", { class: "ops-item-sub", text: [opsPointText(b.pickup), "→", opsPointText(b.drop), b.customer ? b.customer.phone : "", taka(b.fare), fmtDate(b.createdAt)].filter(Boolean).join(" · ") })
         ),
         opsStatusPill(b.status, BOOKING_STATUS),
-        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.bookingDetailId = b.id; OPS.notice = ""; render(); } }, L("খুলুন", "Open"))
+        h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () { OPS.bookingDetailId = b.id; OPS.notice = ""; pushNav(); render(); } }, L("খুলুন", "Open"))
       ));
     });
     box.appendChild(list);
@@ -2359,7 +2486,7 @@
   function opsBookingDetail(box) {
     var b = null;
     (OPS.bookings || []).forEach(function (x) { if (x.id === OPS.bookingDetailId) b = x; });
-    var ok = opsDetailShell(box, function () { OPS.bookingDetailId = ""; render(); },
+    var ok = opsDetailShell(box, function () { navBack(navWith({ bookingDetailId: "" })); },
       b && b.kind === "parcel" ? L("পার্সেল বুকিং", "Parcel booking") : L("রাইড বুকিং", "Ride booking"),
       b ? ((b.kind === "ride" ? "🚗 " : "📦 ") + serviceText(b.service) + " · #" + b.id) : ("#" + OPS.bookingDetailId),
       b ? opsStatusPill(b.status, BOOKING_STATUS) : null,
@@ -3109,7 +3236,7 @@
       item.appendChild(customerPill(c));
       item.appendChild(h("div", { class: "ops-item-actions" },
         h("button", { type: "button", class: "btn btn-sm btn-primary", onclick: function () {
-          OPS.customerDetailKey = c.key; OPS.customerDetail = null; OPS.customerDetailErr = ""; OPS.notice = ""; OPS.error = ""; render();
+          OPS.customerDetailKey = c.key; OPS.customerDetail = null; OPS.customerDetailErr = ""; OPS.notice = ""; OPS.error = ""; pushNav(); render();
         } }, "Open")
       ));
       list.appendChild(item);
@@ -3120,7 +3247,7 @@
 
   function opsCustomerDetail(box) {
     box.appendChild(h("button", { type: "button", class: "btn btn-sm", onclick: function () {
-      OPS.customerDetailKey = ""; OPS.customerDetail = null; OPS.customerDetailErr = ""; OPS.accountNotice = ""; OPS.error = ""; render();
+      navBack(navWith({ customerDetailKey: "" }));
     } }, "← Back to customers"));
     addAlert(box, "error", OPS.customerDetailErr ? errText(OPS.customerDetailErr) : "");
     if (OPS.loading === "customerDetail" && !OPS.customerDetail) {
@@ -3231,7 +3358,7 @@
       opsNotice("ok", action === "suspend" ? "Customer account suspended on the server."
         : action === "activate" ? "Customer account reactivated." : "Customer account permanently deleted and identities blocked.");
       OPS.customers = null; OPS.customersErr = "";
-      if (action === "delete") { OPS.customerDetailKey = ""; OPS.customerDetail = null; render(); return; }
+      if (action === "delete") { OPS.customerDetailKey = ""; OPS.customerDetail = null; replaceNav(); render(); return; }
       render(); loadOpsCustomerDetail(c.key); return;
     }
     OPS.error = errText(r.error); render();
@@ -3257,7 +3384,7 @@
       OPS.list = null; OPS.overview = null;
       if (action === "delete") {
         opsNotice("ok", "Partner account permanently deleted. Login is blocked and shop products were removed; past orders and ledger stay for records.");
-        OPS.detailId = ""; OPS.detail = null; OPS.detailErr = ""; render();
+        OPS.detailId = ""; OPS.detail = null; OPS.detailErr = ""; replaceNav(); render();
         if (OPS.tab === "partners") loadOpsPartners();
         return;
       }
@@ -3293,7 +3420,7 @@
         : kind === "edit" ? "Booking details updated and saved to the audit log."
         : (r.delivered ? "Message sent to the customer." : "Saved, but the customer has no notification key so no push was delivered."));
       OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingsStats = null; OPS.riders = null; OPS.ridersErr = ""; OPS.dash = null;
-      if (kind === "cancel") OPS.bookingDetailId = "";
+      if (kind === "cancel") { OPS.bookingDetailId = ""; replaceNav(); }
       render(); loadOpsBookings(); return;
     }
     OPS.error = r.error === "invalid_phone" ? "Enter a valid phone number." : r.error === "invalid_name" ? "Enter a valid customer name." : r.error === "vehicle_mismatch" ? "This rider's vehicle does not match the ride type." : errText(r.error); render();
@@ -3319,31 +3446,58 @@
     return t === "rider" ? "ride" : t === "merchant" ? "grocery" : "brand";
   }
   function gotoOrderDetail(id) {
-    if (OPS.tab === "overview") { OPS.overviewModule = "orders"; }
-    else { setOpsTab("orders"); }
+    if (OPS.tab === "overview") {
+      OPS.overviewModule = "orders";
+      OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
+    } else {
+      setOpsTab("orders", true);
+    }
+    OPS.bookingDetailId = ""; OPS.customerDetailKey = ""; OPS.customerDetail = null; OPS.customerDetailErr = "";
+    OPS.personKey = ""; OPS.personType = ""; OPS.person = null; OPS.personErr = ""; OPS.personTab = "overview"; OPS.personBusy = "";
+    OPS.ticketQuery = "";
     OPS.orderDetailId = id; OPS.orders = null; OPS.ordersErr = ""; OPS.ordersStats = null; OPS.notice = "";
     OPS.riders = null; OPS.ridersErr = "";
     OPS.loading = "";
+    pushNav();
     render();
   }
   function gotoBookingDetail(id) {
-    if (OPS.tab === "overview") { OPS.overviewModule = "bookings"; }
-    else { setOpsTab("bookings"); }
+    if (OPS.tab === "overview") {
+      OPS.overviewModule = "bookings";
+      OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
+    } else {
+      setOpsTab("bookings", true);
+    }
+    OPS.orderDetailId = ""; OPS.customerDetailKey = ""; OPS.customerDetail = null; OPS.customerDetailErr = "";
+    OPS.personKey = ""; OPS.personType = ""; OPS.person = null; OPS.personErr = ""; OPS.personTab = "overview"; OPS.personBusy = "";
+    OPS.ticketQuery = "";
     OPS.bookingDetailId = id; OPS.bookings = null; OPS.bookingsErr = ""; OPS.bookingsStats = null; OPS.notice = "";
     OPS.riders = null; OPS.ridersErr = "";
     OPS.loading = "";
+    pushNav();
     render();
   }
   function openPerson(type, key) {
-    if (OPS.tab === "overview") OPS.overviewModule = "people";
+    if (OPS.tab === "overview") {
+      if (["people", "riders", "merchants"].indexOf(OPS.overviewModule) < 0) OPS.overviewModule = "people";
+    } else if (OPS.tab !== "people") {
+      if (S.mode === "desktop") { OPS.tab = "people"; OPS.overviewModule = ""; }
+      else { OPS.tab = "overview"; OPS.overviewModule = "people"; }
+    } else {
+      OPS.overviewModule = "";
+    }
+    OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
+    OPS.orderDetailId = ""; OPS.orderActionErr = ""; OPS.orderActionBusy = "";
+    OPS.bookingDetailId = "";
+    OPS.customerDetailKey = ""; OPS.customerDetail = null; OPS.customerDetailErr = "";
+    OPS.ticketQuery = "";
     OPS.personType = type || "customer"; OPS.personKey = key; OPS.person = null; OPS.personErr = "";
     OPS.personTab = "overview"; OPS.personBusy = ""; OPS.notice = ""; OPS.error = "";
+    pushNav();
     render();
     loadOpsPerson(OPS.personType, key);
   }
   function openPartnerProfile(id, type) {
-    if (OPS.tab === "overview") OPS.overviewModule = "people";
-    else { OPS.tab = "people"; OPS.overviewModule = ""; }
     OPS.detailId = ""; OPS.detail = null; OPS.detailErr = "";
     openPerson(type === "rider" ? "rider" : "merchant", id);
   }
@@ -3631,8 +3785,7 @@
   ];
   function opsPersonDetail(box) {
     box.appendChild(h("button", { type: "button", class: "btn btn-sm", onclick: function () {
-      OPS.personKey = ""; OPS.personType = ""; OPS.person = null; OPS.personErr = ""; OPS.personTab = "overview"; OPS.notice = ""; OPS.error = "";
-      render();
+      navBack(navWith({ personKey: "", personType: "" }));
     } }, "← Back to people"));
     addAlert(box, "error", OPS.personErr ? errText(OPS.personErr) : "");
     if (OPS.loading === "person" || (!OPS.person && !OPS.personErr)) {
@@ -4252,7 +4405,7 @@
         opsNotice("ok", p.type === "customer"
           ? "Customer account permanently deleted. Login and ordering are blocked, profiles were snapshotted for restore and past orders/bookings stay as financial history."
           : "Partner account permanently deleted. Snapshot kept for restore, login is blocked and shop products were removed; past orders and ledger stay for records.");
-        OPS.personKey = ""; OPS.person = null; OPS.personType = ""; OPS.personTab = "overview"; render(); return;
+        OPS.personKey = ""; OPS.person = null; OPS.personType = ""; OPS.personTab = "overview"; replaceNav(); render(); return;
       }
       opsNotice("ok", action === "suspend" ? "Account suspended on the server and the account holder was notified in the app." : "Account reactivated on the server.");
       render(); loadOpsPerson(p.type, p.id || p.key); return;
@@ -4313,6 +4466,7 @@
       OPS.people = null; OPS.peopleErr = ""; OPS.customers = null; OPS.detail = null; OPS.product = null;
       var nextKey = (p.type === "customer" && r.customer && r.customer.key) ? r.customer.key : (p.id || p.key);
       OPS.personKey = nextKey;
+      replaceNav();
       render(); loadOpsPerson(p.type, nextKey); return;
     }
     OPS.error = r.error === "phone_in_use" ? "That phone number already belongs to another account." : r.error === "email_in_use" ? "That email already belongs to another account." : r.error === "note_required" ? "Add a change note explaining the phone or email change." : errText(r.error);
@@ -5321,6 +5475,12 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) checkExpiryOnWake(); });
   window.addEventListener("focus", checkExpiryOnWake);
   window.addEventListener("pageshow", checkExpiryOnWake);
+  window.addEventListener("popstate", function (ev) {
+    if (S.view !== "console" || !navEpoch) return;
+    var st = ev.state;
+    if (!st || !st.__mfcNav || st.epoch !== navEpoch || !st.nav) return;
+    applyNavState(st.nav, false);
+  });
   window.addEventListener("storage", function (ev) {
     // Another tab changed the trusted device/token: re-check expiry, do not auto-trust.
     if (ev.key === K.device || ev.key === K.deviceUntil) { if (S.view === "console") checkExpiryOnWake(); }
