@@ -30,6 +30,27 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
   WebViewController? _controller;
   bool _loading = true;
   bool _failed = false;
+  bool _backBusy = false;
+
+  /// System/AppBar back first walks the WebView's own page history (including
+  /// Next.js client-side navigations); only when there is no earlier web page
+  /// does it leave the in-app browser screen.
+  Future<void> _handleBack() async {
+    if (_backBusy) return;
+    _backBusy = true;
+    try {
+      final controller = _controller;
+      if (controller != null && await controller.canGoBack()) {
+        await controller.goBack();
+        return;
+      }
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      _backBusy = false;
+    }
+  }
 
   @override
   void initState() {
@@ -84,7 +105,9 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
 
   /// Android WebView file chooser callback for `<input type="file" accept="image/*">`.
   Future<List<String>> _onShowFileSelector(FileSelectorParams params) async {
-    if (!mounted || params.mode == FileSelectorMode.save) return const <String>[];
+    if (!mounted || params.mode == FileSelectorMode.save) {
+      return const <String>[];
+    }
     final state = AppScope.read(context);
     ImageSource? source;
     if (params.isCaptureEnabled) {
@@ -149,10 +172,22 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
       if (file == null || file.path.isEmpty) return const <String>[];
       return <String>[webUri(file.path)];
     } on PlatformException {
-      if (mounted) showMfToast(context, state.t('uploadFailed'), tone: MfToastTone.error);
+      if (mounted) {
+        showMfToast(
+          context,
+          state.t('uploadFailed'),
+          tone: MfToastTone.error,
+        );
+      }
       return const <String>[];
     } catch (_) {
-      if (mounted) showMfToast(context, state.t('uploadFailed'), tone: MfToastTone.error);
+      if (mounted) {
+        showMfToast(
+          context,
+          state.t('uploadFailed'),
+          tone: MfToastTone.error,
+        );
+      }
       return const <String>[];
     }
   }
@@ -165,89 +200,123 @@ class _WebPortalScreenState extends State<WebPortalScreen> {
     _controller?.loadRequest(Uri.parse(widget.url));
   }
 
-  Future<void> _openUrlExternal(String url, {required String openFailedKey}) async {
+  Future<void> _openUrlExternal(
+    String url, {
+    required String openFailedKey,
+  }) async {
     var ok = false;
     try {
-      ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      ok = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {
       ok = false;
     }
     if (!ok && mounted) {
-      showMfToast(context, AppScope.read(context).t(openFailedKey), tone: MfToastTone.error);
+      showMfToast(
+        context,
+        AppScope.read(context).t(openFailedKey),
+        tone: MfToastTone.error,
+      );
     }
   }
 
-  Future<void> _openExternal() => _openUrlExternal(widget.url, openFailedKey: 'openFailed');
+  Future<void> _openExternal() =>
+      _openUrlExternal(widget.url, openFailedKey: 'openFailed');
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final controller = _controller;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title, style: context.mfText.titleLarge?.copyWith(fontSize: 17)),
-        actions: [
-          IconButton(
-            tooltip: state.t('retry'),
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh_rounded),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _handleBack();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: state.t('back'),
+            onPressed: _handleBack,
+            icon: const Icon(Icons.arrow_back_rounded),
           ),
-          IconButton(
-            tooltip: state.t('openInBrowser'),
-            onPressed: _openExternal,
-            icon: const Icon(Icons.open_in_browser_rounded),
+          title: Text(
+            widget.title,
+            style: context.mfText.titleLarge?.copyWith(fontSize: 17),
           ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          if (controller != null)
-            WebViewWidget(controller: controller)
-          else
-            const SizedBox.shrink(),
-          if (_loading && !_failed)
-            const Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: LinearProgressIndicator(minHeight: 3, color: MfColors.brand, backgroundColor: MfColors.brandSoft),
+          actions: [
+            IconButton(
+              tooltip: state.t('retry'),
+              onPressed: _reload,
+              icon: const Icon(Icons.refresh_rounded),
             ),
-          if (_failed)
-            Positioned.fill(
-              child: ColoredBox(
-                color: context.mfBg,
-                child: Column(
-                  children: [
-                    Expanded(
-                      child: MfEmptyState(
-                        icon: Icons.wifi_off_rounded,
-                        title: state.t('loadFailedTitle'),
-                        message: state.t('partnerLoadError'),
-                        actionLabel: state.t('retry'),
-                        onAction: _reload,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                      child: MfButton(
-                        label: state.t('openInBrowser'),
-                        icon: Icons.open_in_browser_rounded,
-                        variant: MfButtonVariant.outline,
-                        onPressed: _openExternal,
-                      ),
-                    ),
-                  ],
+            IconButton(
+              tooltip: state.t('openInBrowser'),
+              onPressed: _openExternal,
+              icon: const Icon(Icons.open_in_browser_rounded),
+            ),
+          ],
+        ),
+        body: Stack(
+          children: [
+            if (controller != null)
+              WebViewWidget(controller: controller)
+            else
+              const SizedBox.shrink(),
+            if (_loading && !_failed)
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: LinearProgressIndicator(
+                  minHeight: 3,
+                  color: MfColors.brand,
+                  backgroundColor: MfColors.brandSoft,
                 ),
               ),
-            ),
-        ],
+            if (_failed)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: context.mfBg,
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: MfEmptyState(
+                          icon: Icons.wifi_off_rounded,
+                          title: state.t('loadFailedTitle'),
+                          message: state.t('partnerLoadError'),
+                          actionLabel: state.t('retry'),
+                          onAction: _reload,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                        child: MfButton(
+                          label: state.t('openInBrowser'),
+                          icon: Icons.open_in_browser_rounded,
+                          variant: MfButtonVariant.outline,
+                          onPressed: _openExternal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _SourceTile extends StatelessWidget {
-  const _SourceTile({required this.icon, required this.label, required this.onTap});
+  const _SourceTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String label;
@@ -272,10 +341,16 @@ class _SourceTile extends StatelessWidget {
                   label,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: context.mfText.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                  style: context.mfText.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: context.mfMuted, size: 22),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: context.mfMuted,
+                size: 22,
+              ),
             ],
           ),
         ),
