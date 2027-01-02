@@ -767,7 +767,7 @@ test("geocode: Photon search normalised to BD places, Nominatim fallback, revers
   const bkEnv = { KV: makeKV(), ...BASE_ENV, BARIKOI_API_KEY: "bk_real_key" };
   const ffBk = fakeFetch(bkCalls, [
     ["barikoi.xyz/v2/api/search/reverse/geocode", () => new Response(JSON.stringify({
-      place_code: "ABC", place: { name: "House 12", address: "Road 5, Dhanmondi", area: "Dhanmondi", city: "Dhaka", latitude: "23.7461", longitude: "90.3742" }
+      place_code: "ABC", place: { name: "House 12", address: "Road 5, Dhanmondi", area: "Dhanmondi", city: "Dhaka" }
     }), { status: 200 })],
     ["barikoi.xyz/v2/api/search/autocomplete", () => new Response(JSON.stringify({
       places: [{ id: "p1", name: "Dhanmondi", address: "Dhanmondi, Dhaka", area: "Dhanmondi", city: "Dhaka", latitude: "23.7461", longitude: "90.3742" }]
@@ -786,7 +786,9 @@ test("geocode: Photon search normalised to BD places, Nominatim fallback, revers
   data = await res.json();
   assert.equal(data.provider, "barikoi");
   assert.equal(data.results[0].name, "Dhanmondi");
-  assert.ok(bkCalls[1].url.startsWith("https://barikoi.xyz/v2/api/search/autocomplete/dhanmondi?"));
+  assert.ok(bkCalls[1].url.startsWith("https://barikoi.xyz/v2/api/search/autocomplete/place?"));
+  assert.ok(bkCalls[1].url.includes("q=dhanmondi"));
+  assert.ok(bkCalls[1].url.includes("api_key=bk_real_key"));
   // Barikoi failure falls back to Nominatim reverse
   const ffBkDown = fakeFetch([], [
     ["barikoi.xyz", () => new Response("down", { status: 503 })],

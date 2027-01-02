@@ -877,8 +877,9 @@ async function photonReverse(fetchImpl, lat, lng) {
 async function barikoiAutocomplete(fetchImpl, env, q, limit) {
   const key = barikoiKey(env);
   if (!key) return null;
-  const u = new URL("https://barikoi.xyz/v2/api/search/autocomplete/" + encodeURIComponent(q));
+  const u = new URL("https://barikoi.xyz/v2/api/search/autocomplete/place");
   u.searchParams.set("api_key", key);
+  u.searchParams.set("q", q);
   const res = await fetchImpl(u.toString(), { headers: { Accept: "application/json", "User-Agent": GEO_UA } });
   if (!res.ok) return null;
   let data = null;
@@ -901,6 +902,10 @@ async function barikoiReverse(fetchImpl, env, lat, lng) {
   if (!res.ok) return null;
   let data = null;
   try { data = await res.json(); } catch (e) { return null; }
+  if (data && data.place && (!isFinite(+data.place.latitude) || !isFinite(+data.place.longitude))) {
+    data.place.latitude = String(lat);
+    data.place.longitude = String(lng);
+  }
   return normalizeBarikoi(data, { reverse: true });
 }
 
