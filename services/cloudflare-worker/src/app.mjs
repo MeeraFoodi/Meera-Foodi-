@@ -713,6 +713,20 @@ function firstText(...vals) {
   return "";
 }
 
+function cleanCommaText(value) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of String(value || "").split(",")) {
+    const s = raw.replace(/\s+/g, " ").trim();
+    if (!s) continue;
+    const key = s.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+  }
+  return out.join(", ");
+}
+
 /* A real Barikoi key unlocks exact addresses; placeholders/empty values keep the free OSM path. */
 function barikoiKey(env) {
   const k = String((env && env.BARIKOI_API_KEY) || "").trim();
@@ -794,7 +808,7 @@ function normalizeBarikoi(row, opts) {
   const lng = +(p.longitude ?? p.lon ?? p.lng ?? row.longitude ?? row.lon ?? row.lng);
   if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
   const name = firstText(p.name, p.place_name);
-  const address = firstText(p.address, p.full_address);
+  const address = cleanCommaText(firstText(p.address, p.full_address));
   const area = firstText(p.area, p.thana, p.locality, p.suburb, p.neighbourhood);
   const city = firstText(p.city, p.district, p.division);
   const addrRoad = address.split(",").map((x) => x.trim()).filter((x) =>
@@ -803,7 +817,7 @@ function normalizeBarikoi(row, opts) {
   const road = firstText(p.road, p.street, addrRoad);
   const label = reverse
     ? geoLabel([road || name, area, city])
-    : geoLabel([name !== address ? name : "", address !== name ? address : "", road, area, city]);
+    : (address || geoLabel([name, road, area, city]));
   if (!label) return null;
   return {
     id: firstText(p.id, p.place_code, p.code) || (String(p.osm_type || "B") + String(p.osm_id || "")),
@@ -1260,7 +1274,7 @@ async function route(req, env, fetchImpl, url, p, method) {
     if (!isFinite(limit) || limit < 1) limit = GEO_DEFAULT_LIMIT; if (limit > GEO_MAX_LIMIT) limit = GEO_MAX_LIMIT;
     const bk = !!barikoiKey(env);
     const key = new Request("https://geo.meerafoodi.cache/search?q=" + encodeURIComponent(q.toLowerCase()) + "&near=" +
-      (bias ? bias.lat.toFixed(2) + "," + bias.lng.toFixed(2) : "") + "&limit=" + limit + "&barikoi=" + (bk ? "1" : "0"), { method: "GET" });
+      (bias ? bias.lat.toFixed(2) + "," + bias.lng.toFixed(2) : "") + "&limit=" + limit + "&barikoi=" + (bk ? "1" : "0") + "&v=5", { method: "GET" });
     return edgeCached(key, async () => {
       let results = null, provider = "photon";
       if (bk) {
@@ -1283,7 +1297,7 @@ async function route(req, env, fetchImpl, url, p, method) {
     const at = parseCoordPair(url.searchParams.get("at"));
     if (!at) return json({ ok: false, error: "invalid_coords" }, 400);
     const bk = !!barikoiKey(env);
-    const key = new Request("https://geo.meerafoodi.cache/reverse?at=" + at.lat.toFixed(4) + "," + at.lng.toFixed(4) + "&barikoi=" + (bk ? "1" : "0"), { method: "GET" });
+    const key = new Request("https://geo.meerafoodi.cache/reverse?at=" + at.lat.toFixed(4) + "," + at.lng.toFixed(4) + "&barikoi=" + (bk ? "1" : "0") + "&v=5", { method: "GET" });
     return edgeCached(key, async () => {
       let place = null, provider = bk ? "barikoi" : "nominatim";
       if (bk) {
