@@ -782,6 +782,14 @@ test("geocode: Photon search normalised to BD places, Nominatim fallback, revers
   assert.ok(bkCalls[0].url.includes("longitude=90.3742"));
   assert.ok(bkCalls[0].url.includes("latitude=23.7461"));
   assert.ok(bkCalls[0].url.includes("api_key=bk_real_key"));
+  // Barikoi reverse responses may omit coordinates; the request coordinates are used.
+  const ffBkNoRoad = fakeFetch([], [["barikoi.xyz/v2/api/search/reverse/geocode", () => new Response(JSON.stringify({
+    place: { area: "Dhanmondi", city: "Dhaka" }
+  }), { status: 200 })]]);
+  res = await call(bkEnv, "GET", "/v1/geocode/reverse?at=23.7461,90.3742", null, {}, ffBkNoRoad);
+  data = await res.json();
+  assert.equal(data.provider, "barikoi");
+  assert.equal(data.place.label, "Dhanmondi, Dhaka");
   res = await call(bkEnv, "GET", "/v1/geocode?q=dhanmondi", null, {}, ffBk);
   data = await res.json();
   assert.equal(data.provider, "barikoi");

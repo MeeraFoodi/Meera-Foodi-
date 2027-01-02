@@ -793,7 +793,7 @@ function normalizeBarikoi(row, opts) {
   const lat = +(p.latitude ?? p.lat ?? row.latitude ?? row.lat);
   const lng = +(p.longitude ?? p.lon ?? p.lng ?? row.longitude ?? row.lon ?? row.lng);
   if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-  const name = firstText(p.name, p.place_name, p.address, p.full_address);
+  const name = firstText(p.name, p.place_name);
   const address = firstText(p.address, p.full_address);
   const area = firstText(p.area, p.thana, p.locality, p.suburb, p.neighbourhood);
   const city = firstText(p.city, p.district, p.division);
@@ -802,14 +802,14 @@ function normalizeBarikoi(row, opts) {
   ).join(", ");
   const road = firstText(p.road, p.street, addrRoad);
   const label = reverse
-    ? geoLabel([road || address || name, area, city])
+    ? geoLabel([road || name, area, city])
     : geoLabel([name !== address ? name : "", address !== name ? address : "", road, area, city]);
   if (!label) return null;
   return {
     id: firstText(p.id, p.place_code, p.code) || (String(p.osm_type || "B") + String(p.osm_id || "")),
     name: name || road || area || city,
     label,
-    road: road || (reverse ? (address || name) : ""),
+    road: road || (reverse ? "" : (address || name)),
     area,
     city,
     lat: +lat.toFixed(6),
